@@ -1,0 +1,23 @@
+[package]
+name = "cas-lsp"
+description = "The language server: diagnostics and quick fixes for the surface language over LSP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+readme = "README.md"
+
+[dependencies]
+cas-lang.workspace = true
+lsp-server.workspace = true
+lsp-types.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "cas-lsp"
+path = "src/main.rs"
+
+[lints]
+workspace = true

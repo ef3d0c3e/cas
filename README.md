@@ -10,6 +10,7 @@ user-facing syntaxes are frontends built on top of it.
 | `cas-num` | Arbitrary-precision integers, rationals, modular arithmetic, ball arithmetic |
 | `cas-core` | Hash-consed symbolic expressions, symbols and attributes; printing and reading full form; the evaluation loop |
 | `cas-lang` | The surface language: lexer, parser, name table, lowering to expressions and the input-form printer (the session to come) |
+| `cas-lsp` | The language server: diagnostics and quick fixes over LSP, from cas-lang's parse and lowering |
 
 ## Development
 

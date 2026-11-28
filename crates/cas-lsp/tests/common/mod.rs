@@ -1,0 +1,109 @@
+//! Helpers of the in-process tests: a [`Server`] driven through `handle`,
+//! answers as JSON values, and a collector that reports every mismatch of
+//! a test at once (C0040).
+
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use cas_lsp::Server;
+use lsp_server::{Message, Notification, Request, RequestId};
+use serde_json::{Value, json};
+
+static NEXT_ID: AtomicI32 = AtomicI32::new(1);
+
+/// The parameters of `initialize`, offering `encodings` in
+/// `capabilities.general.positionEncodings` (nothing when `None`).
+pub(crate) fn initialize_params(encodings: Option<&[&str]>) -> Value {
+    match encodings {
+        None => json!({ "processId": null, "capabilities": {} }),
+        Some(offered) => json!({
+            "processId": null,
+            "capabilities": { "general": { "positionEncodings": offered } }
+        }),
+    }
+}
+
+/// A server through `initialize` (offering `encodings`) and `initialized`.
+pub(crate) fn init(encodings: Option<&[&str]>) -> Server {
+    let mut server = Server::new();
+    let answer = request(&mut server, "initialize", initialize_params(encodings));
+    assert!(answer.get("result").is_some(), "initialize: {answer}");
+    assert!(notify(&mut server, "initialized", json!({})).is_empty());
+    server
+}
+
+/// Sends a request and gives its response without the id, `{"result": …}`
+/// or `{"error": …}`, asserting that exactly one response with the id comes
+/// back.
+pub(crate) fn request(server: &mut Server, method: &str, params: Value) -> Value {
+    let id = RequestId::from(NEXT_ID.fetch_add(1, Ordering::Relaxed));
+    let out = server.handle(Message::Request(Request::new(
+        id.clone(),
+        method.to_owned(),
+        params,
+    )));
+    assert_eq!(out.len(), 1, "{method}: {out:?}");
+    let Some(Message::Response(response)) = out.into_iter().next() else {
+        panic!("{method}: the answer is not a response");
+    };
+    assert_eq!(response.id, id, "{method}");
+    let mut value = serde_json::to_value(&response).unwrap();
+    value.as_object_mut().unwrap().remove("id");
+    value
+}
+
+/// Sends a notification and gives the parameters of the
+/// `textDocument/publishDiagnostics` notifications it causes, asserting that
+/// it causes nothing else.
+pub(crate) fn notify(server: &mut Server, method: &str, params: Value) -> Vec<Value> {
+    server
+        .handle(Message::Notification(Notification::new(
+            method.to_owned(),
+            params,
+        )))
+        .into_iter()
+        .map(|out| match out {
+            Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => n.params,
+            other => panic!("{method}: unexpected {other:?}"),
+        })
+        .collect()
+}
+
+/// Opens `text` as `uri` at version 1 and gives what is published.
+pub(crate) fn open(server: &mut Server, uri: &str, text: &str) -> Vec<Value> {
+    notify(
+        server,
+        "textDocument/didOpen",
+        json!({
+            "textDocument": { "uri": uri, "languageId": "cas", "version": 1, "text": text }
+        }),
+    )
+}
+
+/// The mismatches of one test, reported together by [`Golden::finish`].
+#[derive(Debug, Default)]
+pub(crate) struct Golden {
+    wrong: Vec<String>,
+}
+
+impl Golden {
+    /// Records a mismatch of `case` when `got` is not `expected`.
+    pub(crate) fn check(&mut self, case: &str, got: &Value, expected: &Value) {
+        if got != expected {
+            self.wrong.push(format!(
+                "{case}\nexpected:\n{}\ngot:\n{}",
+                serde_json::to_string_pretty(expected).unwrap(),
+                serde_json::to_string_pretty(got).unwrap()
+            ));
+        }
+    }
+
+    /// Panics with every mismatch, if there is one.
+    pub(crate) fn finish(self) {
+        assert!(
+            self.wrong.is_empty(),
+            "{} mismatch(es):\n\n{}",
+            self.wrong.len(),
+            self.wrong.join("\n\n")
+        );
+    }
+}

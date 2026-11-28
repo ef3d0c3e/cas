@@ -15,10 +15,13 @@ cas-num = { path = "crates/cas-num" }
 cas-core = { path = "crates/cas-core" }
 cas-lang = { path = "crates/cas-lang" }
 cas-poly = { path = "crates/cas-poly" }
+lsp-server = "0.10.0"
+lsp-types = "0.97.0"
 foldhash = { version = "0.2.0", default-features = false }
 hashbrown = { version = "0.16.1", default-features = false }
 proptest = "1.11.0"
 rowan = "0.16.1"
+serde_json = "1.0.154"
 unicode-ident = "1.0.27"
 unicode-normalization = "0.1.26"
 
