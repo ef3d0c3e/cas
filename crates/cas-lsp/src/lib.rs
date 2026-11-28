@@ -19,7 +19,7 @@ pub use server::Server;
 
 /// Serves one client over stdin and stdout until `exit`, and returns the
 /// exit code: 0 after `shutdown`, 1 without it or when stdin closes first.
-#[must_use]
+#[must_use = "the process exits with this code"]
 pub fn run_stdio() -> ExitCode {
     let (connection, threads) = Connection::stdio();
     let mut server = Server::new();

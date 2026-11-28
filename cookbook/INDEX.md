@@ -132,3 +132,4 @@ C0128 | Seeded fuzz targets: libFuzzer's seed pass ignores max_total_time; budge
 C0129 | cas-lang node ranges can hold trailing trivia: expected ranges from the tree | cas-lang,rowan,syntax,range,test,trivia | 2026-11-28 | 2.2/T6 | T6.c1 CI 46145814818 rule_parameters
 C0130 | Workspace clippy pedantic: load checks as assert!, doc names in backticks | clippy,pedantic,lint,doc | 2026-11-28 | 2.2/T7 | T7.c1 CAS-669
 C0131 | Vetting a new crate pin: scratch crate under resolver 3 and the MSRV, licences from the registry | cargo,dependency,msrv,resolver,licence,pin | 2026-11-28 | 2.3/T1 | 2.3/T1 lsp-server/lsp-types probe
+C0132 | fn returning a must_use type: give #[must_use] a reason (local vs CI clippy) | clippy,pedantic,must_use,lint,ci | 2026-11-29 | 2.3/T3 | CI 46198879533 clippy
