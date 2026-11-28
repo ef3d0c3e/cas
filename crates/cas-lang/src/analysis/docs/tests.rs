@@ -86,3 +86,21 @@ fn hidden_examples_are_pinned() {
         d.hidden_examples()
     );
 }
+
+#[test]
+#[should_panic(expected = "unknown field `dep:`")]
+fn a_dep_line_is_an_unknown_field() {
+    records("[Sin]\ndep: 96 a departure\n", "test", false);
+}
+
+#[test]
+fn overlay_notes_are_departures_from_giac() {
+    for (line, _, fields) in records(OVERLAY, "names/en_docs_overlay.txt", true) {
+        for note in &fields.notes {
+            assert!(
+                note.starts_with("Departs from giac: "),
+                "overlay record of line {line}: {note}"
+            );
+        }
+    }
+}

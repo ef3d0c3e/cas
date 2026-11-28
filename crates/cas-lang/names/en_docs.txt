@@ -12,14 +12,11 @@
 # This file is extracted from aide_cas and changed (GPL-3 §5a), 2026-11-28:
 # only the names, the `0` signature, the English `2` line, the related names
 # and the examples are kept; names are mapped to cas-lang targets, related
-# names not ours are dropped, and each record gains the departure items of
-# crates/cas-giac/README.md `## Tests` that call it. Examples our parser
-# rejects are hidden at load.
+# names not ours are dropped. Examples our parser rejects are hidden at load.
 #
 # Format: `[Target]` (an en.txt [builtins] key, or `imaginary`), then
 # `giac:` the entry's names, `sig:` the `0` line, `doc:` the `2` line,
-# `see:` related targets, `ex:` one example each, `dep: <README line> <text>`
-# one departure each. Values are single lines.
+# `see:` related targets, `ex:` one example each. Values are single lines.
 
 [About]
 giac: about
@@ -27,7 +24,6 @@ sig: Var(a)||Image||Audio
 doc: Returns the hypothesis made with assume on the variable a or describes an image object or an audio clip.
 ex: about(a)
 ex: about(n)
-dep: 530 `tests/sound.rs`, Xcas's sound clips (CAS-631; giac's answers in probe5, probe9, probe10, probe11 and crates/cas-core/proto/sound/clip/dur.cas, the prototype crates/cas-core/proto/sound/clip/proto.py): 49 value rows (properties, `channel_data` with channels, `matrix`, `range=`, bit depths, `normalize=`, `duration=`, and `soundsec`; several channels bracketed, C0023) giac's decimals read back within its error; 16 of giac's errors stay with its message (C0056); 24 departures, giac's text and ours: the printed form, `string` and `about` of a clip (ours `soundclip(44100, 16, [29204, -29204, 14602, 0])`), `type`, `+`, `-`, `*`, `A - A` (ours 0), `abs`, `A[0]`, `S[1]`, `size`, `evalf`, `concat`, `size=3` and the `duration=0.001` / `1/1000` rows (ours 9 samples, giac 8: its 47-bit doubles, C0088); session rows: a clip prints as that call, reads back and is its `string`, and `about(x)` after `assume(x>0)` is `hold([x > 0])`. The clip edits (CAS-632; probe5, probe9 and crates/cas-core/proto/sound/edit/probe1.cas, the prototype crates/cas-core/proto/sound/edit/proto.py, plain `f64` and giac's 47-bit doubles alike on every row): 74 value rows of `set_channel_data`, `stereo2mono`, `mixdown` and `splice` (offsets and fades in samples and seconds, gain, pan, depths, silent and negative similarities, a second clip shorter than the overlap), 34 more errors that stay, two departures (giac's `splice` of clips of other sample rates with an exponent `p ≥ 0`, which giac mixes and ours refuses) and `clipping`: ours warns once per call when any sample clips, giac only when the last one does. `resample` (CAS-633; crates/cas-core/proto/sound/edit/probe_rs.cas, the prototype crates/cas-core/proto/sound/edit/resample.py): 12 shared errors that stay, six departures (giac's Debian build has no libsamplerate and answers "libsamplerate is required for resampling audio"; ours answers the clip, libsamplerate's linear and zero-order hold converters exactly at the qualities 0 and 1, a Kaiser-windowed sinc of ours at 2 to 4) and `resample_properties`, ours only: the lengths, a constant kept, a 440 Hz tone kept and a 23500 Hz tone attenuated at 48000 → 44100 Hz. Random clips a run (128 cases each, 1.8 T8): `random_properties` (channels, bit_depth, samplerate, duration, channel_data), `random_stereo2mono`, `random_mixdown`, `random_splice` on integer codes, each clip `createwav` of `code/(2^(depth-1)-1)` with `normalize=0` (giac keeps each code), depths 8/16/24, rates 8000/22050/44100/48000, 1-2 channels, 1-16 samples; departures excluded: `mixdown` of 8-bit clips (giac's sum is garbage near -128: codes `[1,-127,5]` and `[1,9]` at 0 give `[-123,-117,-121]`, ours `[2,-118,5]`) and a `splice` crossfade longer than a clip (giac overruns its buffer and aborts the process, C0114).
 
 [Abs]
 giac: abs
@@ -38,10 +34,6 @@ ex: abs(-4)
 ex: abs(1+2*i)
 ex: abs((1+2*i)^2)
 ex: abs([-2,1+i,-4])
-dep: 672 - `complex_variables:=1`: `conj`, `re`, `im`, `abs` of a symbol staying; the departures `abs(x)^2` (giac `x^2`, ours stays) and `solve(x^2+1=0,x)` (giac `[]`, ours `[i,-i]`: the setting is ours' complex domain);
-dep: 1015 `tests/fits.rs`, Xcas's `bspline` and `fitspline` (CAS-596): `bspline` by `Expand` and `Together` of the difference element by element (C0032), with `piecewise` branch by branch, conditions by their truth at points (giac's `1>x` is our `x<1`); `fitspline` at points, ours exact equal to the closed form and within `10⁻¹⁰` of giac's doubles; with a variable, each piece by value at three points of its interval within `10⁻⁹`. Departures, each with giac's answer as caseval prints it: points outside the data (`[7]` and `[-1]`, giac's `[0.936507936508]`, its last polynomial continued), where ours stays; `derive=1` (giac's rows of one, `[[0.600529100529],[-0.28835978836]]`), where ours is flat, `[227/378,-109/378]`; a variable with `breakpoint=` (giac builds on equal intervals), where ours builds on the breakpoints and equals the points form at a point of each piece; and too few knots (`Expected a variable`), where ours stays. `fitpoly` (CAS-597) coefficient by coefficient within `10⁻⁹ max(1, max |c|)` of giac's, a coefficient giac leaves out taken as 0: functions (`exp`, `x*cos(x)`, `sin`, `x^2`, Runge's `1/(1+25*x^2)`, where ours keeps degree 15 with odd coefficients holding 0 and giac prints 14; `degree=` and `limit=`), and data with a variable, also against the closed form (exact data exactly, decimals within the tolerance). Departures, each with giac's answer as caseval prints it: no variable (giac's internal `poly1[1,0,1.0]`, and for the aide's data `poly1[-8.20707070707,-0.800116550117,8.89355089355,0.244755244755]`), where ours is the coefficient list, highest first; `cos(x)` on `0..2` with `1e-8` (giac's degree 15, its `gaussquad` of the weighted norm being off), where ours has degree 5 near the prototype's; `abs(x)` on `-1..1`, giac's coefficients off ours by up to `1.3·10⁻⁶` (its doubles in the degree-15 expansion), where ours is near the prototype's. Random inputs (128 cases a run each, 1.8 T8): `random_fitspline`, 5 or 6 sorted rational points at 1 to 3 points inside the data, within `10⁻¹⁰` (giac needs more samples than control points and does not sort); `random_bspline`, degree 1 to 3 with more rational control points than the degree, knots `x` or `x=a..b`, exactly.
-dep: 1046 `tests/minimax.rs`, Xcas's `minimax` (CAS-599): giac's converged rows (`exp(x)` on `0..1` degree 3, `sin(x)` on `0..1` `[2,1]`, `abs(x)*sqrt(abs(x))` on `-2..2` degree 15, `abs(x)` on `-1..1` degree 3, `x^3` on `-1..1` degree 2), ours' error within 2% of giac's and our `p` within twice giac's error of giac's at 51 points (polynomials of balls by value, never by `CoefficientList`); closed forms, `E` within `10⁻⁶ E` and `p` within `10⁻⁸` at 51 points: `x^3` degree 2 (`3/4*x`, `1/4`), `abs(x)` degrees 2 and 3 (`x^2+1/8`, `1/8`), `exp(x)` degree 1 (`(e-1)*x+1-E`, `E = (1-(e-1)*(1-ln(e-1)))/2`). Departures, each with giac's answer as caseval prints it: `abs(x)` degree 2 (giac's `0.213388376846`, its exchange losing the alternation), and `exp(x)` degree 1 (`0.106657010751`, its stop at `max |e| ≤ 1.02 min |e|`), where ours is the closed form; `min(1/cosh(3*sin(x)),sin(9*x/10))` on `-3..4` degree 30 (`0.0946608433887`, its exchange stalling), where ours is `0.0319105`, `|f − p| ≤ E (1 + 10⁻³)` at 51 points. `tests/minimax_rand.rs`, its own file as it seeds giac: `x*exp(-x)` on `0..10` `[5,3]` with `rand=30`, giac seeded with `srand(42)` in the same call (`0.000287329610301`; unseeded `0.000256`), where ours, seeded the same way, is `4.35626e-5`, `|f − p/q| ≤ E` at 51 points.
-dep: 1098 `tests/find_minimum.rs`, Xcas's `find_minimum` (CAS-608): giac's 7 probe rows that compile (`cosh`, with `eps=1e-5, maxiter=20` too, `x^2-2*x`, `(x-1/3)^2`, `x->x^4-3*x^2+x`, `sin`, `abs(x-1/2)`), closed form first: our ball holds it (at 60 digits) with radius at most `eps`, giac's double within `10⁻⁶` of it (`10⁻⁴` for `eps=1e-5`). Departures: the `Airy_Ai` and `besselJ`/`Gamma` rows (giac `-3.96344565209`, `4.82843934915`), which do not compile to ball operations; ours stays `FindMinimum[…]`.
 
 [AbsLinearize]
 giac: linabs
@@ -73,7 +65,6 @@ sig: fourier||laplace,f(x),F(s),Var(x),Var(s)
 doc: Stores an unknown Fourier/Laplace transform pair (f,F).
 see: FourierTransform LaplaceTransform
 ex: addtable(fourier,y(x),Y(s),x,s)
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [AdjointMatrix]
 giac: adjoint_matrix
@@ -138,7 +129,6 @@ see: Quest
 ex: ans()
 ex: ans(2)
 ex: ans(-2)
-dep: 289 - the departures, with giac's text, ours checked alone: `ans()` and `quest()` after `1+1` (giac's `caseval` keeps no history, `undef`; ours 2 and `"1+1"`), `1+restart()` (giac 1, ours stays with a warning); and ours only: `time(1+1)` one nonnegative decimal (giac `[real, cpu]`), `monotonic()` a nonnegative decimal, `version()` starting `cas `.
 
 [Apart]
 giac: partfrac
@@ -214,7 +204,6 @@ sig: Expr
 doc: Arccotangent.
 see: ArcTan ArcCos
 ex: acot(0)
-dep: 664 - `angle_radian:=0` (degrees) and `:=2` (grads): numbers converted in the trigonometric functions and their inverses (`sin(30)`, `asin(1/2)`, `sec(60)`, `acot(0)`, decimals), `sin(pi)`, `sin(x+30)`, `asin(x)`, `atan(x)` staying, the hyperbolic functions and `exp` unchanged; the departure `sin(15)` in degrees (giac `(sqrt(6)-sqrt(2))/4`, ours stays: no closed form of `sin(pi/12)`);
 
 [ArcCsc]
 giac: acsc ACSC
@@ -247,7 +236,6 @@ sig: Expr
 doc: Arcsine.
 see: Sin
 ex: asin(0)
-dep: 664 - `angle_radian:=0` (degrees) and `:=2` (grads): numbers converted in the trigonometric functions and their inverses (`sin(30)`, `asin(1/2)`, `sec(60)`, `acot(0)`, decimals), `sin(pi)`, `sin(x+30)`, `asin(x)`, `atan(x)` staying, the hyperbolic functions and `exp` unchanged; the departure `sin(15)` in degrees (giac `(sqrt(6)-sqrt(2))/4`, ours stays: no closed form of `sin(pi/12)`);
 
 [ArcSinToArcCos]
 giac: asin2acos
@@ -278,7 +266,6 @@ sig: Expr
 doc: Arctangent.
 see: Tan ArcTanh
 ex: atan(0)
-dep: 664 - `angle_radian:=0` (degrees) and `:=2` (grads): numbers converted in the trigonometric functions and their inverses (`sin(30)`, `asin(1/2)`, `sec(60)`, `acot(0)`, decimals), `sin(pi)`, `sin(x+30)`, `asin(x)`, `atan(x)` staying, the hyperbolic functions and `exp` unchanged; the departure `sin(15)` in degrees (giac `(sqrt(6)-sqrt(2))/4`, ours stays: no closed form of `sin(pi/12)`);
 
 [ArcTan2]
 giac: atan2
@@ -286,7 +273,6 @@ sig: Real(y),Real(x)
 doc: Returns the four-quadrant inverse tangent of real numbers y and x.
 see: Tan ArcTan
 ex: atan2(-1/2,-sqrt(3)/2)
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [ArcTanToArcCos]
 giac: atan2acos
@@ -355,8 +341,6 @@ doc: Returns the list of the ASCII codes of a string.
 see: Char Ord
 ex: asc("bonjour")
 ex: asc("A")
-dep: 1151 - Departures, giac's text copied: giac counts bytes of UTF-8 where ours counts Unicode scalar values (`asc("é")` giac `[195,169]`, ours `[233]`; `ord("é")` `-61` and `233`; `char(233)` an invalid byte and `"é"`); giac's errors `char(65.5)`, `ord("")` and `levenshtein("abc",[1,2])` stay here (the last with giac's message as a warning); giac has no `hamming` command (it stays), ours counts the differing positions of equal-length strings or lists (`3`, `2`). Not compared: non-integer counts (giac's `left("abc",2.0)` is `"ab"`, ours stays) and giac's other one-argument `left`/`right` forms (integer bits, lists, first operands), which stay.
-dep: 1167 - Random sweeps (128 cases a run, 1.8 T8): `random_codes` (asc, ord, char), `random_positions` (inString, contains), `random_pieces` (mid, left, right), `random_levenshtein`, `random_words` (join, trim, split by a nonempty separator) on printable ASCII up to 12 characters, `"` and `\` included; string answers compared through `asc` (giac prints `"` doubled and `\` bare, C0113); strings ending in `\` skipped (giac's lexer reads them unclosed); departure `contains("","")`, giac 0, ours 1 (giac's `contains("abc","")` is 1), excluded. Strings with `..` skipped: giac's parser spaces it even inside a string literal (`asc("..")` is `[32,46,46]`, `size("..")` 3; found by `random_words`, shrunk input `asc(join("",[".."]))`, 1.8 T9), a departure.
 
 [AscendingSingularValueDecomposition]
 giac: SVD
@@ -384,7 +368,6 @@ ex: autosimplify(regroup)
 ex: autosimplify(1)
 ex: autosimplify(factor)
 ex: autosimplify(simplify)
-dep: 269 - the departures, with giac's text: the bare names `complex_mode`, `keep_algext`, `increasing_power`, `eval_level`, `autosimplify` (giac the symbol, ours the value); `approx_mode:=1` (giac's library leaves `1/3+sqrt(2)` exact, ours a decimal); `autosimplify(factor)` (giac leaves `x^2-1`, ours factors); `eval_level(1)` (giac evaluates once, ours to a fixpoint); `autosimplify()` (giac's `regroup`, ours none, 0); and giac's `xcas_mode(0)`, `maple_mode(0)`, `python_compat(0)`, not builtins here (CAS-DOC-7's one grammar): the calls stay.
 
 [AverageRateOfChange]
 giac: avgRC
@@ -394,7 +377,6 @@ see: NDeriv
 ex: avgRC(f(x),x,h)
 ex: avgRC(x^2,x,0.1)
 ex: avgRC(x^2,x)
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [BSpline]
 giac: bspline
@@ -450,7 +432,6 @@ giac: bernoulli_mod
 sig: Intg,Intg
 doc: bernoulli_mod(k,p) returns for k even integer and p prime the k-th Bernoulli number mod p
 ex: bernoulli_mod(1234,10^6+3)
-dep: 819 `tests/integers.rs`, Xcas's integer functions (CAS-548 to CAS-553): giac's `chrem` of integers and of polynomials with integer moduli (coefficient by coefficient, modulo the product), `lgcd`, `fracmod` and `iratrecon`, `icomp` with `zeros`, `bernoulli_mod`'s signed values, and `is_prime`'s 0, 1 and 2 and giac's own certificates `is_prime(n,1)` (CAS-551), read back and compared; and the departures, each with giac's answer: its errors (no solution, bad arguments, a modulus below 2, a denominator not prime to the modulus, `(p-1) | k`, a non-integer `is_prime` argument), where ours leaves the call with a warning; `chrem`'s Horner form `(-5*x+12)*x-5`, ours expanded; `lgcd([-2*x-2])`, `2*x+2` here as `GCD`'s sign; and, checked on our side only, `is_prime(10^30+57,1)` (giac's rho gives up on `290240017 * 454197539` and its random ECM finds either factor first) and the inputs that crash libgiac: `chrem` with polynomial moduli (ours folds through `chinrem`), `bernoulli_mod(2,2)` (stays), `is_prime(-2147483659,1)` (0), and primes whose `n - 1` ours does not factor far enough to prove them (`is_prime(2^607-1)`, a 62-digit `2*96*p*q+1`): giac answers 1 through PARI's APRCL where PARI does not fail, ours leaves the call with a warning. Random inputs a run (128 cases each, 1.8 T8) to `chrem` (moduli 2..30, consistent residues only: giac's "No Integer Solution" otherwise), `lgcd` (up to 4 integers), `fracmod` (prime moduli), `bernoulli_mod` (even `n`, a prime from 5, `(p-1) ∤ n`; `p = 2` aborts libgiac), `icomp` (`k ≤ n ≤ 7`, with and without `zeros`) and `is_prime` (signed, below 2^64, never the certificate form); all agree with giac.
 
 [BesselJ]
 giac: BesselJ
@@ -500,7 +481,6 @@ sig: Real(a>0),Real(b>0),Real(0<=x<=1)
 doc: Returns the probability density of the Beta law (=Gamma(a+b)*x^(a-1)*(1-x)^(b-1)/(Gamma(a)*Gamma(b))).
 see: BetaCDF BetaICDF
 ex: betad(2.2,1.5,0.8)
-dep: 424 - departures, giac's mean `Σx/(N − 1)` (optimization.cc:7481) and ours `Σx/N`, giac's answer and ours: `fitdistr([1,2,3,4,5],normal)` giac `normald(3.75,1.78972763291)`, ours `normald(3,sqrt(10)/2)`; `fitdistr([1,2,3,4,5,2,3,3],normal)` giac `normald(3.28571428571,1.32149751613)`, ours `normald(23/8,sqrt(1218)/28)`; the decimal data's normal giac `normald(2.28,0.947248647399)`, ours `normald(1.9,0.850881895447)`; `poisson` giac `3.28571428571`, ours `23/8`; `exponential` and `geometric` giac `0.304347826087`, ours `8/23`; `gammad` giac `gammad(1.8889697753,0.828495515483)`, ours `gammad(4.91602524944,2.58738171023)`; `fitdistr([1,2,3,4,5],weibulld)` giac `weibulld(2.29380667075,3.39430387666)`, ours `weibulld(2.29380667071,3.39429071811)` (giac's start from its mean, and its `λ` from the step before the last); `fitdistr([2,2,2],weibull)` giac `undef`, ours stays with "Expected a nonzero variance"; and `fitdistr([0,0.5],betad)` giac `betad(-0.0,-0.0)` (its start, ln 0 being −∞), ours stays with "Unable to compute parameters for Beta distribution";
 
 [BezoutMatrix]
 giac: bezoutian
@@ -520,8 +500,6 @@ ex: assume(p>=0 and p<=1);binomial(4,2,p)
 ex: assume(p>=0 and p<=1);binomial(4,p,2)
 ex: randvector(6,binomial,4,0.2)
 ex: ranm(4,6,binomial,4,0.7)
-dep: 347 - departures: `binomial(n,p)` from moments (giac's law; our `binomial` is the coefficient, ours `randvar(binomial,n,p)`), giac's `discreted(…)` alias tables in decimals for weights with values (ours `randvar([w…],[v…])`, exact), `string(randvar(normal))` (giac `"normald(0.0,1.0)"`, ours exact), `uniform` over a range (giac's `'uniformd',a,b` sequence in decimals, ours `uniformd(a,b)`), `randvar(multinomial,P)` (giac's sequence does not sample; ours the weights form, drawing indices), and `sample` of `randvar(student,3)` and `randvar(chisquare,3)` (giac's Bad Argument Value; ours real and positive decimals), `randvar(weibull,mean=12.5,variance=1)` (giac `weibulld(3.08574940721,13.9803128143)`, ours `weibulld(15.3481994802,12.9351890156)`; giac's denominator unsquared, CAS-637).
-dep: 1190 - Departures (16), ours asserted, giac's text copied: all come from giac's evaluation order, not the printer (the same shape prints the same). Constants first in sums: `sqrt(x+1)` giac `\sqrt{x+1}`, `(x^4-1)/(x^2+3)`, `2*x^2-3*x+1` (ascending degree), `1/(x+1)`, `(x+1)^2`, `(x+1)*(x-1)`, `-(x+1)` (ours keeps `-(1+x)`, giac `-x-1`); our product order: `sin(x)*cos(x)` (giac `\sin x\cdot \cos x`), `x*sqrt(2)` (giac `x \sqrt{2}`); giac rewrites what ours keeps: `x<y` (giac `y>x`), `x<=y` (giac `y\geq x`), `x!=y` (giac `\mathrm{true}`), `ceil(x)` (giac `-\left\lfloor -x\right\rfloor`), `binomial(n,k)` (giac's factorial quotient), `x^(2/3)` (giac `\left(x^{\frac{1}{3}}\right)^{2}`), `sum(k,k,1,n)` (giac `\frac{-n-1+\left(n+1\right)^{2}}{2}`, ours `\frac{1}{2} n \left(1+n\right)`, as giac prints `n*(n+1)/2`).
 
 [BinomialCDF]
 giac: binomial_cdf
@@ -644,7 +622,6 @@ sig: Real(a),Real(b),Expr(x)
 doc: Returns the value at x of the boxcar function corresponding to a and b.
 see: UnitBox HeavisideTheta
 ex: boxcar(1,2,x)
-dep: 608 - departures: 5 `hilbert` rows giac closes where our Fourier transforms leave a term, ours the inert `Hilbert(f,t)` (`sinc`; `boxcar(0,1,x)` and `rect(x)`, giac's logarithms); `sinc([0,pi,x])` (giac `[undef]`) and `tri([0,1/2])` (giac `poly1[1/2]`), ours mapped over the list.
 
 [BrentSolver]
 giac: bisection_solver brent_solver falsepos_solver newton_solver secant_solver steffenson_solver
@@ -675,7 +652,6 @@ doc: Numerical solution of an equation or a system of equations on ℂ.
 see: FSolve NSolve CSolve Solve
 ex: cfsolve(cos(x)=2)
 ex: cfsolve([x^2+y+2,x+y^2+2],[x,y])
-dep: 685 - the departures, each with giac's answer: `zeros` keeps `Solve`'s order (giac's `[1,-1]`, `[3,2,1]` and its tuples reversed), `cZeros` keeps `CSolve`'s (giac's `[-i,i]`), `cfsolve` orders by real then imaginary part (giac's `x^4+1` and `sin(x)=2` orders), and `cfsolve(exp(x)=0,x)` is `[]` where giac gives `[undef]`.
 
 [CSolve]
 giac: csolve cSolve resoudre_dans_C
@@ -701,7 +677,6 @@ sig: Int,Int,Int,Int,Int,Real,Int
 doc: The command for initialized the cas, arguments: Approx,Cplx_var,Cplx,Angle,Format,Epsilon,Digit.
 see: AngleRadian
 ex: cas_setup(0,0,0,1,0,1e-10,12)
-dep: 266 - `cas_setup()` element by element, but its `Digits`, its threads and recursion list and its `increasing_power` (departures), and `cas_setup([0,0,0])` staying where giac refuses it (Invalid dimension);
 
 [Cat]
 giac: cat
@@ -709,7 +684,6 @@ sig: SeqObj
 doc: Evaluates the arguments, then concatenates them into a string.
 see: Join
 ex: cat("aaa",c,12*3)
-dep: 1180 - Departures, giac's text copied: `expr("0123")` giac's octal 83, ours 123; `expr("a:=3")` (giac assigns, 3), `expr("1;2")` (giac `1,2`) and `expr("x+")` (giac's parse error) stay here with the reader's message as a warning; ours prints the input form, number first and sums spaced: `size(string(x+1))` giac 3, ours 5; `cat("a",x+1)` and `concat("a",x+1)` giac `"ax+1"`, ours `"a1 + x"`; `join(",",[1,x+1,"z"])` giac `"1,x+1,z"`, ours `"1,1 + x,z"`.
 
 [CauchyCDF]
 giac: cauchy_cdf cauchyd_cdf
@@ -740,7 +714,6 @@ doc: Returns the smallest integer >= to the argument.
 see: Floor Round
 ex: ceil(-4.2)
 ex: ceil(4.3+2.4*i)
-dep: 1190 - Departures (16), ours asserted, giac's text copied: all come from giac's evaluation order, not the printer (the same shape prints the same). Constants first in sums: `sqrt(x+1)` giac `\sqrt{x+1}`, `(x^4-1)/(x^2+3)`, `2*x^2-3*x+1` (ascending degree), `1/(x+1)`, `(x+1)^2`, `(x+1)*(x-1)`, `-(x+1)` (ours keeps `-(1+x)`, giac `-x-1`); our product order: `sin(x)*cos(x)` (giac `\sin x\cdot \cos x`), `x*sqrt(2)` (giac `x \sqrt{2}`); giac rewrites what ours keeps: `x<y` (giac `y>x`), `x<=y` (giac `y\geq x`), `x!=y` (giac `\mathrm{true}`), `ceil(x)` (giac `-\left\lfloor -x\right\rfloor`), `binomial(n,k)` (giac's factorial quotient), `x^(2/3)` (giac `\left(x^{\frac{1}{3}}\right)^{2}`), `sum(k,k,1,n)` (giac `\frac{-n-1+\left(n+1\right)^{2}}{2}`, ours `\frac{1}{2} n \left(1+n\right)`, as giac prints `n*(n+1)/2`).
 
 [CenterToInterval]
 giac: center2interval
@@ -781,7 +754,6 @@ doc: Returns the string corresponding to the character code of the argument.
 see: Asc Ord
 ex: char(65)
 ex: char([65,66,67])
-dep: 1151 - Departures, giac's text copied: giac counts bytes of UTF-8 where ours counts Unicode scalar values (`asc("é")` giac `[195,169]`, ours `[233]`; `ord("é")` `-61` and `233`; `char(233)` an invalid byte and `"é"`); giac's errors `char(65.5)`, `ord("")` and `levenshtein("abc",[1,2])` stay here (the last with giac's message as a warning); giac has no `hamming` command (it stays), ours counts the differing positions of equal-length strings or lists (`3`, `2`). Not compared: non-integer counts (giac's `left("abc",2.0)` is `"ab"`, ours stays) and giac's other one-argument `left`/`right` forms (integer bits, lists, first operands), which stay.
 
 [CharacteristicPolynomial]
 giac: pcar charpoly
@@ -995,7 +967,6 @@ see: Factor Together
 ex: cpartfrac((x)/(4-x^2))
 ex: cpartfrac((x^2-2*x+3)/(x^2-3*x+2))
 ex: cpartfrac(a/(z*(z-b)),z)
-dep: 123 `tests/partial_fractions.rs`, partial fractions and fraction forms (CAS-529, CAS-540, CAS-544): giac's `cpartfrac`, `convert` with `partfrac`, `parfrac`, `fullparfrac`, `confrac` and `polynom`, `propfrac`, `f2nd`, `fxnd` and `ratnormal`, read back and compared after `Expand` and `Together` of the difference; and the departures, each with giac's answer: `cpartfrac(1/(x^4+1))`, whose `x^2±i` giac splits and ours keeps whole; `convert(…,confrac)` as `dfc`: `355/113` is `[3,7,16]` (giac `[3,7,15,1]`), `-7/3` is `[-3,1,2]` (giac `[2,3]`, the sign lost), `sqrt(2)` the period `[1,[2]]` (giac 15 quotients), `pi` stays `dfc(pi)` (giac 9 quotients); and a third argument (giac's `'L'`, which giac assigns) taken and not assigned. Random sweeps (128 cases a run each) of `cpartfrac`, `propfrac` and `f2nd` on `p/q`, `q` up to three linear factors `a*x-b` and maybe one `x^2+c`; quartics like `x^4+1` excluded (the `cpartfrac` departure).
 
 [ComplexExpand]
 giac: evalc
@@ -1071,7 +1042,6 @@ ex: conj(1+i)
 ex: conj(1+2*i)
 ex: conj((1+2*i)^2)
 ex: conj([[1+i,2,3],[1,3,6],[2,5,9-i]])
-dep: 738 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`REDIM` with a dimension below 1 or of a scalar, `border` with rows that do not fit, `simult` singular, of a vector or not square, `upper` and `lower` of a scalar, a vector or `[]`, `a2q` with sizes that do not fit, `q2a` of a form not quadratic in the variables, `changebase` singular or of other sizes); `newMat` with a negative or zero dimension stays (giac takes `|r|` and `|c|`: `newMat(2,-1)` is `[[0],[0]]`, `newMat(2,0)` `[[],[]]`), as `makemat`'s; `semi_augment(5,6)` stays (giac's `0`); `trn` of a scalar stays (giac's `conj(tran(2+i))`);
 
 [ConjugateEquation]
 giac: conjugate_equation
@@ -1105,7 +1075,6 @@ see: InString MemberIndex
 ex: contains(%{0,1,2,3%},2)
 ex: contains([0,1,2,3],4)
 ex: contains([1..2],1.5)
-dep: 1167 - Random sweeps (128 cases a run, 1.8 T8): `random_codes` (asc, ord, char), `random_positions` (inString, contains), `random_pieces` (mid, left, right), `random_levenshtein`, `random_words` (join, trim, split by a nonempty separator) on printable ASCII up to 12 characters, `"` and `\` included; string answers compared through `asc` (giac prints `"` doubled and `\` bare, C0113); strings ending in `\` skipped (giac's lexer reads them unclosed); departure `contains("","")`, giac 0, ours 1 (giac's `contains("abc","")` is 1), excluded. Strings with `..` skipped: giac's parser spaces it even inside a string literal (`asc("..")` is `[32,46,46]`, `size("..")` 3; found by `random_words`, shrunk input `asc(join("",[".."]))`, 1.8 T9), a departure.
 
 [Content]
 giac: content
@@ -1126,7 +1095,6 @@ ex: dfc(pi,4)
 ex: dfc(evalf(pi),1e-09)
 ex: convert(sqrt(2),confrac,'dev');dev
 ex: convert(9976/6961,confrac,'l');l
-dep: 123 `tests/partial_fractions.rs`, partial fractions and fraction forms (CAS-529, CAS-540, CAS-544): giac's `cpartfrac`, `convert` with `partfrac`, `parfrac`, `fullparfrac`, `confrac` and `polynom`, `propfrac`, `f2nd`, `fxnd` and `ratnormal`, read back and compared after `Expand` and `Together` of the difference; and the departures, each with giac's answer: `cpartfrac(1/(x^4+1))`, whose `x^2±i` giac splits and ours keeps whole; `convert(…,confrac)` as `dfc`: `355/113` is `[3,7,16]` (giac `[3,7,15,1]`), `-7/3` is `[-3,1,2]` (giac `[2,3]`, the sign lost), `sqrt(2)` the period `[1,[2]]` (giac 15 quotients), `pi` stays `dfc(pi)` (giac 9 quotients); and a third argument (giac's `'L'`, which giac assigns) taken and not assigned. Random sweeps (128 cases a run each) of `cpartfrac`, `propfrac` and `f2nd` on `p/q`, `q` up to three linear factors `a*x-b` and maybe one `x^2+c`; quartics like `x^4+1` excluded (the `cpartfrac` departure).
 
 [Convert]
 giac: convert convertir
@@ -1152,8 +1120,6 @@ ex: convert([1,2,3],set[])
 ex: convert(pi,interval,20)
 ex: A[2,1]:=1;convert(A,array)
 ex: B[0..1,1..2]:=1;B[2,2]:=2;convert(B,array)
-dep: 123 `tests/partial_fractions.rs`, partial fractions and fraction forms (CAS-529, CAS-540, CAS-544): giac's `cpartfrac`, `convert` with `partfrac`, `parfrac`, `fullparfrac`, `confrac` and `polynom`, `propfrac`, `f2nd`, `fxnd` and `ratnormal`, read back and compared after `Expand` and `Together` of the difference; and the departures, each with giac's answer: `cpartfrac(1/(x^4+1))`, whose `x^2±i` giac splits and ours keeps whole; `convert(…,confrac)` as `dfc`: `355/113` is `[3,7,16]` (giac `[3,7,15,1]`), `-7/3` is `[-3,1,2]` (giac `[2,3]`, the sign lost), `sqrt(2)` the period `[1,[2]]` (giac 15 quotients), `pi` stays `dfc(pi)` (giac 9 quotients); and a third argument (giac's `'L'`, which giac assigns) taken and not assigned. Random sweeps (128 cases a run each) of `cpartfrac`, `propfrac` and `f2nd` on `p/q`, `q` up to three linear factors `a*x-b` and maybe one `x^2+c`; quartics like `x^4+1` excluded (the `cpartfrac` departure).
-dep: 163 `tests/interval.rs`, `convert(…,interval)` (CAS-592): giac's intervals `[lo..hi]`, found by their text, each widened by a unit of its last printed digit, overlap our balls in the same places (`sqrt(2)`, with 20 digits, `exp(1)` with 30, `1/3`, `[1/3,pi]`, `x+1`, `sqrt(2)*sin(2)+sqrt(2)*cos(2)` with 20), and the rest, intervals and balls as symbols, is the same expression. A departure in form only: giac prints an interval, ours a ball.
 
 [Convex]
 giac: convex
@@ -1194,8 +1160,6 @@ doc: Cosine or option of the convert or convertir command (id trigcos).
 see: ArcCos Convert TrigToSin
 ex: cos(0)
 ex: convert(cos(x)^4+sin(x)^2,cos)
-dep: 577 `tests/transforms.rs` also holds Xcas's analytic signals `hilbert` on a list, `instfreq`, `instphase` and `emd` (CAS-635; giac's answers in crates/cas-core/proto/wavelet/giac/p3.cas, the prototypes crates/cas-core/proto/wavelet/proto_emd.py and proto_analytic.py, emd bit-exact with libgsl through ctypes): 25 rows within giac's 12 digits by real and imaginary parts (C0006, C0010): `emd` bracketed (C0023), its options, the decimal 41-sample row within giac's noise (`5.6e-17` where giac's decimal reading differs from strtod's); `hilbert` of exact, decimal and complex lists and `hilbert(3)`; the list forms of `instfreq` and `instphase`. Seven expression rows by `Simplify` of the difference (C0032; giac's `cos(x)^2+sin(x)^2` and `floor(1/2)` are ours closed), else by values at two points. Departures: `emd([x,1,2])` stays with "Data must be numeric", and three options giac refuses stay.
-dep: 1015 `tests/fits.rs`, Xcas's `bspline` and `fitspline` (CAS-596): `bspline` by `Expand` and `Together` of the difference element by element (C0032), with `piecewise` branch by branch, conditions by their truth at points (giac's `1>x` is our `x<1`); `fitspline` at points, ours exact equal to the closed form and within `10⁻¹⁰` of giac's doubles; with a variable, each piece by value at three points of its interval within `10⁻⁹`. Departures, each with giac's answer as caseval prints it: points outside the data (`[7]` and `[-1]`, giac's `[0.936507936508]`, its last polynomial continued), where ours stays; `derive=1` (giac's rows of one, `[[0.600529100529],[-0.28835978836]]`), where ours is flat, `[227/378,-109/378]`; a variable with `breakpoint=` (giac builds on equal intervals), where ours builds on the breakpoints and equals the points form at a point of each piece; and too few knots (`Expected a variable`), where ours stays. `fitpoly` (CAS-597) coefficient by coefficient within `10⁻⁹ max(1, max |c|)` of giac's, a coefficient giac leaves out taken as 0: functions (`exp`, `x*cos(x)`, `sin`, `x^2`, Runge's `1/(1+25*x^2)`, where ours keeps degree 15 with odd coefficients holding 0 and giac prints 14; `degree=` and `limit=`), and data with a variable, also against the closed form (exact data exactly, decimals within the tolerance). Departures, each with giac's answer as caseval prints it: no variable (giac's internal `poly1[1,0,1.0]`, and for the aide's data `poly1[-8.20707070707,-0.800116550117,8.89355089355,0.244755244755]`), where ours is the coefficient list, highest first; `cos(x)` on `0..2` with `1e-8` (giac's degree 15, its `gaussquad` of the weighted norm being off), where ours has degree 5 near the prototype's; `abs(x)` on `-1..1`, giac's coefficients off ours by up to `1.3·10⁻⁶` (its doubles in the degree-15 expansion), where ours is near the prototype's. Random inputs (128 cases a run each, 1.8 T8): `random_fitspline`, 5 or 6 sorted rational points at 1 to 3 points inside the data, within `10⁻¹⁰` (giac needs more samples than control points and does not sort); `random_bspline`, degree 1 to 3 with more rational control points than the degree, knots `x` or `x=a..b`, exactly.
 
 [CosIntegral]
 giac: Ci
@@ -1403,8 +1367,6 @@ ex: diff(x*y+z*y,y)
 ex: diff(x*y+z*y,y,z)
 ex: diff(x*y+z*y,[y,z])
 ex: f(x):=sin(2x);g:=diff(f);h:=diff(diff(f))
-dep: 905 `tests/calculus_tools.rs`, Xcas's calculus helpers (CAS-574, CAS-576 to CAS-580): giac's `ibpdv` and `ibpu` (one step, with bounds, and the finish with 0), `preval` (with a variable, `x=a`, a removable singularity, and `int` of one argument, in `x`) and `function_diff` and `fonction_derivee` applied to a variable, a list and a number; `revert` of polynomials, of functions to the default order and of `x^2+x^3` (a Puiseux inverse); `sum_riemann` on giac's examples and a sum that is not one; and `wz_certificate` in its argument forms, read back and compared; the calculus of variations (CAS-575): `euler_lagrange` in its argument forms and `jacobi_equation`, compared by value (giac's `diff(f,t,2)` read as a second derivative, its constants `K_n`, counted across its calls, renumbered from `K_0` as ours per call; an equation `= 0` up to its sign; the Jacobi solution up to its constant), and `conjugate_equation`; and the departures, each with giac's answer: `function_diff(sin+id)`, as the language has no `id`; `function_diff(ln)(x,y)`, the arguments past the parameter ignored in ours; `function_diff(sin)`, giac's hidden parameter `` ` x` `` against our `x`; `revert(x*exp(x))`, giac's series a term longer; `sum_riemann(1/sqrt(n^2+k^2),[n,k])`, where ours keeps `sqrt(n^2(1+x^2))` whole; giac's fourth `wz_certificate` example, 0 in giac and a certificate in ours, checked by giac's `simplify` of the WZ equation; `euler_lagrange` with two coupled unknowns, where giac's d/dt of `L_v'` leaves out `u`; and in print only, giac's `@` and `@@` forms.
-dep: 948 `tests/kovacic.rs`, Xcas's `kovacicsols` (CAS-584): giac's examples and equations with no Liouvillian solution read back, cases 1 and 2, `[]` and giac's `0`, the equations given as `[a,b,c]` written without `/` (giac quotes its arguments: `y''` does not read here, `diff(y(x),x,x)` does not there); case 2's radicals by each solution's ratio to giac's, the same at two points; and the departures, each with giac's answer: case 3 with a `y'` term (giac's reversed polynomial), poles `±√2` (giac's `[]`), a cubic pole (ours stays), a `/` in the list (giac's `0`), equations in `diff(y(x),x,x)` (giac's error) and the errors, which stay here.
 
 [DNewtonSolver]
 giac: dnewton_solver hybrid_solver hybrids_solver hybridj_solver hybridsj_solver newtonj_solver
@@ -1509,9 +1471,6 @@ doc: Determinant of a square matrix M.
 see: RowReduce DetMinor
 ex: det([[1,2],[3,4]])
 ex: det([[1,2,3],[1,3,6],[2,5,7]])
-dep: 717 - the departures, each with giac's answer: `rat_jordan`'s `P` where giac's kernels differ from this CAS's (three) or where `A` is already a rational Jordan form (`P = I` here); `gauss` of a form that is not quadratic stays (giac returns it); giac's inert `Det`, `Inverse`, `Nullspace` and `Rref` stay user calls (giac prints `det(...)` etc.).
-dep: 748 - recorded here only: `moyal` is not built, as giac 1.9's is a stub (moyal.cc:41-58, `symb_moyal`) answering its own `aide` example unevaluated (`moyal(x^2+y^4,x^4-y^2,[x,y],5)`); `Det` and `Inverse` are not aliases of `det` and `inv` but user calls held as giac's inert forms (`Det([[1,2],[3,4]])` prints `det([[1,2],[3,4]])`, which evaluates when read back), the departure rows in `tests/matrices_four.rs`.
-dep: 1244 - Inert, held as an unknown call: `Int` (`integrate`), `Rref` (`rref`), `Nullspace` (`nullspace`), `Fourier` (`fourier`), `Hilbert` (`hilbert(f,t)`). `Det` (`det`) and `Inverse` (`inv`) are held user calls here too, giac's printing `det(...)`: departure rows in `tests/matrices_four.rs` (T3).
 
 [DetMinor]
 giac: det_minor
@@ -1570,7 +1529,6 @@ see: HeavisideTheta
 ex: Dirac(1)
 ex: Dirac(-1)
 ex: int(Dirac(x)*(x-1)^2,x,-1,2)
-dep: 887 `tests/expressions_two.rs`, Xcas's expression commands, second part (CAS-568 to CAS-571): giac's `lname`, `indets`, `lvar`, `algvar`, `reorder`, `part`, `eval`, `evalm`, `evalb`, `epsilon2zero`, `isinf`, `isnan`, `compare`, `equal2diff`, `equal2list` (bracketed), `list2exp` and `exp2list` read back and compared, kernels, identifiers and a sum's operands as sets where giac's order is not our canonical one; and the departures, each with giac's answer: `part` of a sum in our order, of index 0 (the head, giac's name string), of an atom, past the end, of a list and of `f(x,y)` (giac's `of`); `equal2diff(equal(x,2))`, as the language has no `equal`; and `compare` between two heads, by name in ours, by operator address in giac. With them `linstep`, `simplifyDirac` and `periodic` (CAS-570, CAS-572, CAS-573), sums of steps and deltas read back in our canonical order (giac's coefficients `series(c,x,z,1)` of a split delta read back as `c`); departures: the step of a downward quadratic, minus the box in giac, and `periodic` with a period not known positive, a giac error, unevaluated in ours; and in print only, giac's `series(c,x,z,1)` coefficients of `simplifyDirac(Dirac(x^2-x-6))` and `Dirac(2*x)`, recorded as giac prints them.
 
 [DiscreteFourierTransform]
 giac: fft
@@ -1776,7 +1734,6 @@ sig: Lst(data),[opts]
 doc: Empirical mode decomposition of a discrete real signal.
 see: HilbertHuangTransform
 ex: emd(apply(x->cos(10*x^2*pi),linspace(-pi,pi)))
-dep: 577 `tests/transforms.rs` also holds Xcas's analytic signals `hilbert` on a list, `instfreq`, `instphase` and `emd` (CAS-635; giac's answers in crates/cas-core/proto/wavelet/giac/p3.cas, the prototypes crates/cas-core/proto/wavelet/proto_emd.py and proto_analytic.py, emd bit-exact with libgsl through ctypes): 25 rows within giac's 12 digits by real and imaginary parts (C0006, C0010): `emd` bracketed (C0023), its options, the decimal 41-sample row within giac's noise (`5.6e-17` where giac's decimal reading differs from strtod's); `hilbert` of exact, decimal and complex lists and `hilbert(3)`; the list forms of `instfreq` and `instphase`. Seven expression rows by `Simplify` of the difference (C0032; giac's `cos(x)^2+sin(x)^2` and `floor(1/2)` are ours closed), else by values at two points. Departures: `emd([x,1,2])` stays with "Data must be numeric", and three options giac refuses stay.
 
 [Enumerate]
 giac: enumerate
@@ -1791,7 +1748,6 @@ sig: Expr(Xpr),Var(t)||[x,y,t]
 doc: Returns the envelope of the curves with equation Xpr=0 as t varies.
 ex: envelope(y+x*tan(t)-2*sin(t),t)
 ex: envelope(v+u*tan(t)-3*sin(t),[u,v,t])
-dep: 788 - the departure, with giac's answer: `envelope(F,t)` and `envelope(F,[x,y,t])` answer the plot of the envelope (printed `Graphic_object`); ours is the curve itself, the solution `[x(t),y(t)]` of `F=0`, `dF/dt=0` (a list of them when several), compared at `t = 1/3` (`envelope(y+x*tan(t)-2*sin(t),t)` is `[2*cos(t)^3,2*sin(t)^3]`).
 
 [Epsilon]
 giac: epsilon
@@ -1814,7 +1770,6 @@ doc: A=B or equal(A,B) is converted into the difference A-B.
 see: Left Right EquationToList
 ex: equal2diff(x=2)
 ex: equal2diff(equal(x,2))
-dep: 887 `tests/expressions_two.rs`, Xcas's expression commands, second part (CAS-568 to CAS-571): giac's `lname`, `indets`, `lvar`, `algvar`, `reorder`, `part`, `eval`, `evalm`, `evalb`, `epsilon2zero`, `isinf`, `isnan`, `compare`, `equal2diff`, `equal2list` (bracketed), `list2exp` and `exp2list` read back and compared, kernels, identifiers and a sum's operands as sets where giac's order is not our canonical one; and the departures, each with giac's answer: `part` of a sum in our order, of index 0 (the head, giac's name string), of an atom, past the end, of a list and of `f(x,y)` (giac's `of`); `equal2diff(equal(x,2))`, as the language has no `equal`; and `compare` between two heads, by name in ours, by operator address in giac. With them `linstep`, `simplifyDirac` and `periodic` (CAS-570, CAS-572, CAS-573), sums of steps and deltas read back in our canonical order (giac's coefficients `series(c,x,z,1)` of a split delta read back as `c`); departures: the step of a downward quadratic, minus the box in giac, and `periodic` with a period not known positive, a giac error, unevaluated in ours; and in print only, giac's `series(c,x,z,1)` coefficients of `simplifyDirac(Dirac(x^2-x-6))` and `Dirac(2*x)`, recorded as giac prints them.
 
 [EquationToList]
 giac: equal2list
@@ -1879,7 +1834,6 @@ ex: eval_level(1)
 ex: purge(a,b,c);eval_level(1);a:=b+1; b:=c+1;c:=3;
 ex: purge(a,b,c);eval_level(2);a:=b+1; b:=c+1;c:=3;
 ex: purge(a,b,c);eval_level(3);a:=b+1; b:=c+1;c:=3;
-dep: 269 - the departures, with giac's text: the bare names `complex_mode`, `keep_algext`, `increasing_power`, `eval_level`, `autosimplify` (giac the symbol, ours the value); `approx_mode:=1` (giac's library leaves `1/3+sqrt(2)` exact, ours a decimal); `autosimplify(factor)` (giac leaves `x^2-1`, ours factors); `eval_level(1)` (giac evaluates once, ours to a fixpoint); `autosimplify()` (giac's `regroup`, ours none, 0); and giac's `xcas_mode(0)`, `maple_mode(0)`, `python_compat(0)`, not builtins here (CAS-DOC-7's one grammar): the calls stay.
 
 [Evaluate]
 giac: eval evalm
@@ -1928,9 +1882,6 @@ doc: Exponential or option of the convert or convertir command (id trig2exp).
 see: Log Convert TrigToExp
 ex: exp(0)
 ex: convert(cos(x),exp)
-dep: 163 `tests/interval.rs`, `convert(…,interval)` (CAS-592): giac's intervals `[lo..hi]`, found by their text, each widened by a unit of its last printed digit, overlap our balls in the same places (`sqrt(2)`, with 20 digits, `exp(1)` with 30, `1/3`, `[1/3,pi]`, `x+1`, `sqrt(2)*sin(2)+sqrt(2)*cos(2)` with 20), and the rest, intervals and balls as symbols, is the same expression. A departure in form only: giac prints an interval, ours a ball.
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
-dep: 1046 `tests/minimax.rs`, Xcas's `minimax` (CAS-599): giac's converged rows (`exp(x)` on `0..1` degree 3, `sin(x)` on `0..1` `[2,1]`, `abs(x)*sqrt(abs(x))` on `-2..2` degree 15, `abs(x)` on `-1..1` degree 3, `x^3` on `-1..1` degree 2), ours' error within 2% of giac's and our `p` within twice giac's error of giac's at 51 points (polynomials of balls by value, never by `CoefficientList`); closed forms, `E` within `10⁻⁶ E` and `p` within `10⁻⁸` at 51 points: `x^3` degree 2 (`3/4*x`, `1/4`), `abs(x)` degrees 2 and 3 (`x^2+1/8`, `1/8`), `exp(x)` degree 1 (`(e-1)*x+1-E`, `E = (1-(e-1)*(1-ln(e-1)))/2`). Departures, each with giac's answer as caseval prints it: `abs(x)` degree 2 (giac's `0.213388376846`, its exchange losing the alternation), and `exp(x)` degree 1 (`0.106657010751`, its stop at `max |e| ≤ 1.02 min |e|`), where ours is the closed form; `min(1/cosh(3*sin(x)),sin(9*x/10))` on `-3..4` degree 30 (`0.0946608433887`, its exchange stalling), where ours is `0.0319105`, `|f − p| ≤ E (1 + 10⁻³)` at 51 points. `tests/minimax_rand.rs`, its own file as it seeds giac: `x*exp(-x)` on `0..10` `[5,3]` with `rand=30`, giac seeded with `srand(42)` in the same call (`0.000287329610301`; unseeded `0.000256`), where ours, seeded the same way, is `4.35626e-5`, `|f − p/q| ≤ E` at 51 points.
 
 [Exp10]
 giac: alog10
@@ -1996,7 +1947,6 @@ see: Valuation Length TotalDegree
 ex: degree(x^3+x)
 ex: degree([1,0,1,0])
 ex: degree(x^3+x*y,y)
-dep: 96 - the departures of CAS-DOC-8 §15, each with giac's answer and this CAS's as decided: gcds normalised, `resultant(c, b) = c^(deg b)`, `degree(0)`, the inferred variable, the degree in `sin(x)`, an expanded `lcm`, one expanded denominator a term in `expand`, and the main variable; and giac's inert capitalised forms (`Gcd`, `Quo`, `Rem`, `Resultant`, `Factor`), which stay unevaluated user calls here (CAS-527);
 
 [ExponentialCDF]
 giac: exponential_cdf exponentiald_cdf
@@ -2254,9 +2204,6 @@ see: NormalPDF PoissonPDF ExponentialPDF GeometricPDF GammaPDF BetaPDF CauchyPDF
 ex: fitdistr(randvector(1000,weibulld,1/2,1),weibull)
 ex: X:=randvar(normal,stddev=9.5):;Y:=randvar(normal,stddev=1.5):;S:=sample(eval(X/Y,0),1000):;Z:=fitdistr(S,cauchy)
 ex: X:=randvar(normal,mean=5,variance=2):;S:=sample(exp(X),1000):;fitdistr(log(S),normal)
-dep: 424 - departures, giac's mean `Σx/(N − 1)` (optimization.cc:7481) and ours `Σx/N`, giac's answer and ours: `fitdistr([1,2,3,4,5],normal)` giac `normald(3.75,1.78972763291)`, ours `normald(3,sqrt(10)/2)`; `fitdistr([1,2,3,4,5,2,3,3],normal)` giac `normald(3.28571428571,1.32149751613)`, ours `normald(23/8,sqrt(1218)/28)`; the decimal data's normal giac `normald(2.28,0.947248647399)`, ours `normald(1.9,0.850881895447)`; `poisson` giac `3.28571428571`, ours `23/8`; `exponential` and `geometric` giac `0.304347826087`, ours `8/23`; `gammad` giac `gammad(1.8889697753,0.828495515483)`, ours `gammad(4.91602524944,2.58738171023)`; `fitdistr([1,2,3,4,5],weibulld)` giac `weibulld(2.29380667075,3.39430387666)`, ours `weibulld(2.29380667071,3.39429071811)` (giac's start from its mean, and its `λ` from the step before the last); `fitdistr([2,2,2],weibull)` giac `undef`, ours stays with "Expected a nonzero variance"; and `fitdistr([0,0.5],betad)` giac `betad(-0.0,-0.0)` (its start, ln 0 being −∞), ours stays with "Unable to compute parameters for Beta distribution";
-dep: 806 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`range` with a zero or wrong-signed step, of a symbol, a negative or a non-integer count; `at` out of range, "Index outside range"; `suppress` with a symbol; `truncate` over a denominator in `x` or with a non-integer order; `dayofweek` out of range, of a decimal or of two arguments; `fitdistr([0,1,2,3,4],exponential)`, "Expected a positive number"); `subs(x=2,e)` (giac's error in xcas mode) stays without a warning, `subst` finding no rule in `e`; `format` of a symbol or a non-real stays (giac prints it: `"x"`, `"2.00+i"`); `divis(-x^2+1)` lists the factor −1 first, as our `factors` does (giac last);
-dep: 1278 - Option-level items under covered names: `output=part`, `cluster`'s `index=` and clustering of strings built in T5 (CAS-646); `hilbert(f,t)`, the transform form, built in T6 (`tests/signal_leftovers.rs`; rational functions, `sinc` and the box depart: inert). `fitdistr` on exponential data with a 0 already agrees: giac refuses `fitdistr([0,1,2,3,4],exponential)` with "Expected a positive number" (caseval probe), and so does ours, because it requires data > 0 (`fitting.rs:645,666-668`); its oracle row is in `tests/gap_leftovers_three.rs` (T5).
 
 [Flatten]
 giac: flatten
@@ -2272,8 +2219,6 @@ doc: Returns the greatest integer <= to the argument.
 see: Round Ceiling IntegerPart Truncate
 ex: floor(-2.5)
 ex: floor(2.5-4.2*i)
-dep: 308 - the departures, with giac's text: `DOM_INT+0` (giac 2, ours `DOM_INT`), `type(2)` printed (giac `integer`), `type(true)` (giac `integer`, ours `DOM_IDENT`), `fPart(x)` (giac `x-sign(x)*floor(x*sign(x))`, ours stays), `trunc(x)` (giac `floor(x)`), `trunc(-sqrt(2),3)` (giac floors, -1.415; ours toward zero, -707/500).
-dep: 577 `tests/transforms.rs` also holds Xcas's analytic signals `hilbert` on a list, `instfreq`, `instphase` and `emd` (CAS-635; giac's answers in crates/cas-core/proto/wavelet/giac/p3.cas, the prototypes crates/cas-core/proto/wavelet/proto_emd.py and proto_analytic.py, emd bit-exact with libgsl through ctypes): 25 rows within giac's 12 digits by real and imaginary parts (C0006, C0010): `emd` bracketed (C0023), its options, the decimal 41-sample row within giac's noise (`5.6e-17` where giac's decimal reading differs from strtod's); `hilbert` of exact, decimal and complex lists and `hilbert(3)`; the list forms of `instfreq` and `instphase`. Seven expression rows by `Simplify` of the difference (C0032; giac's `cos(x)^2+sin(x)^2` and `floor(1/2)` are ours closed), else by values at two points. Departures: `emd([x,1,2])` stays with "Data must be numeric", and three options giac refuses stay.
 
 [FloorMod]
 giac: fmod
@@ -2366,7 +2311,6 @@ ex: fPart(-1/2)
 ex: fPart(1.2)
 ex: fPart(-1.2)
 ex: fPart([3.4,sqrt(2)])
-dep: 308 - the departures, with giac's text: `DOM_INT+0` (giac 2, ours `DOM_INT`), `type(2)` printed (giac `integer`), `type(true)` (giac `integer`, ours `DOM_IDENT`), `fPart(x)` (giac `x-sign(x)*floor(x*sign(x))`, ours stays), `trunc(x)` (giac `floor(x)`), `trunc(-sqrt(2),3)` (giac floors, -1.415; ours toward zero, -707/500).
 
 [FrankWolfe]
 giac: frank_wolfe
@@ -2434,7 +2378,6 @@ ex: function_diff(sq@sin+id)
 ex: function_diff(ln)(x,y)
 ex: function_diff(ln)([x,y])
 ex: (function_diff @@3)(ln)('x')
-dep: 905 `tests/calculus_tools.rs`, Xcas's calculus helpers (CAS-574, CAS-576 to CAS-580): giac's `ibpdv` and `ibpu` (one step, with bounds, and the finish with 0), `preval` (with a variable, `x=a`, a removable singularity, and `int` of one argument, in `x`) and `function_diff` and `fonction_derivee` applied to a variable, a list and a number; `revert` of polynomials, of functions to the default order and of `x^2+x^3` (a Puiseux inverse); `sum_riemann` on giac's examples and a sum that is not one; and `wz_certificate` in its argument forms, read back and compared; the calculus of variations (CAS-575): `euler_lagrange` in its argument forms and `jacobi_equation`, compared by value (giac's `diff(f,t,2)` read as a second derivative, its constants `K_n`, counted across its calls, renumbered from `K_0` as ours per call; an equation `= 0` up to its sign; the Jacobi solution up to its constant), and `conjugate_equation`; and the departures, each with giac's answer: `function_diff(sin+id)`, as the language has no `id`; `function_diff(ln)(x,y)`, the arguments past the parameter ignored in ours; `function_diff(sin)`, giac's hidden parameter `` ` x` `` against our `x`; `revert(x*exp(x))`, giac's series a term longer; `sum_riemann(1/sqrt(n^2+k^2),[n,k])`, where ours keeps `sqrt(n^2(1+x^2))` whole; giac's fourth `wz_certificate` example, 0 in giac and a certificate in ours, checked by giac's `simplify` of the WZ equation; `euler_lagrange` with two coupled unknowns, where giac's d/dt of `L_v'` leaves out `u`; and in print only, giac's `@` and `@@` forms.
 
 [FunctionDomain]
 giac: domain
@@ -2486,7 +2429,6 @@ sig: Real(a>0),Real(b>0),Real(x>=0)
 doc: Returns the probability density of the Gamma law (=x^(a-1)*exp(-b*x)*b^a/Gamma(a)).
 see: GammaICDF
 ex: gammad(2.2,1.5,0.8)
-dep: 424 - departures, giac's mean `Σx/(N − 1)` (optimization.cc:7481) and ours `Σx/N`, giac's answer and ours: `fitdistr([1,2,3,4,5],normal)` giac `normald(3.75,1.78972763291)`, ours `normald(3,sqrt(10)/2)`; `fitdistr([1,2,3,4,5,2,3,3],normal)` giac `normald(3.28571428571,1.32149751613)`, ours `normald(23/8,sqrt(1218)/28)`; the decimal data's normal giac `normald(2.28,0.947248647399)`, ours `normald(1.9,0.850881895447)`; `poisson` giac `3.28571428571`, ours `23/8`; `exponential` and `geometric` giac `0.304347826087`, ours `8/23`; `gammad` giac `gammad(1.8889697753,0.828495515483)`, ours `gammad(4.91602524944,2.58738171023)`; `fitdistr([1,2,3,4,5],weibulld)` giac `weibulld(2.29380667075,3.39430387666)`, ours `weibulld(2.29380667071,3.39429071811)` (giac's start from its mean, and its `λ` from the step before the last); `fitdistr([2,2,2],weibull)` giac `undef`, ours stays with "Expected a nonzero variance"; and `fitdistr([0,0.5],betad)` giac `betad(-0.0,-0.0)` (its start, ln 0 being −∞), ours stays with "Unable to compute parameters for Beta distribution";
 
 [Gauss15]
 giac: simpson rombergt rombergm gauss15
@@ -2683,7 +2625,6 @@ giac: heappop
 sig: List
 doc: Removes and returns the root node of a heap.
 see: Heapify HeapPush
-dep: 841 `tests/list_commands.rs`, Xcas's list commands (CAS-555 to CAS-561): giac's `find` and `index` from 0 (`1` found at `1.0`), `count_eq`, `count_inf` and `count_sup` flattened and with `row` and `col`, `deltalist` of lists and of matrices, `accumulate_head_tail`, `sizes`, `makevector`, `makesuite` (bracketed to be read), `newList`, `enumerate` and `copy`, read back and compared; and the departures, each with giac's answer: its errors (bad arguments and types, fewer than two elements for `deltalist`), where ours leaves the call with a warning (`newList` of a non-integer is ours-only: giac reads stray bits before its type test and its error varies); the string forms of `find` and `index` (phase 1.6), `find`'s start position and `enumerate` of three arguments, which stay; and `newList(65537)`, past giac's `LIST_SIZE_LIMIT` here, which stays with a warning. Then `apply` with and without `matrix`, `foldl` and `foldr`, `multiply` (dot products over the shorter vector, matrix products), `insert` and `subsop` (by position, nested position and `NULL`, giac's quoted `'1=NULL'` written `1=NULL`); their departures: giac's errors (fewer than three arguments to `foldl`, positions out of range, dimensions that do not fit), the forms that stay (several lists to `apply`, a decimal position, strings, a first argument of `subsop` that is not a list), `apply` of `x^2` to the rows of a matrix (giac's dot products), of `x+1` (giac's `poly1[…]`, ours an error) and a nested `NULL`, which deletes where giac's unquoted one does not. Then `heappush`, by `<` and by a comparator, `nextperm` and `prevperm` (`undef` past the ends) and `groupermu` in giac's order; their departures: `heapify`, which changes giac's variable in place and prints 1 where ours returns the heap, `heappush` of a symbol, which giac orders and ours leaves, and giac's errors (not a list, not a permutation, `heappop([])`). giac's `heappop` of a non-empty list reads the element past the end (undefined: 0 in a fresh process, a crash in the oracle's shared one or on `heappop([9,6,5,1,1,4,2,3])`): no giac row, unit tests of ours (the heap after the pop) in `cas-core`. Random sweeps (128 cases a run, 1.8 T8): `random_positions`, `random_counts`, `random_differences_and_sums`, `random_builders`, `random_maps_and_folds`, `random_products`, `random_insertions_and_substitutions`, `random_heappush`, `random_permutations` on lists of `k` or `k/d` (`-5..5` over `1..4`) and matrices up to 4×4; excluded as the rows above: the index of a missing element, `deltalist` of fewer than 2, `accumulate_head_tail` outside `h, t ≥ 1, h + t ≤ len`, `row`/`col` of non-matrices, `multiply` of unfitting dimensions, positions out of range, `apply` with exponent 0 (giac's `0^0` is undef), permutations of other than `0..n`.
 
 [HeapPush]
 giac: heappush
@@ -2766,7 +2707,6 @@ sig: Expr(f),Var(x)
 doc: The inert form of hilbert command.
 see: HilbertMatrix
 ex: Hilbert(y(x),x)
-dep: 608 - departures: 5 `hilbert` rows giac closes where our Fourier transforms leave a term, ours the inert `Hilbert(f,t)` (`sinc`; `boxcar(0,1,x)` and `rect(x)`, giac's logarithms); `sinc([0,pi,x])` (giac `[undef]`) and `tri([0,1/2])` (giac `poly1[1/2]`), ours mapped over the list.
 
 [HilbertHuangTransform]
 giac: hht
@@ -2774,7 +2714,6 @@ sig: Lst(data)||Mtrx(imf),[opts]
 doc: Hilbert-Huang transform.
 see: EmpiricalModeDecomposition
 ex: hht(apply(x->cos(10*x^2*pi),linspace(-pi,pi,500)),color=false,frequencies=0.1..2.5,output=plot)
-dep: 623 - departures: `stft(x,2,sin)` (giac takes any function as the window, ours the window functions), `hht`'s plot and image (giac's default) and MIDI note ranges stay with a warning; `hht(…,bins=4)` is 4 rows in ours, 161 in giac (it stores the option's tag, signalprocessing.cc:5727).
 
 [HilbertMatrix]
 giac: hilbert
@@ -2785,9 +2724,6 @@ ex: hilbert(4)
 ex: hilbert(1/(1+t^2),t)
 ex: hilbert(sinc(x))
 ex: hilbert([0.7,0.2,-0.5,-0.6,-0.2,0.3,0.5,-0.1,-0.3])
-dep: 577 `tests/transforms.rs` also holds Xcas's analytic signals `hilbert` on a list, `instfreq`, `instphase` and `emd` (CAS-635; giac's answers in crates/cas-core/proto/wavelet/giac/p3.cas, the prototypes crates/cas-core/proto/wavelet/proto_emd.py and proto_analytic.py, emd bit-exact with libgsl through ctypes): 25 rows within giac's 12 digits by real and imaginary parts (C0006, C0010): `emd` bracketed (C0023), its options, the decimal 41-sample row within giac's noise (`5.6e-17` where giac's decimal reading differs from strtod's); `hilbert` of exact, decimal and complex lists and `hilbert(3)`; the list forms of `instfreq` and `instphase`. Seven expression rows by `Simplify` of the difference (C0032; giac's `cos(x)^2+sin(x)^2` and `floor(1/2)` are ours closed), else by values at two points. Departures: `emd([x,1,2])` stays with "Data must be numeric", and three options giac refuses stay.
-dep: 1244 - Inert, held as an unknown call: `Int` (`integrate`), `Rref` (`rref`), `Nullspace` (`nullspace`), `Fourier` (`fourier`), `Hilbert` (`hilbert(f,t)`). `Det` (`det`) and `Inverse` (`inv`) are held user calls here too, giac's printing `det(...)`: departure rows in `tests/matrices_four.rs` (T3).
-dep: 1278 - Option-level items under covered names: `output=part`, `cluster`'s `index=` and clustering of strings built in T5 (CAS-646); `hilbert(f,t)`, the transform form, built in T6 (`tests/signal_leftovers.rs`; rational functions, `sinc` and the box depart: inert). `fitdistr` on exponential data with a 0 already agrees: giac refuses `fitdistr([0,1,2,3,4],exponential)` with "Expected a positive number" (caseval probe), and so does ours, because it requires data > 0 (`fitting.rs:645,666-668`); its oracle row is in `tests/gap_leftovers_three.rs` (T5).
 
 [Hold]
 giac: quote hold
@@ -2796,8 +2732,6 @@ doc: Returns its argument unevaluated (and also a:=quote(a) purges a).
 ex: quote(1+2)
 ex: quote(1/x+1/(x-1))
 ex: quote((x+1)*(x-1))
-dep: 530 `tests/sound.rs`, Xcas's sound clips (CAS-631; giac's answers in probe5, probe9, probe10, probe11 and crates/cas-core/proto/sound/clip/dur.cas, the prototype crates/cas-core/proto/sound/clip/proto.py): 49 value rows (properties, `channel_data` with channels, `matrix`, `range=`, bit depths, `normalize=`, `duration=`, and `soundsec`; several channels bracketed, C0023) giac's decimals read back within its error; 16 of giac's errors stay with its message (C0056); 24 departures, giac's text and ours: the printed form, `string` and `about` of a clip (ours `soundclip(44100, 16, [29204, -29204, 14602, 0])`), `type`, `+`, `-`, `*`, `A - A` (ours 0), `abs`, `A[0]`, `S[1]`, `size`, `evalf`, `concat`, `size=3` and the `duration=0.001` / `1/1000` rows (ours 9 samples, giac 8: its 47-bit doubles, C0088); session rows: a clip prints as that call, reads back and is its `string`, and `about(x)` after `assume(x>0)` is `hold([x > 0])`. The clip edits (CAS-632; probe5, probe9 and crates/cas-core/proto/sound/edit/probe1.cas, the prototype crates/cas-core/proto/sound/edit/proto.py, plain `f64` and giac's 47-bit doubles alike on every row): 74 value rows of `set_channel_data`, `stereo2mono`, `mixdown` and `splice` (offsets and fades in samples and seconds, gain, pan, depths, silent and negative similarities, a second clip shorter than the overlap), 34 more errors that stay, two departures (giac's `splice` of clips of other sample rates with an exponent `p ≥ 0`, which giac mixes and ours refuses) and `clipping`: ours warns once per call when any sample clips, giac only when the last one does. `resample` (CAS-633; crates/cas-core/proto/sound/edit/probe_rs.cas, the prototype crates/cas-core/proto/sound/edit/resample.py): 12 shared errors that stay, six departures (giac's Debian build has no libsamplerate and answers "libsamplerate is required for resampling audio"; ours answers the clip, libsamplerate's linear and zero-order hold converters exactly at the qualities 0 and 1, a Kaiser-windowed sinc of ours at 2 to 4) and `resample_properties`, ours only: the lengths, a constant kept, a 440 Hz tone kept and a 23500 Hz tone attenuated at 48000 → 44100 Hz. Random clips a run (128 cases each, 1.8 T8): `random_properties` (channels, bit_depth, samplerate, duration, channel_data), `random_stereo2mono`, `random_mixdown`, `random_splice` on integer codes, each clip `createwav` of `code/(2^(depth-1)-1)` with `normalize=0` (giac keeps each code), depths 8/16/24, rates 8000/22050/44100/48000, 1-2 channels, 1-16 samples; departures excluded: `mixdown` of 8-bit clips (giac's sum is garbage near -128: codes `[1,-127,5]` and `[1,9]` at 0 give `[-123,-117,-121]`, ours `[2,-118,5]`) and a `splice` crossfade longer than a clip (giac overruns its buffer and aborts the process, C0114).
-dep: 878 `tests/expressions.rs`, Xcas's expression commands (CAS-562 to CAS-567): giac's `pow`, `comDenom` (with a variable), `getNum` and `getDenom`, `simp2`, `regroup`, `sq`, `logb`, `log2`, `log10`, `alog10`, `normalize`, `unitV` and `algsubs` (five of giac's elimination cases, one nested) read back and compared; and the departures, each with giac's answer: `powexpand`, held in ours (its value released is giac's, and where the canonical order is giac's it prints `hold(` giac's text `)`), and `radians` and `degrees`, exact in ours, within giac's 12 digits at `x = 1`.
 
 [Homogenize]
 giac: homogeneize
@@ -2942,7 +2876,6 @@ ex: increasing_power:=0
 giac: undef
 doc: Udefined value (NaN).
 see: IndeterminateQ ComplexInfinity
-dep: 643 - departures: a list's `cdf` (giac's dichotomy answers an index, `(#{Lᵢ ≤ x} − 1)/n`, `−1/n` below the least value, steps `[x₍ᵢ₎, i/n]`; ours the empirical distribution function `#{Lᵢ ≤ x}/n`, steps `(i + 1)/n`, which giac's own `icdf` inverts), `icdf(normald,0,1,1/2)` (giac `-1.88884303598e-19`, ours 0), `cdf` of `gammad` and `betad` (giac keeps `igamma` and `Beta`, ours evaluates), of `negbinomial` (giac `undef(…)`, ours `negbinomial_cdf`, `negbinomial_icdf`), and `UTPT(3,x)`, `UTPC(2,x)` (giac stays, ours `1 − F` expanded);
 
 [IndeterminateQ]
 giac: isnan
@@ -3065,8 +2998,6 @@ ex: integrate(1/(4+t^2),t)
 ex: integrate(1/(1-x^4),x,2,3)
 ex: G:=plotparam([2*cos(t),sin(t)],t=0..2*pi):; integrate([-y,0],[x,y],G);
 ex: G:=plotparam([2*cos(t),sin(t)],t):; integrate([0,x],[x,y],G,0,2*pi);
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
 
 [IntegrateByPartsDV]
 giac: ibpdv
@@ -3144,7 +3075,6 @@ doc: Inverse cumulative distribution function.
 see: CDF BinomialICDF NormalICDF
 ex: icdf(binomial,10,0.5,0.6)
 ex: icdf(normald,0.0,1.0,0.975)
-dep: 643 - departures: a list's `cdf` (giac's dichotomy answers an index, `(#{Lᵢ ≤ x} − 1)/n`, `−1/n` below the least value, steps `[x₍ᵢ₎, i/n]`; ours the empirical distribution function `#{Lᵢ ≤ x}/n`, steps `(i + 1)/n`, which giac's own `icdf` inverts), `icdf(normald,0,1,1/2)` (giac `-1.88884303598e-19`, ours 0), `cdf` of `gammad` and `betad` (giac keeps `igamma` and `Beta`, ours evaluates), of `negbinomial` (giac `undef(…)`, ours `negbinomial_cdf`, `negbinomial_icdf`), and `UTPT(3,x)`, `UTPC(2,x)` (giac stays, ours `1 − F` expanded);
 
 [InverseCycle]
 giac: cycleinv
@@ -3220,7 +3150,6 @@ see: Factor FactorList
 ex: is_irreducible(x^2+1)
 ex: is_irreducible(x^3+x+1 mod 7)
 ex: is_irreducible(x^3+3x+1 mod 7)
-dep: 200 `tests/polytools_three.rs`, polynomial tools III (CAS-540, CAS-543): giac's `rootof`, `fcoeff`, `homogeneize`, `total_degree`, `factor_xn`, `bezoutian` and `is_irreducible` read back and compared with ours; and the departures, each with giac's answer: `rootof` stays a call, as there is no algebraic-number type (R1.2-003: giac's `normal` and `evalf` of one, and `undef` for `rootof([1,0])`); a symbolic minimal polynomial is read as its list and one not monic left (giac errs on both); `factor_xn`, `total_degree` and `is_irreducible` leave a non-polynomial (giac's `1+x^-1`, `1`, an error); `factor_xn` with a second argument and `homogeneize` of a list stay (giac echoes them); `bezoutian` with a variable stays (giac errs); `is_irreducible(x*y)`, `(x*y+x)` and `(2*(y+1)*(x^2*y-x^2-1))` are 0, where giac's 1 is wrong (it misses a factor in `y` alone); and `is_irreducible(... mod 7)` is giac's 1, as the language does not read `mod`. Random inputs, 128 cases a run, go to `fcoeff`, `total_degree`, `homogeneize` and `is_irreducible`; the last skips polynomials in `x` whose content is a polynomial in `y` of positive degree, such as `x*y+x`, where giac's 1 is the departure above.
 
 [IsPrime]
 giac: is_prime
@@ -3231,7 +3160,6 @@ ex: is_prime(1999)
 ex: is_prime(9856989898997)
 ex: is_prime(9856989898997789789)
 ex: is_prime(9856989898997789789,1)
-dep: 819 `tests/integers.rs`, Xcas's integer functions (CAS-548 to CAS-553): giac's `chrem` of integers and of polynomials with integer moduli (coefficient by coefficient, modulo the product), `lgcd`, `fracmod` and `iratrecon`, `icomp` with `zeros`, `bernoulli_mod`'s signed values, and `is_prime`'s 0, 1 and 2 and giac's own certificates `is_prime(n,1)` (CAS-551), read back and compared; and the departures, each with giac's answer: its errors (no solution, bad arguments, a modulus below 2, a denominator not prime to the modulus, `(p-1) | k`, a non-integer `is_prime` argument), where ours leaves the call with a warning; `chrem`'s Horner form `(-5*x+12)*x-5`, ours expanded; `lgcd([-2*x-2])`, `2*x+2` here as `GCD`'s sign; and, checked on our side only, `is_prime(10^30+57,1)` (giac's rho gives up on `290240017 * 454197539` and its random ECM finds either factor first) and the inputs that crash libgiac: `chrem` with polynomial moduli (ours folds through `chinrem`), `bernoulli_mod(2,2)` (stays), `is_prime(-2147483659,1)` (0), and primes whose `n - 1` ours does not factor far enough to prove them (`is_prime(2^607-1)`, a 62-digit `2*96*p*q+1`): giac answers 1 through PARI's APRCL where PARI does not fail, ours leaves the call with a warning. Random inputs a run (128 cases each, 1.8 T8) to `chrem` (moduli 2..30, consistent residues only: giac's "No Integer Solution" otherwise), `lgcd` (up to 4 integers), `fracmod` (prime moduli), `bernoulli_mod` (even `n`, a prime from 5, `(p-1) ∤ n`; `p = 2` aborts libgiac), `icomp` (`k ≤ n ≤ 7`, with and without `zeros`) and `is_prime` (signed, below 2^64, never the certificate form); all agree with giac.
 
 [JacobiEquation]
 giac: jacobi_equation
@@ -3266,8 +3194,6 @@ ex: concat("bon","jour")
 ex: concat([[1,2],[3,4]],[[4,5,6],[6,7,8]])
 ex: L:=[1,2];L.concat([3,4,5])
 ex: S:="abcd";S.concat("efghi")
-dep: 1158 - CAS-612: giac's answers to `split` (strings, and `split(e,[x,y])` of an expression through `factors`), `join`, `trim` (strings, lists with giac's epsilon or a threshold, `left`/`right`) and `strip`, and strings in `size`/`length`, `concat`, `"abc"[k]` and slices, `==`, `<`, `>`, `>=` and `sort` (byte order). Departures, giac's text copied: `length("héllo")` giac 6 bytes, ours 5 characters; `split("abc","")` ("Invalid dimension") and a `trim` threshold not a positive real ("Invalid threshold specification") stay; `join(",",[1,2])` (`"1,2"`) and `concat("a",1)` (`"a1"`) agree since CAS-614 prints non-strings; `"ab"+"cd"` (giac `"abcd"`) stays; `"abc"[5]` and `"abc"[-4]` are errors in both, and `"abc"[0..5]`, giac's `"abc"`, is out of range here, as for a list.
-dep: 1180 - Departures, giac's text copied: `expr("0123")` giac's octal 83, ours 123; `expr("a:=3")` (giac assigns, 3), `expr("1;2")` (giac `1,2`) and `expr("x+")` (giac's parse error) stay here with the reader's message as a warning; ours prints the input form, number first and sums spaced: `size(string(x+1))` giac 3, ours 5; `cat("a",x+1)` and `concat("a",x+1)` giac `"ax+1"`, ours `"a1 + x"`; `join(",",[1,x+1,"z"])` giac `"1,x+1,z"`, ours `"1,1 + x,z"`.
 
 [JordanBlock]
 giac: JordanBlock
@@ -3275,7 +3201,6 @@ sig: Expr(a),Intg(n)
 doc: Returns an n*n matrix with a on the diagonal, 1 above and 0 everywhere else.
 see: JordanDecomposition
 ex: JordanBlock(7,3)
-dep: 697 - the departures, each with giac's answer: `row` and `col` of a range a list (giac's is a sequence); `makemat(1,0,2)` and `list2mat(l,0)` stay, as a dimension is at least 1 (giac takes 0 for 1); `subMat` with reversed bounds stays (giac's `[[9]]`); a negative row in `mRow` counts from the end, as every index does (giac errs); and where giac errs, `rowDim` of a vector, `JordanBlock(2,0)`, `BlockDiagonal` of non-square blocks and `blockmatrix` of non-matrices stay;
 
 [JordanDecomposition]
 giac: jordan
@@ -3301,8 +3226,6 @@ sig: Mtrx||Lst(data),[opts]
 doc: Cluster the given Euclidean data by using k-means algorithm.
 see: Cluster
 ex: kmeans([[1.1,1.5],[3.2,2.5],[1.5,0.9],[3.5,2.7],[0.8,1.1],[3.1,2.2]])
-dep: 460 - departures, the seed-dependent rows (9: `srand(42);kmeans(D6,3)`, E6 with no `k`, `count=2..4`, 3, `count=3`, `output=list`, `srand(7)` and `srand(1)`, and `kmeans([1,2,10,11,20,21],3)`, where giac crashes on scalar data and is not asked): giac's and ours among the partitions the prototype found over 200 seeds;
-dep: 473 - 1.8/T5 (CAS-646; giac's answers in crates/cas-core/proto/giac/probe_clustering2.out, the prototype's `t5`, all rows agreeing): `output=part` (9 `cluster` rows on D6, E12, 1-D data and strings, as they are; `kmeans(D6,2,output=part)` plain and under `srand(42)` as a partition, one over 200 prototype seeds; `kmeans(D6,3,output=part)` a departure, giac's and ours among the prototype's two); lists of strings (13 rows: giac's Levenshtein distance on bytes, `levenshtein("é","e")` = 2); `cluster`'s `index=` labels and counts (17 rows) and its `output=index` silhouette values (16 rows, within 1e-9, C0100); errors (28 rows: "Unknown index name", "Expected a string or list of strings", "Unable to transpose", "Data must be numeric" for `kmeans` on strings) stay with giac's message as the warning;
 
 [KeepAlgext]
 giac: keep_algext
@@ -3325,7 +3248,6 @@ see: RandomVariable RandomSample
 ex: kernel_density([1,2,3,2],bandwidth=1/4,exact)
 ex: X:=randvar(gammad,mean=5,stddev=2):;kernel_density(sample(X,500),bins=50)
 ex: Y:=randvar(normal,mean=5,stddev=1.5):;plot(kernel_density(sample(Y,1000),bins=50,piecewise),x=0..10)
-dep: 409 - departures: giac's `eval=v` (a value of the piecewise form, or its errors) is not ported, the call stays without a warning, as do `interp=k` for `k > 1` and `spline=k` (giac's spline interpolation); `bins=1` keeps giac's error, which comes from its FFT of one point rather than from the options (the grid has no spacing, `d = (b − a)/0`); `kernel_density(...)(2)` (applying the exact form) is not a row, its value is the exact form's at `x = 2`; `kernel_density(seq(irem(k*k,37),k,1,1000),bins=12)` is not a row: giac's FFT noise there reaches 1.3·10⁻⁹ of the largest entry (the prototype's port of giac's FFT 7.5·10⁻¹⁰), past the bound above.
 
 [Kernels]
 giac: lvar
@@ -3579,7 +3501,6 @@ ex: lpsolve(-6x+4y+z,[5x-10y<=20,2z-3y=6,-x+3y<=3],x=1..20,y=0..inf)
 ex: lpsolve(-5x-7y,[7x+y<=35,-x+3y<=6],assume=integer)
 ex: lpsolve(8x1+11x2+6x3+4x4,[5x1+7x2+4x3+3x4<=14],assume=lp_binary,maximize)
 ex: lpsolve(x1+x2,[1867x1+1913x2=3618894],assume=nonnegint,lp_verbose=true)
-dep: 1091 - Random programs (128 cases a run, 2.1 T4): `random_lp_objectives`, `lpsolve(…)[0]` of 1 to 3 variables in integer boxes in `-5..5`, 0 to 3 constraints `c·v<=c·p+s` through a point `p` of the box (feasible, `c` not all zero), objective in `-5..5`, continuous or `assume=integer`, minimized or `maximize`; excluded: a variable in neither objective nor constraint (giac's Bad Argument Type, about 1 draw in 20), and `maximize` in three variables under a constraint, where giac's optimum is often short of the true one (departure: `lpsolve(x,[-y+z<=0],x=0..1,y=0..1,z=0..1,maximize)[0]`, giac `0`, ours `1`; about 1 draw in 8).
 
 [LPTimeLimit]
 giac: lp_assume lp_binary lp_binaryvariables lp_depthlimit lp_integer lp_integervariables lp_maximize lp_nonnegative lp_nonnegint lp_nodelimit lp_method lp_simplex lp_interiorpoint lp_maxcuts lp_gaptolerance lp_nodeselect lp_varselect lp_firstfractional lp_lastfractional lp_mostfractional lp_pseudocost lp_depthfirst lp_breadthfirst lp_bestlocalbound lp_bestprojection lp_hybrid lp_iterationlimit lp_timelimit lp_verbose lp_presolve lp_heuristic lp_nonnegint nonnegint
@@ -3647,7 +3568,6 @@ see: ZTransform InverseZTransform HeavisideTheta
 ex: laplace(exp(x)*sin(x))
 ex: laplace(sin(x)^2,x,s)
 ex: laplace(Heaviside(x-1),x,s)
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [Laplacian]
 giac: laplacian
@@ -3697,7 +3617,6 @@ ex: left(a=b)
 ex: left(x^2+1=5)
 ex: left(1..5)
 ex: left("abcdefg",3)
-dep: 1151 - Departures, giac's text copied: giac counts bytes of UTF-8 where ours counts Unicode scalar values (`asc("é")` giac `[195,169]`, ours `[233]`; `ord("é")` `-61` and `233`; `char(233)` an invalid byte and `"é"`); giac's errors `char(65.5)`, `ord("")` and `levenshtein("abc",[1,2])` stay here (the last with giac's message as a warning); giac has no `hamming` command (it stays), ours counts the differing positions of equal-length strings or lists (`3`, `2`). Not compared: non-integer counts (giac's `left("abc",2.0)` is `"ab"`, ours stays) and giac's other one-argument `left`/`right` forms (integer bits, lists, first operands), which stay.
 
 [LeftRectangle]
 giac: trapezoid middle_point left_rectangle right_rectangle trapeze point_milieu rectangle_droit rectangle_gauche
@@ -3733,9 +3652,6 @@ see: Lengths Dimensions Exponent
 ex: size([1,2,3])
 ex: size("bonjour")
 ex: size(1,2,3)
-dep: 1158 - CAS-612: giac's answers to `split` (strings, and `split(e,[x,y])` of an expression through `factors`), `join`, `trim` (strings, lists with giac's epsilon or a threshold, `left`/`right`) and `strip`, and strings in `size`/`length`, `concat`, `"abc"[k]` and slices, `==`, `<`, `>`, `>=` and `sort` (byte order). Departures, giac's text copied: `length("héllo")` giac 6 bytes, ours 5 characters; `split("abc","")` ("Invalid dimension") and a `trim` threshold not a positive real ("Invalid threshold specification") stay; `join(",",[1,2])` (`"1,2"`) and `concat("a",1)` (`"a1"`) agree since CAS-614 prints non-strings; `"ab"+"cd"` (giac `"abcd"`) stays; `"abc"[5]` and `"abc"[-4]` are errors in both, and `"abc"[0..5]`, giac's `"abc"`, is out of range here, as for a list.
-dep: 1167 - Random sweeps (128 cases a run, 1.8 T8): `random_codes` (asc, ord, char), `random_positions` (inString, contains), `random_pieces` (mid, left, right), `random_levenshtein`, `random_words` (join, trim, split by a nonempty separator) on printable ASCII up to 12 characters, `"` and `\` included; string answers compared through `asc` (giac prints `"` doubled and `\` bare, C0113); strings ending in `\` skipped (giac's lexer reads them unclosed); departure `contains("","")`, giac 0, ours 1 (giac's `contains("abc","")` is 1), excluded. Strings with `..` skipped: giac's parser spaces it even inside a string literal (`asc("..")` is `[32,46,46]`, `size("..")` 3; found by `random_words`, shrunk input `asc(join("",[".."]))`, 1.8 T9), a departure.
-dep: 1180 - Departures, giac's text copied: `expr("0123")` giac's octal 83, ours 123; `expr("a:=3")` (giac assigns, 3), `expr("1;2")` (giac `1,2`) and `expr("x+")` (giac's parse error) stay here with the reader's message as a warning; ours prints the input form, number first and sums spaced: `size(string(x+1))` giac 3, ours 5; `cat("a",x+1)` and `concat("a",x+1)` giac `"ax+1"`, ours `"a1 + x"`; `join(",",[1,x+1,"z"])` giac `"1,x+1,z"`, ours `"1,1 + x,z"`.
 
 [Lengths]
 giac: sizes
@@ -3750,8 +3666,6 @@ sig: Str(s1)||Lst(s1),Str(s2)||Lst(s2)
 doc: Levenshtein distance between two vectors or strings.
 see: Hamming
 ex: levenshtein("kitten","sitting")
-dep: 473 - 1.8/T5 (CAS-646; giac's answers in crates/cas-core/proto/giac/probe_clustering2.out, the prototype's `t5`, all rows agreeing): `output=part` (9 `cluster` rows on D6, E12, 1-D data and strings, as they are; `kmeans(D6,2,output=part)` plain and under `srand(42)` as a partition, one over 200 prototype seeds; `kmeans(D6,3,output=part)` a departure, giac's and ours among the prototype's two); lists of strings (13 rows: giac's Levenshtein distance on bytes, `levenshtein("é","e")` = 2); `cluster`'s `index=` labels and counts (17 rows) and its `output=index` silhouette values (16 rows, within 1e-9, C0100); errors (28 rows: "Unknown index name", "Expected a string or list of strings", "Unable to transpose", "Data must be numeric" for `kmeans` on strings) stay with giac's message as the warning;
-dep: 1151 - Departures, giac's text copied: giac counts bytes of UTF-8 where ours counts Unicode scalar values (`asc("é")` giac `[195,169]`, ours `[233]`; `ord("é")` `-61` and `233`; `char(233)` an invalid byte and `"é"`); giac's errors `char(65.5)`, `ord("")` and `levenshtein("abc",[1,2])` stay here (the last with giac's message as a warning); giac has no `hamming` command (it stays), ours counts the differing positions of equal-length strings or lists (`3`, `2`). Not compared: non-integer counts (giac's `left("abc",2.0)` is `"ab"`, ours stays) and giac's other one-argument `left`/`right` forms (integer bits, lists, first operands), which stay.
 
 [Lexicographic]
 giac: plex
@@ -3791,14 +3705,12 @@ giac: linspace
 sig: Real(a),Real(b),[Int(n)]
 doc: linspace(a,b,n) creates a list of n elements at regular intervals between a and b, by default n=100 (compatibility with scilab).
 ex: linspace(0,1,11)
-dep: 977 `tests/sampling.rs`, Xcas's `linspace`, `linear_interpolate`, `interval2center` and `center2interval` (CAS-593): giac's answers read back and compared element by element within `10⁻¹⁰` relatively, since ours are exact where giac answers doubles (`19/3` for `6.33333333333`), `center2interval` bracketed (C0023). Departures, each with giac's error as caseval prints it: `linspace(1,2,1)` (Invalid dimension), a range past the points of `linear_interpolate` (Values out of range) and one centre for `center2interval` (Bad Argument Value), where ours stays. Random inputs (128 cases a run each, 1.8 T8): `random_linspace`, small rationals with `n ≥ 2`; `random_linear_interpolate`, 2 to 6 sorted nonnegative dyadic abscissae from one abscissa to a later one with a dyadic step (giac's doubles land on the last point), within `10⁻¹⁰`. Departure (`negative_abscissae`): giac misreads negative abscissae, `linear_interpolate([[-3,-2,-1],[2,3,9]],-3,-1,1/2)` "Values out of range" and `linear_interpolate([[-1,-1/4,0,1/2,5/3],[1/2,7,1,-1/2,9/5]],0,0,3)` `[[0.0],[4.5]]` for the point `(0,1)`; ours exact (`[[-3,-5/2,-2,-3/2,-1],[2,5/2,3,6,9]]`, `[[0],[1]]`); the sweep keeps abscissae nonnegative.
 
 [LinearInterpolate]
 giac: linear_interpolate
 sig: Mtrx,xmin,xmax,xstep
 doc: Makes a regular sample from a polygonal line defined by a 2 row matrix.
 ex: linear_interpolate([[1,2,6,9],[3,4,6,7]],1,9,1)
-dep: 977 `tests/sampling.rs`, Xcas's `linspace`, `linear_interpolate`, `interval2center` and `center2interval` (CAS-593): giac's answers read back and compared element by element within `10⁻¹⁰` relatively, since ours are exact where giac answers doubles (`19/3` for `6.33333333333`), `center2interval` bracketed (C0023). Departures, each with giac's error as caseval prints it: `linspace(1,2,1)` (Invalid dimension), a range past the points of `linear_interpolate` (Values out of range) and one centre for `center2interval` (Bad Argument Value), where ours stays. Random inputs (128 cases a run each, 1.8 T8): `random_linspace`, small rationals with `n ≥ 2`; `random_linear_interpolate`, 2 to 6 sorted nonnegative dyadic abscissae from one abscissa to a later one with a dyadic step (giac's doubles land on the last point), within `10⁻¹⁰`. Departure (`negative_abscissae`): giac misreads negative abscissae, `linear_interpolate([[-3,-2,-1],[2,3,9]],-3,-1,1/2)` "Values out of range" and `linear_interpolate([[-1,-1/4,0,1/2,5/3],[1/2,7,1,-1/2,9/5]],0,0,3)` `[[0.0],[4.5]]` for the point `(0,1)`; ours exact (`[[-3,-5/2,-2,-3/2,-1],[2,5/2,3,6,9]]`, `[[0],[1]]`); the sweep keeps abscissae nonnegative.
 
 [LinearRegression]
 giac: linear_regression
@@ -3825,7 +3737,6 @@ see: GCD LCM EulerPhi Content
 ex: lgcd([45,75,20,15])
 ex: lgcd([x^2-2*x+1,x^3-1,x-1])
 ex: lgcd(x^2-2*x+1,x^3-1,x-1)
-dep: 819 `tests/integers.rs`, Xcas's integer functions (CAS-548 to CAS-553): giac's `chrem` of integers and of polynomials with integer moduli (coefficient by coefficient, modulo the product), `lgcd`, `fracmod` and `iratrecon`, `icomp` with `zeros`, `bernoulli_mod`'s signed values, and `is_prime`'s 0, 1 and 2 and giac's own certificates `is_prime(n,1)` (CAS-551), read back and compared; and the departures, each with giac's answer: its errors (no solution, bad arguments, a modulus below 2, a denominator not prime to the modulus, `(p-1) | k`, a non-integer `is_prime` argument), where ours leaves the call with a warning; `chrem`'s Horner form `(-5*x+12)*x-5`, ours expanded; `lgcd([-2*x-2])`, `2*x+2` here as `GCD`'s sign; and, checked on our side only, `is_prime(10^30+57,1)` (giac's rho gives up on `290240017 * 454197539` and its random ECM finds either factor first) and the inputs that crash libgiac: `chrem` with polynomial moduli (ours folds through `chinrem`), `bernoulli_mod(2,2)` (stays), `is_prime(-2147483659,1)` (0), and primes whose `n - 1` ours does not factor far enough to prove them (`is_prime(2^607-1)`, a 62-digit `2*96*p*q+1`): giac answers 1 through PARI's APRCL where PARI does not fail, ours leaves the call with a warning. Random inputs a run (128 cases each, 1.8 T8) to `chrem` (moduli 2..30, consistent residues only: giac's "No Integer Solution" otherwise), `lgcd` (up to 4 integers), `fracmod` (prime moduli), `bernoulli_mod` (even `n`, a prime from 5, `(p-1) ∤ n`; `p = 2` aborts libgiac), `icomp` (`k ≤ n ≤ 7`, with and without `zeros`) and `is_prime` (signed, below 2^64, never the certificate form); all agree with giac.
 
 [ListToEquations]
 giac: list2exp
@@ -3842,7 +3753,6 @@ doc: Returns the matrix with n columns and where terms are the list l completed 
 see: MatrixToList
 ex: list2mat([1,8,4,9],1)
 ex: list2mat([1,8,4,9],2)
-dep: 697 - the departures, each with giac's answer: `row` and `col` of a range a list (giac's is a sequence); `makemat(1,0,2)` and `list2mat(l,0)` stay, as a dimension is at least 1 (giac takes 0 for 1); `subMat` with reversed bounds stays (giac's `[[9]]`); a negative row in `mRow` counts from the end, as every index does (giac errs); and where giac errs, `rowDim` of a vector, `JordanBlock(2,0)`, `BlockDiagonal` of non-square blocks and `blockmatrix` of non-matrices stay;
 
 [Log]
 giac: ln log LN
@@ -3852,8 +3762,6 @@ see: Exp Convert TrigToExp Log10 LogB
 ex: ln(1)
 ex: ln(e)
 ex: convert(cos(x),ln)
-dep: 153 - the departures, each with giac's answer as libgiac prints it: a count without a rule (giac's polygon branch answers an equation, ours stays unevaluated); `gauss15` below 4 panels on `1/x` over `1..100` (giac a pair, its estimate second, ours a ball around `ln(100)`); a symbolic integrand (giac's sum of decimals, ours exactly `a/2`, both `1.5` at `a = 3`); a negative count (giac steps over `[0,-1]` to `-0.5`, ours unevaluated); `rombergt` on a symbolic integrand (giac answers a huge number that changes between runs, `6.1e306` or `4.8e306`, so its text is not compared; ours `a/2`).
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
 
 [Log10]
 giac: log10
@@ -3964,7 +3872,6 @@ see: Matrix
 ex: makemat((j,k)->j+k,3,2)
 ex: makemat((j,k)->1/(j+k+1),2,3)
 ex: makemat(sqrt(2),2,3)
-dep: 697 - the departures, each with giac's answer: `row` and `col` of a range a list (giac's is a sequence); `makemat(1,0,2)` and `list2mat(l,0)` stay, as a dimension is at least 1 (giac takes 0 for 1); `subMat` with reversed bounds stays (giac's `[[9]]`); a negative row in `mRow` counts from the end, as every index does (giac errs); and where giac errs, `rowDim` of a vector, `JordanBlock(2,0)`, `BlockDiagonal` of non-square blocks and `blockmatrix` of non-matrices stay;
 
 [MakeSequence]
 giac: makesuite
@@ -3979,7 +3886,6 @@ sig: Strng(str)
 doc: Returns a symbol with name str.
 see: SymbolArray
 ex: make_symbol("abc")
-dep: 318 - `make_symbol("abc")`, `symbol_array` with one and two dimensions and a `%` template, `LSQ` and `lsq` exact (vector and matrix right-hand sides, square and tall); `SVL` (`svl`'s alias) near giac's decimals; `SVD` (ours `svd`'s with `s` ascending, giac's layout) and `LQ` compared by their products `U diag(s) Vᴴ` and `L Q` within 10⁻⁹ (C0006), `SVD`'s `s` too, `LQ`'s `P` giac's identity; departures: `make_symbol("x y")` (giac `undef`) and `make_symbol("1a")` (giac `a`) stay, `symbol_array("%a",2)` (giac `[0a,1a]`) stays, `QR(A,Q,R)` and `LU(A,L,U,P)` store into variables in giac (ours stay), `SVL([[1,4],[4,1]])` giac `[5.0,3.0]`, ours `[3,5]`.
 
 [MakeVector]
 giac: makevector
@@ -4003,7 +3909,6 @@ sig: Mtrx(M),[Real(eps)]
 doc: Computation of the proper elements of a Markov chain transition matrix M, returns the list of sequence of positive recurrent states, the list of corresponding invariant probabilities, the list of other strongly connected components, the list of probabilities to end up in the sequence of recurrent states.
 see: RandomMarkovChain
 ex: markov([[0,0,1/2,0,1/2],[0,0,1,0,0],[1/4,1/4,0,1/4,1/4],[0,0,1/2,0,1/2],[0,0,0,0,1]])
-dep: 378 - departures: giac's floats where ours is exact (`markov([[1]])` giac `[[1.0]]`; absorption `3812798742493/7625597484987` and, with `eps` 10⁻³, `2047/4096`, ours 1/2); a transient state feeding a periodic class (`markov([[1,0,0,0],[0,0,1,0],[0,1,0,0],[1/2,1/6,1/3,0]])`), where giac's iteration never ends, ours only; giac's cut-off for a decimal row's sum lies within a few units in the last place of 10⁻¹² (giac keeps fewer bits of its doubles: `0.5+1e-12` accepted, `0.5-1e-12` not), ours exactly 10⁻¹² in `f64`; `randmarkov` with a plot argument (giac a graphic) stays.
 
 [MathML]
 giac: mathml
@@ -4011,7 +3916,6 @@ sig: Expr
 doc: Converts the expression into a string to display maths for the web.
 see: ExportMathML LaTeX
 ex: mathml(1/2)
-dep: 1212 - giac's `mathml()` (mathml.cc, a separate printer, `cas_lang::mathml`): the same 115 inputs, `mathml(x)`: giac's text (quotes removed, doubled quotes undone, a newline written ' | ' on both sides, C0047) is ours exactly. The 16 departures, ours asserted (the formula of the prototype on our shapes, C0068, in giac's XHTML); giac's texts are in `crates/cas-lang/src/markup/giac_mathml_doc.tsv`.
 
 [Matrix]
 giac: matrix
@@ -4022,7 +3926,6 @@ ex: matrix(2,3,(j,k)->1/(j+k+1))
 ex: matrix(3,2,(j,k)->j+k)
 ex: matrix(2,3,4)
 ex: A[0..2,0..2]:=1;A[0..1,1..2]:=2;a:=matrix(A)
-dep: 508 CAS-630's options, each built or a departure: data, lists of reals or of equal-length lists, `matrix(…)` of one, for `cluster` also lists of strings (built; `kmeans` on strings is "Data must be numeric", as giac's); `k` positional, `count=k`, `count=a..b`, `count_inf=`, `count_sup=` (built, both); `kmeans`' `limit=` (built); `cluster`'s `type=` single, complete, average, weighted, ward (built; centroid and median are `#if 0` in giac, "Unknown linkage type") and `distance=` a function or builtin (built); `output=list`, `count`, `part` (built, both); `output=index`: `cluster`'s silhouette rows (built), `kmeans`' "No index specified for output" (built); `cluster`'s `index=` (built: the silhouette computed, `"mcclain-rao"` and `"dunn"` compute nothing as giac's; departure above); `kmeans`' `index=` (built: giac's `cluster_crit`, the 14 names, `"all"`, `true`, `false`, lists OR'd, `"log-det"` the determinant ratio as giac's; `output=index` its first index's rows; the values, `k` and labels seed-dependent as the draw, rows and departures above; a singular `W`'s `trace-WiB`, undefined or `infinity`, by giac's block rule, observed not derived); `output=plot`, `tree`, `labels=`, `display=`, `color=` (graphics, not ported: the call stays without a warning; departure: giac ignores `display=` outside `output=plot` and answers); `kmeans`' draw (departure: giac's `_rand` stream is not ours, the seed-dependent rows above) and on scalar 1-D data (departure: giac crashes, ours clusters).
 
 [MatrixColumn]
 giac: col
@@ -4164,7 +4067,6 @@ sig: Seq||Lst
 doc: Minimum of elements of a sequence or a list of reals.
 see: Max
 ex: min(25,35)
-dep: 1046 `tests/minimax.rs`, Xcas's `minimax` (CAS-599): giac's converged rows (`exp(x)` on `0..1` degree 3, `sin(x)` on `0..1` `[2,1]`, `abs(x)*sqrt(abs(x))` on `-2..2` degree 15, `abs(x)` on `-1..1` degree 3, `x^3` on `-1..1` degree 2), ours' error within 2% of giac's and our `p` within twice giac's error of giac's at 51 points (polynomials of balls by value, never by `CoefficientList`); closed forms, `E` within `10⁻⁶ E` and `p` within `10⁻⁸` at 51 points: `x^3` degree 2 (`3/4*x`, `1/4`), `abs(x)` degrees 2 and 3 (`x^2+1/8`, `1/8`), `exp(x)` degree 1 (`(e-1)*x+1-E`, `E = (1-(e-1)*(1-ln(e-1)))/2`). Departures, each with giac's answer as caseval prints it: `abs(x)` degree 2 (giac's `0.213388376846`, its exchange losing the alternation), and `exp(x)` degree 1 (`0.106657010751`, its stop at `max |e| ≤ 1.02 min |e|`), where ours is the closed form; `min(1/cosh(3*sin(x)),sin(9*x/10))` on `-3..4` degree 30 (`0.0946608433887`, its exchange stalling), where ours is `0.0319105`, `|f − p| ≤ E (1 + 10⁻³)` at 51 points. `tests/minimax_rand.rs`, its own file as it seeds giac: `x*exp(-x)` on `0..10` `[5,3]` with `rand=30`, giac seeded with `srand(42)` in the same call (`0.000287329610301`; unseeded `0.000256`), where ours, seeded the same way, is `4.35626e-5`, `|f − p/q| ≤ E` at 51 points.
 
 [MinimalPolynomial]
 giac: pmin
@@ -4210,7 +4112,6 @@ sig: Poly,Poly
 doc: GCD of 2 polynomials, with the modular algorithm.
 see: GCD HeuristicGCD EZGCD SubresultantGCD
 ex: modgcd(x^4-1,(x-1)^2)
-dep: 109 `tests/gcd_methods.rs`, the gcd algorithms by name (CAS-526): giac's `heugcd`, `modgcd`, `psrgcd`, `ezgcd` and `icontent` read back, and the departures: `psrgcd` with a positive leading coefficient, `ezgcd` where giac gives up or refuses one variable, with giac's message; and random sweeps (128 cases a run each) of all five on `name(a*g,b*g)` with small polynomials in `x, y` (`icontent` of `k*a*g`), compared up to sign; `ezgcd` in two variables only, draws giac answers with an error skipped (the departures). `modgcd` in one variable drops the gcd's integer content (giac `modgcd(4*x,6*x)` is `x`, its `gcd` `2*x`); ours is `gcd`'s answer, a departure the sweep found (shrunk input `modgcd(4*x,4*x)`, giac `x`, ours `4*x`, T7), and its draws in one variable with content not 1 are skipped: `x` alone or `y` alone (`modgcd(6*y,4*y)` giac `y`, shrunk input `modgcd(-2*(2*y),-1*(2*y))`, 1.8 T9).
 
 [ModularOrder]
 giac: order
@@ -4218,7 +4119,6 @@ sig: g
 doc: Returns element order of g in (Z/nZ)^* or in a finite field.
 ex: order(3 % 7)
 ex: GF(3,5,g); order(g^2+g+1);
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [MomentGeneratingFunction]
 giac: mgf
@@ -4232,7 +4132,6 @@ ex: mgf(binomial,n,p)
 giac: monotonic
 doc: Returns a real that increases as time passes
 ex: monotonic()
-dep: 289 - the departures, with giac's text, ours checked alone: `ans()` and `quest()` after `1+1` (giac's `caseval` keeps no history, `undef`; ours 2 and `"1+1"`), `1+restart()` (giac 1, ours stays with a warning); and ours only: `time(1+1)` one nonnegative decimal (giac `[real, cpu]`), `monotonic()` a nonnegative decimal, `version()` starting `cas `.
 
 [MovingAverage]
 giac: moving_average
@@ -4329,7 +4228,6 @@ see: AverageRateOfChange
 ex: nDeriv(f(x),x,h)
 ex: nDeriv(x^2,x,0.1)
 ex: nDeriv(x^2,x)
-dep: 1002 `tests/derivatives.rs`, Xcas's `numdiff` and `nDeriv` (CAS-595): exact `numdiff` by `Expand` and `Together` of the difference; giac's aide example of decimals within `4·10⁻⁷` of the closed form `f″(1/π)` and `10⁻⁹` of giac; `nDeriv` by value at three points within `10⁻¹⁰` (ours exact, `h = 1/1000`), and `nDeriv(f(x),x,h)` symbolically, giac's `0.5` read as `1/2`. Departures, each with giac's answer as caseval prints it: an order not a nonnegative integer, unequal lists and two arguments (giac's errors), a repeated abscissa (`undef`), and `nDeriv` of a variable not a symbol (`0.0`), where ours stays. Random inputs (128 cases a run each, 1.8 T8): `random_numdiff`, 1 to 6 points with distinct rational abscissae at a rational point, of order 0 to the number of points or none, exactly; `random_n_deriv`, a polynomial of degree ≤ 4, perhaps over `x^2+k`, with a rational step, by value at three points within `10⁻¹⁰`.
 
 [NIntegrate]
 giac: romberg nInt
@@ -4442,7 +4340,6 @@ doc: Numerical solution of an equation or a system of equations.
 see: Solve FSolve CSolve
 ex: nSolve(cos(x)=x,x)
 ex: nSolve(cos(x)=x,x=1.3)
-dep: 174 - the departures, each with giac's answer: giac restarts from random points, ours from fixed ones, so `newton(x^2-2,x)` and `nSolve(x^2=2,x)` are `√2` here and giac's (either of `±√2`) is checked as a root only; `nSolve` of a system is `fsolve`'s first real solution here (`[-1.93185165258,-0.517638090205]`), giac's `[-0.517638090205,-1.93185165258]` unseeded, `[1.93185165258,0.517638090205]` after `srand(42)` and `[0.517638090205,1.93185165258]` after `srand(7)` in the same call: each solves the equations.
 
 [NegativeBinomialCDF]
 giac: negbinomial_cdf
@@ -4476,7 +4373,6 @@ sig: Intg(n)
 doc: Returns the list made with n zeros.
 see: NewMatrix MakeList
 ex: newList(4)
-dep: 841 `tests/list_commands.rs`, Xcas's list commands (CAS-555 to CAS-561): giac's `find` and `index` from 0 (`1` found at `1.0`), `count_eq`, `count_inf` and `count_sup` flattened and with `row` and `col`, `deltalist` of lists and of matrices, `accumulate_head_tail`, `sizes`, `makevector`, `makesuite` (bracketed to be read), `newList`, `enumerate` and `copy`, read back and compared; and the departures, each with giac's answer: its errors (bad arguments and types, fewer than two elements for `deltalist`), where ours leaves the call with a warning (`newList` of a non-integer is ours-only: giac reads stray bits before its type test and its error varies); the string forms of `find` and `index` (phase 1.6), `find`'s start position and `enumerate` of three arguments, which stay; and `newList(65537)`, past giac's `LIST_SIZE_LIMIT` here, which stays with a warning. Then `apply` with and without `matrix`, `foldl` and `foldr`, `multiply` (dot products over the shorter vector, matrix products), `insert` and `subsop` (by position, nested position and `NULL`, giac's quoted `'1=NULL'` written `1=NULL`); their departures: giac's errors (fewer than three arguments to `foldl`, positions out of range, dimensions that do not fit), the forms that stay (several lists to `apply`, a decimal position, strings, a first argument of `subsop` that is not a list), `apply` of `x^2` to the rows of a matrix (giac's dot products), of `x+1` (giac's `poly1[…]`, ours an error) and a nested `NULL`, which deletes where giac's unquoted one does not. Then `heappush`, by `<` and by a comparator, `nextperm` and `prevperm` (`undef` past the ends) and `groupermu` in giac's order; their departures: `heapify`, which changes giac's variable in place and prints 1 where ours returns the heap, `heappush` of a symbol, which giac orders and ours leaves, and giac's errors (not a list, not a permutation, `heappop([])`). giac's `heappop` of a non-empty list reads the element past the end (undefined: 0 in a fresh process, a crash in the oracle's shared one or on `heappop([9,6,5,1,1,4,2,3])`): no giac row, unit tests of ours (the heap after the pop) in `cas-core`. Random sweeps (128 cases a run, 1.8 T8): `random_positions`, `random_counts`, `random_differences_and_sums`, `random_builders`, `random_maps_and_folds`, `random_products`, `random_insertions_and_substitutions`, `random_heappush`, `random_permutations` on lists of `k` or `k/d` (`-5..5` over `1..4`) and matrices up to 4×4; excluded as the rows above: the index of a missing element, `deltalist` of fewer than 2, `accumulate_head_tail` outside `h, t ≥ 1, h + t ≤ len`, `row`/`col` of non-matrices, `multiply` of unfitting dimensions, positions out of range, `apply` with exponent 0 (giac's `0^0` is undef), permutations of other than `0..n`.
 
 [NewMatrix]
 giac: newMat
@@ -4484,7 +4380,6 @@ sig: Intg(n),Intg(p)
 doc: Returns the list with n rows and p columns, made with zeros.
 see: NewList MakeMatrix
 ex: newMat(2,3)
-dep: 738 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`REDIM` with a dimension below 1 or of a scalar, `border` with rows that do not fit, `simult` singular, of a vector or not square, `upper` and `lower` of a scalar, a vector or `[]`, `a2q` with sizes that do not fit, `q2a` of a form not quadratic in the variables, `changebase` singular or of other sizes); `newMat` with a negative or zero dimension stays (giac takes `|r|` and `|c|`: `newMat(2,-1)` is `[[0],[0]]`, `newMat(2,0)` `[[],[]]`), as `makemat`'s; `semi_augment(5,6)` stays (giac's `0`); `trn` of a scalar stays (giac's `conj(tran(2+i))`);
 
 [Newton]
 giac: newton
@@ -4495,7 +4390,6 @@ ex: newton(x^2-2,x)
 ex: newton(x^2-2,x,2)
 ex: newton(x^2-2,x,-2)
 ex: newton(x^2-2,x,2,5,1e-7)
-dep: 174 - the departures, each with giac's answer: giac restarts from random points, ours from fixed ones, so `newton(x^2-2,x)` and `nSolve(x^2=2,x)` are `√2` here and giac's (either of `±√2`) is checked as a root only; `nSolve` of a system is `fsolve`'s first real solution here (`[-1.93185165258,-0.517638090205]`), giac's `[-0.517638090205,-1.93185165258]` unseeded, `[1.93185165258,0.517638090205]` after `srand(42)` and `[0.517638090205,1.93185165258]` after `srand(7)` in the same call: each solves the equations.
 
 [NewtonSolver]
 giac: bisection_solver brent_solver falsepos_solver newton_solver secant_solver steffenson_solver
@@ -4587,7 +4481,6 @@ ex: normald(1)
 ex: normald(1,2,3.5)
 ex: randvector(3,normald,1,0.5)
 ex: ranm(4,3,normald,1,0.5)
-dep: 424 - departures, giac's mean `Σx/(N − 1)` (optimization.cc:7481) and ours `Σx/N`, giac's answer and ours: `fitdistr([1,2,3,4,5],normal)` giac `normald(3.75,1.78972763291)`, ours `normald(3,sqrt(10)/2)`; `fitdistr([1,2,3,4,5,2,3,3],normal)` giac `normald(3.28571428571,1.32149751613)`, ours `normald(23/8,sqrt(1218)/28)`; the decimal data's normal giac `normald(2.28,0.947248647399)`, ours `normald(1.9,0.850881895447)`; `poisson` giac `3.28571428571`, ours `23/8`; `exponential` and `geometric` giac `0.304347826087`, ours `8/23`; `gammad` giac `gammad(1.8889697753,0.828495515483)`, ours `gammad(4.91602524944,2.58738171023)`; `fitdistr([1,2,3,4,5],weibulld)` giac `weibulld(2.29380667075,3.39430387666)`, ours `weibulld(2.29380667071,3.39429071811)` (giac's start from its mean, and its `λ` from the step before the last); `fitdistr([2,2,2],weibull)` giac `undef`, ours stays with "Expected a nonzero variance"; and `fitdistr([0,0.5],betad)` giac `betad(-0.0,-0.0)` (its start, ln 0 being −∞), ours stays with "Unable to compute parameters for Beta distribution";
 
 [Normalize]
 giac: normalize unitV
@@ -4657,7 +4550,6 @@ see: Asc Char
 ex: ord("A")
 ex: ord("ABC")
 ex: ord(["a","b","c"])
-dep: 1151 - Departures, giac's text copied: giac counts bytes of UTF-8 where ours counts Unicode scalar values (`asc("é")` giac `[195,169]`, ours `[233]`; `ord("é")` `-61` and `233`; `char(233)` an invalid byte and `"é"`); giac's errors `char(65.5)`, `ord("")` and `levenshtein("abc",[1,2])` stay here (the last with giac's message as a warning); giac has no `hamming` command (it stays), ours counts the differing positions of equal-length strings or lists (`3`, `2`). Not compared: non-integer counts (giac's `left("abc",2.0)` is `"ab"`, ours stays) and giac's other one-argument `left`/`right` forms (integer bits, lists, first operands), which stay.
 
 [OrderSize]
 giac: order_size
@@ -4857,7 +4749,6 @@ ex: divis(t^4-1)
 ex: divis([x^4-1,x^2-1])
 ex: divis([x^4-1,t^2-1])
 ex: divis(poly2symb([1,0,0,0,-1],x))
-dep: 806 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`range` with a zero or wrong-signed step, of a symbol, a negative or a non-integer count; `at` out of range, "Index outside range"; `suppress` with a symbol; `truncate` over a denominator in `x` or with a non-integer order; `dayofweek` out of range, of a decimal or of two arguments; `fitdistr([0,1,2,3,4],exponential)`, "Expected a positive number"); `subs(x=2,e)` (giac's error in xcas mode) stays without a warning, `subst` finding no rule in `e`; `format` of a symbol or a non-real stays (giac prints it: `"x"`, `"2.00+i"`); `divis(-x^2+1)` lists the factor −1 first, as our `factors` does (giac last);
 
 [PolynomialExtendedGCD]
 giac: egcd gcdex
@@ -4962,7 +4853,6 @@ sig: Poly(P)
 doc: Returns a list of intervals containing the positive roots of P. Vincent-Akritas-Strzebonski's method (VAS) is used.
 see: PositiveRootLowerBound PositiveRootUpperBound RealRootIsolation RealRoots
 ex: VAS_positive(x^3-7*x+7)
-dep: 183 `tests/real_roots.rs`, real roots (CAS-538, CAS-539): giac's `VAS`, `VAS_positive`, `posubLMQ`, `poslbdLMQ`, `sturmseq`, `sturm` with bounds, `rationalroot` and `crationalroot` read back and compared by value; `complexroot` against closed forms within `10⁻¹⁰` (giac's `[a..b]` intervals do not read back) with giac's count of roots; and the departures, each with giac's answer: `VAS_positive` of a polynomial with a repeated root (giac's spurious `[0,1]`), `VAS_positive` of a polynomial with a root at 0 (giac sometimes loses the positive roots: `VAS_positive(x-x^2+x^3-2*x^4)` gives `[]`, ours `[[0,1]]`), the sign of a `sturmseq` factor when the highest multiplicity is even, and the order of rational roots within a multiplicity. Random polynomials of degree at most 5, 128 cases a run, go to `VAS`, `VAS_positive`, `sturm` with integer bounds, `sturmseq`, `rationalroot` and `crationalroot`, roots compared as sets; the departures are excluded: `VAS_positive` sees square-free polynomials with a nonzero constant term only and `sturmseq` none whose highest multiplicity is even.
 
 [PositiveRootLowerBound]
 giac: poslbdLMQ
@@ -5178,7 +5068,6 @@ see: Ans
 ex: quest()
 ex: quest(2)
 ex: quest(-2)
-dep: 289 - the departures, with giac's text, ours checked alone: `ans()` and `quest()` after `1+1` (giac's `caseval` keeps no history, `undef`; ours 2 and `"1+1"`), `1+restart()` (giac 1, ours stays with a warning); and ours only: `time(1+1)` one nonnegative decimal (giac `[real, cpu]`), `monotonic()` a nonnegative decimal, `version()` starting `cas `.
 
 [Quotient]
 giac: iquo intDiv
@@ -5415,7 +5304,6 @@ ex: randvar(multinomial,[1/2,1/3,1/6],[a,b,c])
 ex: randvar(weibull,mean=12.5,variance=1)
 ex: randvar(uniform,mean=10,stddev=2)
 ex: randvar(uniform,e..pi)
-dep: 347 - departures: `binomial(n,p)` from moments (giac's law; our `binomial` is the coefficient, ours `randvar(binomial,n,p)`), giac's `discreted(…)` alias tables in decimals for weights with values (ours `randvar([w…],[v…])`, exact), `string(randvar(normal))` (giac `"normald(0.0,1.0)"`, ours exact), `uniform` over a range (giac's `'uniformd',a,b` sequence in decimals, ours `uniformd(a,b)`), `randvar(multinomial,P)` (giac's sequence does not sample; ours the weights form, drawing indices), and `sample` of `randvar(student,3)` and `randvar(chisquare,3)` (giac's Bad Argument Value; ours real and positive decimals), `randvar(weibull,mean=12.5,variance=1)` (giac `weibulld(3.08574940721,13.9803128143)`, ours `weibulld(15.3481994802,12.9351890156)`; giac's denominator unsquared, CAS-637).
 
 [RandomVector]
 giac: randvector ranv
@@ -5497,7 +5385,6 @@ see: Im Conjugate
 ex: re(1+2*i)
 ex: re((1+2*i)^2)
 ex: real([1+2*i,(1+2*i)^2])
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
 
 [RealRootIsolation]
 giac: VAS
@@ -5583,7 +5470,6 @@ ex: subst(x-2/(4+x^2),x=1)
 ex: subst('integrate(sin(x^2)*x,x)',x=sqrt(t))
 ex: subst('sum(x^(n+1)/((n+p+1)*(n+1)),n,0,inf)',n=k-1)
 ex: f:=1/(x^2+y^2;f(x=2,y=3)
-dep: 806 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`range` with a zero or wrong-signed step, of a symbol, a negative or a non-integer count; `at` out of range, "Index outside range"; `suppress` with a symbol; `truncate` over a denominator in `x` or with a non-integer order; `dayofweek` out of range, of a decimal or of two arguments; `fitdistr([0,1,2,3,4],exponential)`, "Expected a positive number"); `subs(x=2,e)` (giac's error in xcas mode) stays without a warning, `subst` finding no rule in `e`; `format` of a symbol or a non-real stays (giac prints it: `"x"`, `"2.00+i"`); `divis(-x^2+1)` lists the factor −1 first, as our `factors` does (giac last);
 
 [Resample]
 giac: resample
@@ -5611,7 +5497,6 @@ see: First Mid Left Right LastElement
 ex: tail([3,2,4,1,0])
 ex: tail(3,2,4,1,0)
 ex: tail("bonjour")
-dep: 933 `tests/function_study.rs`, Xcas's `domain`, `convex`, `tabvar` and `tabsign` (CAS-581, CAS-583, CAS-582): `domain` in mode 0 compared as a set of points (every end of either answer, the midpoints, a point beyond each extreme) and by its shape, a list or one condition; in mode 1 as a set of values; `convex` condition by condition, each comparison's difference under `Together`; and the departures, each with giac's answer: `asinh` (giac's `[]`), giac's assumption `0 <= x <= 2π` for a periodic `f` other than one of `tan(c x)` alone, and variables `u(t)`. `tabvar` and `tabsign` (CAS-582): the number of rows, each row past its label (`tail(t[k])`), cell by cell (strings equal, values whose difference `Simplify` makes 0, `exp` as powers of `e`), and the labels `x`, `y = f` and `tabsign`'s `f`; `undef` where giac's is. Departures: the labels with primes (`y'=(…)` is `"y'" = …`, `(y')'` the string `"(y')'"`) and giac's parametric `tabvar([f, g], t)`, which stays.
 
 [Restart]
 giac: restart
@@ -5626,7 +5511,6 @@ doc: Resultant of two polynomials.
 see: SylvesterMatrix GCD
 ex: resultant(x^2-1,x^3-1,x)
 ex: resultant(x^3-p*x+q,3*x^2-p,x)
-dep: 96 - the departures of CAS-DOC-8 §15, each with giac's answer and this CAS's as decided: gcds normalised, `resultant(c, b) = c^(deg b)`, `degree(0)`, the inferred variable, the degree in `sin(x)`, an expanded `lcm`, one expanded denominator a term in `expand`, and the main variable; and giac's inert capitalised forms (`Gcd`, `Quo`, `Rem`, `Resultant`, `Factor`), which stay unevaluated user calls here (CAS-527);
 
 [Reverse]
 giac: revlist reverse
@@ -5643,7 +5527,6 @@ sig: Expr
 doc: Returns the inverse expansion of a series expansion at 0.
 see: Series
 ex: revert(x+x^2+x^4)
-dep: 905 `tests/calculus_tools.rs`, Xcas's calculus helpers (CAS-574, CAS-576 to CAS-580): giac's `ibpdv` and `ibpu` (one step, with bounds, and the finish with 0), `preval` (with a variable, `x=a`, a removable singularity, and `int` of one argument, in `x`) and `function_diff` and `fonction_derivee` applied to a variable, a list and a number; `revert` of polynomials, of functions to the default order and of `x^2+x^3` (a Puiseux inverse); `sum_riemann` on giac's examples and a sum that is not one; and `wz_certificate` in its argument forms, read back and compared; the calculus of variations (CAS-575): `euler_lagrange` in its argument forms and `jacobi_equation`, compared by value (giac's `diff(f,t,2)` read as a second derivative, its constants `K_n`, counted across its calls, renumbered from `K_0` as ours per call; an equation `= 0` up to its sign; the Jacobi solution up to its constant), and `conjugate_equation`; and the departures, each with giac's answer: `function_diff(sin+id)`, as the language has no `id`; `function_diff(ln)(x,y)`, the arguments past the parameter ignored in ours; `function_diff(sin)`, giac's hidden parameter `` ` x` `` against our `x`; `revert(x*exp(x))`, giac's series a term longer; `sum_riemann(1/sqrt(n^2+k^2),[n,k])`, where ours keeps `sqrt(n^2(1+x^2))` whole; giac's fourth `wz_certificate` example, 0 in giac and a certificate in ours, checked by giac's `simplify` of the WZ equation; `euler_lagrange` with two coupled unknowns, where giac's d/dt of `L_v'` leaves out `u`; and in print only, giac's `@` and `@@` forms.
 
 [RiemannWindow]
 giac: riemann_window
@@ -5682,7 +5565,6 @@ see: Integrate
 ex: risch(ln(x),x)
 ex: risch(ln(x))
 ex: risch(exp(x^2),x)
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
 
 [RombergMidpoint]
 giac: simpson rombergt rombergm gauss15
@@ -5726,7 +5608,6 @@ doc: Polynomial in terms of a root of an irreducible polynomial on Q. Returns P(
 ex: normal(1/rootof([1,0],[1,0,10,0,1]))
 ex: normal(1/rootof([1,0,0],[1,1,0,-1]))
 ex: rootof(x^4+x+1):='j'; normal(j^5);
-dep: 200 `tests/polytools_three.rs`, polynomial tools III (CAS-540, CAS-543): giac's `rootof`, `fcoeff`, `homogeneize`, `total_degree`, `factor_xn`, `bezoutian` and `is_irreducible` read back and compared with ours; and the departures, each with giac's answer: `rootof` stays a call, as there is no algebraic-number type (R1.2-003: giac's `normal` and `evalf` of one, and `undef` for `rootof([1,0])`); a symbolic minimal polynomial is read as its list and one not monic left (giac errs on both); `factor_xn`, `total_degree` and `is_irreducible` leave a non-polynomial (giac's `1+x^-1`, `1`, an error); `factor_xn` with a second argument and `homogeneize` of a list stay (giac echoes them); `bezoutian` with a variable stays (giac errs); `is_irreducible(x*y)`, `(x*y+x)` and `(2*(y+1)*(x^2*y-x^2-1))` are 0, where giac's 1 is wrong (it misses a factor in `y` alone); and `is_irreducible(... mod 7)` is giac's 1, as the language does not read `mod`. Random inputs, 128 cases a run, go to `fcoeff`, `total_degree`, `homogeneize` and `is_irreducible`; the last skips polynomials in `x` whose content is a polynomial in `y` of positive degree, such as `x*y+x`, where giac's 1 is the departure above.
 
 [RootsWithMultiplicity]
 giac: roots
@@ -5801,7 +5682,6 @@ doc: Returns a matrix where the rows are a basis of the vector space generated b
 see: ColSpace
 ex: rowspace([[1,2,3],[1,2,3],[1,2,4],[1,2,5]])
 ex: rowspace([[1,2,3],[1,3,6],[2,5,9]],d)
-dep: 708 - the departures of these: `rownorm` and `colnorm` of a vector answer (giac errs), `ibasis` with no intersection is `{}` (giac errs), and `rowspace(A,d)` stays (giac stores the dimension in `d`).
 
 [RowSwap]
 giac: rowSwap swaprow rowswap SWAPROW
@@ -5852,7 +5732,6 @@ sig: Expr
 doc: Secant: sec(x)=1/cos(x).
 see: Cos ArcSec
 ex: sec(pi/3)
-dep: 664 - `angle_radian:=0` (degrees) and `:=2` (grads): numbers converted in the trigonometric functions and their inverses (`sin(30)`, `asin(1/2)`, `sec(60)`, `acot(0)`, decimals), `sin(pi)`, `sin(x+30)`, `asin(x)`, `atan(x)` staying, the hyperbolic functions and `exp` unchanged; the departure `sin(15)` in degrees (giac `(sqrt(6)-sqrt(2))/4`, ours stays: no closed form of `sin(pi/12)`);
 
 [SecantSolver]
 giac: bisection_solver brent_solver falsepos_solver newton_solver secant_solver steffenson_solver
@@ -5871,11 +5750,6 @@ giac: srand randseed
 doc: srand returns an integer and initializes the sequence of random numbers.
 ex: srand(12)
 ex: srand
-dep: 174 - the departures, each with giac's answer: giac restarts from random points, ours from fixed ones, so `newton(x^2-2,x)` and `nSolve(x^2=2,x)` are `√2` here and giac's (either of `±√2`) is checked as a root only; `nSolve` of a system is `fsolve`'s first real solution here (`[-1.93185165258,-0.517638090205]`), giac's `[-0.517638090205,-1.93185165258]` unseeded, `[1.93185165258,0.517638090205]` after `srand(42)` and `[0.517638090205,1.93185165258]` after `srand(7)` in the same call: each solves the equations.
-dep: 460 - departures, the seed-dependent rows (9: `srand(42);kmeans(D6,3)`, E6 with no `k`, `count=2..4`, 3, `count=3`, `output=list`, `srand(7)` and `srand(1)`, and `kmeans([1,2,10,11,20,21],3)`, where giac crashes on scalar data and is not asked): giac's and ours among the partitions the prototype found over 200 seeds;
-dep: 473 - 1.8/T5 (CAS-646; giac's answers in crates/cas-core/proto/giac/probe_clustering2.out, the prototype's `t5`, all rows agreeing): `output=part` (9 `cluster` rows on D6, E12, 1-D data and strings, as they are; `kmeans(D6,2,output=part)` plain and under `srand(42)` as a partition, one over 200 prototype seeds; `kmeans(D6,3,output=part)` a departure, giac's and ours among the prototype's two); lists of strings (13 rows: giac's Levenshtein distance on bytes, `levenshtein("é","e")` = 2); `cluster`'s `index=` labels and counts (17 rows) and its `output=index` silhouette values (16 rows, within 1e-9, C0100); errors (28 rows: "Unknown index name", "Expected a string or list of strings", "Unable to transpose", "Data must be numeric" for `kmeans` on strings) stay with giac's message as the warning;
-dep: 1046 `tests/minimax.rs`, Xcas's `minimax` (CAS-599): giac's converged rows (`exp(x)` on `0..1` degree 3, `sin(x)` on `0..1` `[2,1]`, `abs(x)*sqrt(abs(x))` on `-2..2` degree 15, `abs(x)` on `-1..1` degree 3, `x^3` on `-1..1` degree 2), ours' error within 2% of giac's and our `p` within twice giac's error of giac's at 51 points (polynomials of balls by value, never by `CoefficientList`); closed forms, `E` within `10⁻⁶ E` and `p` within `10⁻⁸` at 51 points: `x^3` degree 2 (`3/4*x`, `1/4`), `abs(x)` degrees 2 and 3 (`x^2+1/8`, `1/8`), `exp(x)` degree 1 (`(e-1)*x+1-E`, `E = (1-(e-1)*(1-ln(e-1)))/2`). Departures, each with giac's answer as caseval prints it: `abs(x)` degree 2 (giac's `0.213388376846`, its exchange losing the alternation), and `exp(x)` degree 1 (`0.106657010751`, its stop at `max |e| ≤ 1.02 min |e|`), where ours is the closed form; `min(1/cosh(3*sin(x)),sin(9*x/10))` on `-3..4` degree 30 (`0.0946608433887`, its exchange stalling), where ours is `0.0319105`, `|f − p| ≤ E (1 + 10⁻³)` at 51 points. `tests/minimax_rand.rs`, its own file as it seeds giac: `x*exp(-x)` on `0..10` `[5,3]` with `rand=30`, giac seeded with `srand(42)` in the same call (`0.000287329610301`; unseeded `0.000256`), where ours, seeded the same way, is `4.35626e-5`, `|f − p/q| ≤ E` at 51 points.
-dep: 1112 `tests/simulated_annealing.rs`, Xcas's `simulated_annealing` (CAS-610): the row `simulated_annealing(2,x->x^2+sin(20x)/5,(x,y)->abs(x-y),(x,m)->rand(x-m,x+m),[1,0.1,1.002,1e-6],[5,20],1)` against its closed form first, `x* = −0.0766237535726` (`f* = −0.193981966498`): giac unseeded and seeded with `srand(42);…` and `srand(7);…` in the same input (`-0.0766196874902`, `-0.0766106601804`, `-0.0766229843721`), ours seeded with 1, 42 and 7, each within `10⁻³` of `x*`; ours never compared with giac's. Departures: our draws (ours and the user's `rand`) come from the session's generator, not GSL's default generator nor giac's `rand`, so `SeedRandom` makes a run repeat; giac's errors in `cost` or `step` leave the call; our schedule checks (`k > 0`, `mu_t > 1`, `0 < t_min < t_initial`, the steps within `terms`) warn and leave the call, where GSL loops forever when `mu_t ≤ 1`.
 
 [Select]
 giac: select
@@ -5890,7 +5764,6 @@ giac: semi_augment
 sig: Mtrx(A),Mtrx(B)
 doc: Returns a matrix made with A and B, with n1+n2 rows and p columns if dim(A)=[n1,p] and dim(B)=[n2,p].
 ex: semi_augment([[68,-21],[56,59],[1,2]],[[68,-21],[56,59]])
-dep: 738 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`REDIM` with a dimension below 1 or of a scalar, `border` with rows that do not fit, `simult` singular, of a vector or not square, `upper` and `lower` of a scalar, a vector or `[]`, `a2q` with sizes that do not fit, `q2a` of a form not quadratic in the variables, `changebase` singular or of other sizes); `newMat` with a negative or zero dimension stays (giac takes `|r|` and `|c|`: `newMat(2,-1)` is `[[0],[0]]`, `newMat(2,0)` `[[],[]]`), as `makemat`'s; `semi_augment(5,6)` stays (giac's `0`); `trn` of a scalar stays (giac's `conj(tran(2+i))`);
 
 [SeqSolve]
 giac: seqsolve
@@ -5922,7 +5795,6 @@ ex: series((-1+k*t)^2/(1+h*t)^3,t=0,3,polynom)(t=1)
 ex: series(subst(sin(x+y)+cos(y*x),[x,y],h*[x,y]),h=0,6,polynom)
 ex: series(subst(sin(x+y)+cos(y*x),[x,y],h*[x,y]),h=0,6,polynom)(h=1)
 ex: truncate(series(sin(x),x=0,6),6)
-dep: 887 `tests/expressions_two.rs`, Xcas's expression commands, second part (CAS-568 to CAS-571): giac's `lname`, `indets`, `lvar`, `algvar`, `reorder`, `part`, `eval`, `evalm`, `evalb`, `epsilon2zero`, `isinf`, `isnan`, `compare`, `equal2diff`, `equal2list` (bracketed), `list2exp` and `exp2list` read back and compared, kernels, identifiers and a sum's operands as sets where giac's order is not our canonical one; and the departures, each with giac's answer: `part` of a sum in our order, of index 0 (the head, giac's name string), of an atom, past the end, of a list and of `f(x,y)` (giac's `of`); `equal2diff(equal(x,2))`, as the language has no `equal`; and `compare` between two heads, by name in ours, by operator address in giac. With them `linstep`, `simplifyDirac` and `periodic` (CAS-570, CAS-572, CAS-573), sums of steps and deltas read back in our canonical order (giac's coefficients `series(c,x,z,1)` of a split delta read back as `c`); departures: the step of a downward quadratic, minus the box in giac, and `periodic` with a period not known positive, a giac error, unevaluated in ours; and in print only, giac's `series(c,x,z,1)` coefficients of `simplifyDirac(Dirac(x^2-x-6))` and `Dirac(2*x)`, recorded as giac prints them.
 
 [SeriesDivision]
 giac: divpc
@@ -5969,7 +5841,6 @@ doc: Short-time Fourier transform.
 see: InverseShortTimeFourierTransform DiscreteFourierTransform
 ex: stft([0.2,-0.8,0.4,0.6,0.1,-0.2,0.5,-0.3],2)
 ex: stft(randvector(1024,randvar(normal,0,0.1)))
-dep: 623 - departures: `stft(x,2,sin)` (giac takes any function as the window, ours the window functions), `hht`'s plot and image (giac's default) and MIDI note ranges stay with a warning; `hht(…,bins=4)` is 4 rows in ours, 161 in giac (it stores the option's tag, signalprocessing.cc:5727).
 
 [Sign]
 giac: sign
@@ -5978,7 +5849,6 @@ doc: Returns the sign (-1,0,+1) of its argument.
 see: Abs
 ex: sign(-4)
 ex: sign(4-5)
-dep: 768 - the departures, each with giac's answer: where giac errs, the call stays with a warning (`order(2 % 8)`, not invertible; `multinomial` with counts not summing to `n` or of other lengths; `maple_ifactors` of a non-integer; `modf` of a symbol or a non-real number; `box_constraints` with bounds that do not fit); `order(3)` stays (giac's `undef`); `avgRC(x^2,x,1/10)` stays exact (giac's `10.0*((x+0.1)^2-x^2)`, R67); `atan2(x,0)` is `sign(x)*pi/2` (giac's `pi/2+(1-sign(x))*pi/2-2*pi*floor(...)`, equal for real `x != 0`); `addtable(laplace,g(t),G(s),t,s)` then `laplace(g(t),t,s)` answers `G(s)` (giac's `laplace` does not consult the table: `integrate(g(t)*exp(-s*t),t,0,+infinity)`); giac's `addtable` answers 0 for a pair it holds already, its table outliving `restart`, ours 1 each time).
 
 [SignToHeaviside]
 giac: sign2Heaviside
@@ -6021,7 +5891,6 @@ see: Simplify DiracDelta
 ex: simplifyDirac(Dirac(a*x),x)
 ex: simplifyDirac(Dirac(x,1)*x)
 ex: simplifyDirac(Dirac(x^2-x-6))
-dep: 887 `tests/expressions_two.rs`, Xcas's expression commands, second part (CAS-568 to CAS-571): giac's `lname`, `indets`, `lvar`, `algvar`, `reorder`, `part`, `eval`, `evalm`, `evalb`, `epsilon2zero`, `isinf`, `isnan`, `compare`, `equal2diff`, `equal2list` (bracketed), `list2exp` and `exp2list` read back and compared, kernels, identifiers and a sum's operands as sets where giac's order is not our canonical one; and the departures, each with giac's answer: `part` of a sum in our order, of index 0 (the head, giac's name string), of an atom, past the end, of a list and of `f(x,y)` (giac's `of`); `equal2diff(equal(x,2))`, as the language has no `equal`; and `compare` between two heads, by name in ours, by operator address in giac. With them `linstep`, `simplifyDirac` and `periodic` (CAS-570, CAS-572, CAS-573), sums of steps and deltas read back in our canonical order (giac's coefficients `series(c,x,z,1)` of a split delta read back as `c`); departures: the step of a downward quadratic, minus the box in giac, and `periodic` with a period not known positive, a giac error, unevaluated in ours; and in print only, giac's `series(c,x,z,1)` coefficients of `simplifyDirac(Dirac(x^2-x-6))` and `Dirac(2*x)`, recorded as giac prints them.
 
 [Simpson]
 giac: simpson rombergt rombergm gauss15
@@ -6039,7 +5908,6 @@ sig: x0,Func(cost),Func(dist),Func(step),Lst(csparam),[Lst(iterparam),[Real(maxs
 doc: Returns the point in a search space which minimizes the cost function using the method of simulated annealing, starting from an initial configuration x0.
 see: NLPSolve FMin FindMinimum
 ex: simulated_annealing(2,x->x^2+sin(20x)/5,(x,y)->abs(x-y),(x,m)->rand(x-m,x+m),[1,0.1,1.002,1e-6],[5,20],1)
-dep: 1112 `tests/simulated_annealing.rs`, Xcas's `simulated_annealing` (CAS-610): the row `simulated_annealing(2,x->x^2+sin(20x)/5,(x,y)->abs(x-y),(x,m)->rand(x-m,x+m),[1,0.1,1.002,1e-6],[5,20],1)` against its closed form first, `x* = −0.0766237535726` (`f* = −0.193981966498`): giac unseeded and seeded with `srand(42);…` and `srand(7);…` in the same input (`-0.0766196874902`, `-0.0766106601804`, `-0.0766229843721`), ours seeded with 1, 42 and 7, each within `10⁻³` of `x*`; ours never compared with giac's. Departures: our draws (ours and the user's `rand`) come from the session's generator, not GSL's default generator nor giac's `rand`, so `SeedRandom` makes a run repeat; giac's errors in `cost` or `step` leave the call; our schedule checks (`k > 0`, `mu_t > 1`, `0 < t_min < t_initial`, the steps within `terms`) warn and leave the call, where GSL loops forever when `mu_t ≤ 1`.
 
 [Simultaneous]
 giac: simult
@@ -6056,12 +5924,6 @@ doc: Sine or option of the convert or convertir command (id trigsin).
 see: ArcSin Convert TrigToSin
 ex: sin(0)
 ex: convert(cos(x)^4+sin(x)^2,sin)
-dep: 96 - the departures of CAS-DOC-8 §15, each with giac's answer and this CAS's as decided: gcds normalised, `resultant(c, b) = c^(deg b)`, `degree(0)`, the inferred variable, the degree in `sin(x)`, an expanded `lcm`, one expanded denominator a term in `expand`, and the main variable; and giac's inert capitalised forms (`Gcd`, `Quo`, `Rem`, `Resultant`, `Factor`), which stay unevaluated user calls here (CAS-527);
-dep: 218 `tests/groebner_two.rs`, Gröbner tools II (CAS-541, CAS-542): giac's `in_ideal` and `gbasis_vars` compared exactly, `syzygy`'s generators as sets up to constants, `gbasis`'s `rur` element by element (the basis when there is none); and the departures, each with giac's answer: `in_ideal` by the reduced basis (giac's 0 for `x^2` in `(x+y,x-y)`), `gbasis_vars`' ties in the evaluated order and its symbols only (`sin(x)`), `syzygy` with variables (giac's `[1]`), giac's syzygies of `[x-1,x^2-1]` (missing one) and `[x^2,x*y,y^2]` (not the minimal ones), another separating form for `[x^2-1,y^2-1]`, and the calls of giac's F4 knobs `gbasis_reinject` and `rur_gbasis` staying (`gbasis_max_pairs`, `gbasis_simult_primes` and `rur_certify` are settings, in `tests/settings.rs`).
-dep: 664 - `angle_radian:=0` (degrees) and `:=2` (grads): numbers converted in the trigonometric functions and their inverses (`sin(30)`, `asin(1/2)`, `sec(60)`, `acot(0)`, decimals), `sin(pi)`, `sin(x+30)`, `asin(x)`, `atan(x)` staying, the hyperbolic functions and `exp` unchanged; the departure `sin(15)` in degrees (giac `(sqrt(6)-sqrt(2))/4`, ours stays: no closed form of `sin(pi/12)`);
-dep: 685 - the departures, each with giac's answer: `zeros` keeps `Solve`'s order (giac's `[1,-1]`, `[3,2,1]` and its tuples reversed), `cZeros` keeps `CSolve`'s (giac's `[-i,i]`), `cfsolve` orders by real then imaginary part (giac's `x^4+1` and `sin(x)=2` orders), and `cfsolve(exp(x)=0,x)` is `[]` where giac gives `[undef]`.
-dep: 1046 `tests/minimax.rs`, Xcas's `minimax` (CAS-599): giac's converged rows (`exp(x)` on `0..1` degree 3, `sin(x)` on `0..1` `[2,1]`, `abs(x)*sqrt(abs(x))` on `-2..2` degree 15, `abs(x)` on `-1..1` degree 3, `x^3` on `-1..1` degree 2), ours' error within 2% of giac's and our `p` within twice giac's error of giac's at 51 points (polynomials of balls by value, never by `CoefficientList`); closed forms, `E` within `10⁻⁶ E` and `p` within `10⁻⁸` at 51 points: `x^3` degree 2 (`3/4*x`, `1/4`), `abs(x)` degrees 2 and 3 (`x^2+1/8`, `1/8`), `exp(x)` degree 1 (`(e-1)*x+1-E`, `E = (1-(e-1)*(1-ln(e-1)))/2`). Departures, each with giac's answer as caseval prints it: `abs(x)` degree 2 (giac's `0.213388376846`, its exchange losing the alternation), and `exp(x)` degree 1 (`0.106657010751`, its stop at `max |e| ≤ 1.02 min |e|`), where ours is the closed form; `min(1/cosh(3*sin(x)),sin(9*x/10))` on `-3..4` degree 30 (`0.0946608433887`, its exchange stalling), where ours is `0.0319105`, `|f − p| ≤ E (1 + 10⁻³)` at 51 points. `tests/minimax_rand.rs`, its own file as it seeds giac: `x*exp(-x)` on `0..10` `[5,3]` with `rand=30`, giac seeded with `srand(42)` in the same call (`0.000287329610301`; unseeded `0.000256`), where ours, seeded the same way, is `4.35626e-5`, `|f − p/q| ≤ E` at 51 points.
-dep: 1190 - Departures (16), ours asserted, giac's text copied: all come from giac's evaluation order, not the printer (the same shape prints the same). Constants first in sums: `sqrt(x+1)` giac `\sqrt{x+1}`, `(x^4-1)/(x^2+3)`, `2*x^2-3*x+1` (ascending degree), `1/(x+1)`, `(x+1)^2`, `(x+1)*(x-1)`, `-(x+1)` (ours keeps `-(1+x)`, giac `-x-1`); our product order: `sin(x)*cos(x)` (giac `\sin x\cdot \cos x`), `x*sqrt(2)` (giac `x \sqrt{2}`); giac rewrites what ours keeps: `x<y` (giac `y>x`), `x<=y` (giac `y\geq x`), `x!=y` (giac `\mathrm{true}`), `ceil(x)` (giac `-\left\lfloor -x\right\rfloor`), `binomial(n,k)` (giac's factorial quotient), `x^(2/3)` (giac `\left(x^{\frac{1}{3}}\right)^{2}`), `sum(k,k,1,n)` (giac `\frac{-n-1+\left(n+1\right)^{2}}{2}`, ours `\frac{1}{2} n \left(1+n\right)`, as giac prints `n*(n+1)/2`).
 
 [SinIntegral]
 giac: Si
@@ -6083,7 +5945,6 @@ sig: Expr(x)
 doc: Returns the value of the cardinal sine function at x.
 see: Sin
 ex: sinc(pi*x)
-dep: 608 - departures: 5 `hilbert` rows giac closes where our Fourier transforms leave a term, ours the inert `Hilbert(f,t)` (`sinc`; `boxcar(0,1,x)` and `rect(x)`, giac's logarithms); `sinc([0,pi,x])` (giac `[undef]`) and `tri([0,1/2])` (giac `poly1[1/2]`), ours mapped over the list.
 
 [SingularValueDecomposition]
 giac: svd
@@ -6098,7 +5959,6 @@ doc: For a numerical real matrix A returns the singular value vector i.e. sqrt(e
 see: LUDecomposition SingularValueDecomposition
 ex: SVL([[1,4],[4,1]])
 ex: SVL([[6,12,18],[5,14,31],[3,8,18]])
-dep: 318 - `make_symbol("abc")`, `symbol_array` with one and two dimensions and a `%` template, `LSQ` and `lsq` exact (vector and matrix right-hand sides, square and tall); `SVL` (`svl`'s alias) near giac's decimals; `SVD` (ours `svd`'s with `s` ascending, giac's layout) and `LQ` compared by their products `U diag(s) Vᴴ` and `L Q` within 10⁻⁹ (C0006), `SVD`'s `s` too, `LQ`'s `P` giac's identity; departures: `make_symbol("x y")` (giac `undef`) and `make_symbol("1a")` (giac `a`) stay, `symbol_array("%a",2)` (giac `[0a,1a]`) stays, `QR(A,Q,R)` and `LU(A,L,U,P)` store into variables in giac (ours stay), `SVL([[1,4],[4,1]])` giac `[5.0,3.0]`, ours `[3,5]`.
 
 [Sinh]
 giac: sinh
@@ -6125,7 +5985,6 @@ ex: solve(x^3-3*y,y)
 ex: solve(13n mod 17=11)
 ex: solve([y-z=0,z-x=0,x-y=0,x-1+y+z=0],[x,y,z])
 ex: solve([x^2-y^2=0,x^2-z^2=0],[x,y,z])
-dep: 672 - `complex_variables:=1`: `conj`, `re`, `im`, `abs` of a symbol staying; the departures `abs(x)^2` (giac `x^2`, ours stays) and `solve(x^2+1=0,x)` (giac `[]`, ours `[i,-i]`: the setting is ours' complex domain);
 
 [Sort]
 giac: sort sorted
@@ -6202,7 +6061,6 @@ see: Factor StringJoin
 ex: split(x^3*y^2-y^2+x^3-1,[x,y])
 ex: split(x^3*y^2-y^2+x^3+1,[x,y])
 ex: split("This is a phrase"," ")
-dep: 1158 - CAS-612: giac's answers to `split` (strings, and `split(e,[x,y])` of an expression through `factors`), `join`, `trim` (strings, lists with giac's epsilon or a threshold, `left`/`right`) and `strip`, and strings in `size`/`length`, `concat`, `"abc"[k]` and slices, `==`, `<`, `>`, `>=` and `sort` (byte order). Departures, giac's text copied: `length("héllo")` giac 6 bytes, ours 5 characters; `split("abc","")` ("Invalid dimension") and a `trim` threshold not a positive real ("Invalid threshold specification") stay; `join(",",[1,2])` (`"1,2"`) and `concat("a",1)` (`"a1"`) agree since CAS-614 prints non-strings; `"ab"+"cd"` (giac `"abcd"`) stays; `"abc"[5]` and `"abc"[-4]` are errors in both, and `"abc"[0..5]`, giac's `"abc"`, is out of range here, as for a list.
 
 [Sqrt]
 giac: sqrt
@@ -6211,10 +6069,6 @@ doc: Square root.
 see: Surd
 ex: sqrt(50)
 ex: sqrt(x^2)
-dep: 123 `tests/partial_fractions.rs`, partial fractions and fraction forms (CAS-529, CAS-540, CAS-544): giac's `cpartfrac`, `convert` with `partfrac`, `parfrac`, `fullparfrac`, `confrac` and `polynom`, `propfrac`, `f2nd`, `fxnd` and `ratnormal`, read back and compared after `Expand` and `Together` of the difference; and the departures, each with giac's answer: `cpartfrac(1/(x^4+1))`, whose `x^2±i` giac splits and ours keeps whole; `convert(…,confrac)` as `dfc`: `355/113` is `[3,7,16]` (giac `[3,7,15,1]`), `-7/3` is `[-3,1,2]` (giac `[2,3]`, the sign lost), `sqrt(2)` the period `[1,[2]]` (giac 15 quotients), `pi` stays `dfc(pi)` (giac 9 quotients); and a third argument (giac's `'L'`, which giac assigns) taken and not assigned. Random sweeps (128 cases a run each) of `cpartfrac`, `propfrac` and `f2nd` on `p/q`, `q` up to three linear factors `a*x-b` and maybe one `x^2+c`; quartics like `x^4+1` excluded (the `cpartfrac` departure).
-dep: 163 `tests/interval.rs`, `convert(…,interval)` (CAS-592): giac's intervals `[lo..hi]`, found by their text, each widened by a unit of its last printed digit, overlap our balls in the same places (`sqrt(2)`, with 20 digits, `exp(1)` with 30, `1/3`, `[1/3,pi]`, `x+1`, `sqrt(2)*sin(2)+sqrt(2)*cos(2)` with 20), and the rest, intervals and balls as symbols, is the same expression. A departure in form only: giac prints an interval, ours a ball.
-dep: 905 `tests/calculus_tools.rs`, Xcas's calculus helpers (CAS-574, CAS-576 to CAS-580): giac's `ibpdv` and `ibpu` (one step, with bounds, and the finish with 0), `preval` (with a variable, `x=a`, a removable singularity, and `int` of one argument, in `x`) and `function_diff` and `fonction_derivee` applied to a variable, a list and a number; `revert` of polynomials, of functions to the default order and of `x^2+x^3` (a Puiseux inverse); `sum_riemann` on giac's examples and a sum that is not one; and `wz_certificate` in its argument forms, read back and compared; the calculus of variations (CAS-575): `euler_lagrange` in its argument forms and `jacobi_equation`, compared by value (giac's `diff(f,t,2)` read as a second derivative, its constants `K_n`, counted across its calls, renumbered from `K_0` as ours per call; an equation `= 0` up to its sign; the Jacobi solution up to its constant), and `conjugate_equation`; and the departures, each with giac's answer: `function_diff(sin+id)`, as the language has no `id`; `function_diff(ln)(x,y)`, the arguments past the parameter ignored in ours; `function_diff(sin)`, giac's hidden parameter `` ` x` `` against our `x`; `revert(x*exp(x))`, giac's series a term longer; `sum_riemann(1/sqrt(n^2+k^2),[n,k])`, where ours keeps `sqrt(n^2(1+x^2))` whole; giac's fourth `wz_certificate` example, 0 in giac and a certificate in ours, checked by giac's `simplify` of the WZ equation; `euler_lagrange` with two coupled unknowns, where giac's d/dt of `L_v'` leaves out `u`; and in print only, giac's `@` and `@@` forms.
-dep: 1190 - Departures (16), ours asserted, giac's text copied: all come from giac's evaluation order, not the printer (the same shape prints the same). Constants first in sums: `sqrt(x+1)` giac `\sqrt{x+1}`, `(x^4-1)/(x^2+3)`, `2*x^2-3*x+1` (ascending degree), `1/(x+1)`, `(x+1)^2`, `(x+1)*(x-1)`, `-(x+1)` (ours keeps `-(1+x)`, giac `-x-1`); our product order: `sin(x)*cos(x)` (giac `\sin x\cdot \cos x`), `x*sqrt(2)` (giac `x \sqrt{2}`); giac rewrites what ours keeps: `x<y` (giac `y>x`), `x<=y` (giac `y\geq x`), `x!=y` (giac `\mathrm{true}`), `ceil(x)` (giac `-\left\lfloor -x\right\rfloor`), `binomial(n,k)` (giac's factorial quotient), `x^(2/3)` (giac `\left(x^{\frac{1}{3}}\right)^{2}`), `sum(k,k,1,n)` (giac `\frac{-n-1+\left(n+1\right)^{2}}{2}`, ours `\frac{1}{2} n \left(1+n\right)`, as giac prints `n*(n+1)/2`).
 
 [StandardDeviation]
 giac: stddevp stdDev ecart_type_population
@@ -6250,8 +6104,6 @@ sig: Str(sep),Lst(strlst)
 doc: Returns the string obtained by concatenating strings from a list after inserting a separator string between adjacent elements.
 see: Split Join
 ex: join(" ",["This","is","a","phrase"])
-dep: 1158 - CAS-612: giac's answers to `split` (strings, and `split(e,[x,y])` of an expression through `factors`), `join`, `trim` (strings, lists with giac's epsilon or a threshold, `left`/`right`) and `strip`, and strings in `size`/`length`, `concat`, `"abc"[k]` and slices, `==`, `<`, `>`, `>=` and `sort` (byte order). Departures, giac's text copied: `length("héllo")` giac 6 bytes, ours 5 characters; `split("abc","")` ("Invalid dimension") and a `trim` threshold not a positive real ("Invalid threshold specification") stay; `join(",",[1,2])` (`"1,2"`) and `concat("a",1)` (`"a1"`) agree since CAS-614 prints non-strings; `"ab"+"cd"` (giac `"abcd"`) stays; `"abc"[5]` and `"abc"[-4]` are errors in both, and `"abc"[0..5]`, giac's `"abc"`, is out of range here, as for a list.
-dep: 1180 - Departures, giac's text copied: `expr("0123")` giac's octal 83, ours 123; `expr("a:=3")` (giac assigns, 3), `expr("1;2")` (giac `1,2`) and `expr("x+")` (giac's parse error) stay here with the reader's message as a warning; ours prints the input form, number first and sums spaced: `size(string(x+1))` giac 3, ours 5; `cat("a",x+1)` and `concat("a",x+1)` giac `"ax+1"`, ours `"a1 + x"`; `join(",",[1,x+1,"z"])` giac `"1,x+1,z"`, ours `"1,1 + x,z"`.
 
 [Strip]
 giac: strip
@@ -6330,7 +6182,6 @@ ex: sum([1,2,3,4])
 ex: sum([[1,2,3,4,5,6,7,8,9],[1,2,3,4,5,6,7,8,9]])
 ex: sum(1/(x*(x+1)),x)
 ex: sum(cos(n*x),n)
-dep: 1190 - Departures (16), ours asserted, giac's text copied: all come from giac's evaluation order, not the printer (the same shape prints the same). Constants first in sums: `sqrt(x+1)` giac `\sqrt{x+1}`, `(x^4-1)/(x^2+3)`, `2*x^2-3*x+1` (ascending degree), `1/(x+1)`, `(x+1)^2`, `(x+1)*(x-1)`, `-(x+1)` (ours keeps `-(1+x)`, giac `-x-1`); our product order: `sin(x)*cos(x)` (giac `\sin x\cdot \cos x`), `x*sqrt(2)` (giac `x \sqrt{2}`); giac rewrites what ours keeps: `x<y` (giac `y>x`), `x<=y` (giac `y\geq x`), `x!=y` (giac `\mathrm{true}`), `ceil(x)` (giac `-\left\lfloor -x\right\rfloor`), `binomial(n,k)` (giac's factorial quotient), `x^(2/3)` (giac `\left(x^{\frac{1}{3}}\right)^{2}`), `sum(k,k,1,n)` (giac `\frac{-n-1+\left(n+1\right)^{2}}{2}`, ours `\frac{1}{2} n \left(1+n\right)`, as giac prints `n*(n+1)/2`).
 
 [SumOfSquares]
 giac: sq
@@ -6347,7 +6198,6 @@ doc: Returns an equivalent when var1=+infinity of the sum of Xpr(var1,var2) for 
 ex: sum_riemann(1/(n+k),[n,k])
 ex: sum_riemann(n/(n^2+k),[n,k])
 ex: sum_riemann(n/(n^2+k^2),[n,k])
-dep: 905 `tests/calculus_tools.rs`, Xcas's calculus helpers (CAS-574, CAS-576 to CAS-580): giac's `ibpdv` and `ibpu` (one step, with bounds, and the finish with 0), `preval` (with a variable, `x=a`, a removable singularity, and `int` of one argument, in `x`) and `function_diff` and `fonction_derivee` applied to a variable, a list and a number; `revert` of polynomials, of functions to the default order and of `x^2+x^3` (a Puiseux inverse); `sum_riemann` on giac's examples and a sum that is not one; and `wz_certificate` in its argument forms, read back and compared; the calculus of variations (CAS-575): `euler_lagrange` in its argument forms and `jacobi_equation`, compared by value (giac's `diff(f,t,2)` read as a second derivative, its constants `K_n`, counted across its calls, renumbered from `K_0` as ours per call; an equation `= 0` up to its sign; the Jacobi solution up to its constant), and `conjugate_equation`; and the departures, each with giac's answer: `function_diff(sin+id)`, as the language has no `id`; `function_diff(ln)(x,y)`, the arguments past the parameter ignored in ours; `function_diff(sin)`, giac's hidden parameter `` ` x` `` against our `x`; `revert(x*exp(x))`, giac's series a term longer; `sum_riemann(1/sqrt(n^2+k^2),[n,k])`, where ours keeps `sqrt(n^2(1+x^2))` whole; giac's fourth `wz_certificate` example, 0 in giac and a certificate in ours, checked by giac's `simplify` of the WZ equation; `euler_lagrange` with two coupled unknowns, where giac's d/dt of `L_v'` leaves out `u`; and in print only, giac's `@` and `@@` forms.
 
 [Surd]
 giac: surd
@@ -6373,7 +6223,6 @@ see: MakeSymbol
 ex: symbol_array("x",5)
 ex: symbol_array("a",2,3)
 ex: symbol_array("a%%",2,3)
-dep: 318 - `make_symbol("abc")`, `symbol_array` with one and two dimensions and a `%` template, `LSQ` and `lsq` exact (vector and matrix right-hand sides, square and tall); `SVL` (`svl`'s alias) near giac's decimals; `SVD` (ours `svd`'s with `s` ascending, giac's layout) and `LQ` compared by their products `U diag(s) Vᴴ` and `L Q` within 10⁻⁹ (C0006), `SVD`'s `s` too, `LQ`'s `P` giac's identity; departures: `make_symbol("x y")` (giac `undef`) and `make_symbol("1a")` (giac `a`) stay, `symbol_array("%a",2)` (giac `[0a,1a]`) stays, `QR(A,Q,R)` and `LU(A,L,U,P)` store into variables in giac (ours stay), `SVL([[1,4],[4,1]])` giac `[5.0,3.0]`, ours `[3,5]`.
 
 [SymmetricMod]
 giac: smod mods
@@ -6436,7 +6285,6 @@ ex: tabvar(1/ln(x^2-1),x,diff=1)
 ex: tabvar(x^2+x+1,x)
 ex: tabvar(x^2,x,-3,5)
 ex: tabvar([sin(2t),cos(3t)])
-dep: 933 `tests/function_study.rs`, Xcas's `domain`, `convex`, `tabvar` and `tabsign` (CAS-581, CAS-583, CAS-582): `domain` in mode 0 compared as a set of points (every end of either answer, the midpoints, a point beyond each extreme) and by its shape, a list or one condition; in mode 1 as a set of values; `convex` condition by condition, each comparison's difference under `Together`; and the departures, each with giac's answer: `asinh` (giac's `[]`), giac's assumption `0 <= x <= 2π` for a periodic `f` other than one of `tan(c x)` alone, and variables `u(t)`. `tabvar` and `tabsign` (CAS-582): the number of rows, each row past its label (`tail(t[k])`), cell by cell (strings equal, values whose difference `Simplify` makes 0, `exp` as powers of `e`), and the labels `x`, `y = f` and `tabsign`'s `f`; `undef` where giac's is. Departures: the labels with primes (`y'=(…)` is `"y'" = …`, `(y')'` the string `"(y')'"`) and giac's parametric `tabvar([f, g], t)`, which stays.
 
 [Table]
 giac: seq
@@ -6463,8 +6311,6 @@ see: ArcTan Convert HalfTan
 ex: tan(0)
 ex: tan(pi/4)
 ex: convert(tan(x),tan)
-dep: 933 `tests/function_study.rs`, Xcas's `domain`, `convex`, `tabvar` and `tabsign` (CAS-581, CAS-583, CAS-582): `domain` in mode 0 compared as a set of points (every end of either answer, the midpoints, a point beyond each extreme) and by its shape, a list or one condition; in mode 1 as a set of values; `convex` condition by condition, each comparison's difference under `Together`; and the departures, each with giac's answer: `asinh` (giac's `[]`), giac's assumption `0 <= x <= 2π` for a periodic `f` other than one of `tan(c x)` alone, and variables `u(t)`. `tabvar` and `tabsign` (CAS-582): the number of rows, each row past its label (`tail(t[k])`), cell by cell (strings equal, values whose difference `Simplify` makes 0, `exp` as powers of `e`), and the labels `x`, `y = f` and `tabsign`'s `f`; `undef` where giac's is. Departures: the labels with primes (`y'=(…)` is `"y'" = …`, `(y')'` the string `"(y')'"`) and giac's parametric `tabvar([f, g], t)`, which stays.
-dep: 958 `tests/risch.rs`, Xcas's `risch` (CAS-585): the probe rows giac integrates (logarithms, exponentials, `Ei`, `Si`, `Ci`, trigonometric functions through exponentials, parameters, `atan`, residues in ℚ(i)) read back and compared with ours, or by value where the forms differ (`Together` of the difference, else the same change from `x = 7/2` to `x = 9/2`: giac's `ln(i x − 1)` is ours `ln(x + i)`, a constant apart); its partial answers by their parts, the primitive and the remainder, giac's `integrate(rem,x)` read as an inert call (our `Integrate` would evaluate it). Departures, each with giac's answer: what giac leaves prints `integrate(f,x)`, which ours reads back and evaluates (ours stays `risch(f,x)`); Rothstein–Trager factors of degree 2 split by a square root (`1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)`), not ported; giac's final `re(halftan(…))` step (`exp(x)/(x^2+1)` in `tan(1/2)`, `-pi+atan(exp(x))`), which ours skips; tower-size ties (two seeded rows of T9.c1), where giac keeps its printout's order and ours its canonical one, so the split differs (ours passes the derivative check); giac's wrong answers (two seeded rows whose primitive fails differentiation, risch.cc:693), where ours stays; and `Int`, giac's `integrate` unevaluated, here the user's call (R1.2-001).
 
 [TanToCosSin2]
 giac: tan2cossin2
@@ -6537,7 +6383,6 @@ sig: NULL
 doc: Returns the time to compute a command or from the beginning of the session.
 ex: time(factor(x^10-1))
 ex: time()
-dep: 289 - the departures, with giac's text, ours checked alone: `ans()` and `quest()` after `1+1` (giac's `caseval` keeps no history, `undef`; ours 2 and `"1+1"`), `1+restart()` (giac 1, ours stays with a warning); and ours only: `time(1+1)` one nonnegative decimal (giac `[real, cpu]`), `monotonic()` a nonnegative decimal, `version()` starting `cas `.
 
 [ToExpression]
 giac: expr execute
@@ -6548,7 +6393,6 @@ ex: expr("ifactor(54)")
 ex: expr("123")
 ex: expr("0123")
 ex: expr(sin,x)
-dep: 1180 - Departures, giac's text copied: `expr("0123")` giac's octal 83, ours 123; `expr("a:=3")` (giac assigns, 3), `expr("1;2")` (giac `1,2`) and `expr("x+")` (giac's parse error) stay here with the reader's message as a warning; ours prints the input form, number first and sums spaced: `size(string(x+1))` giac 3, ours 5; `cat("a",x+1)` and `concat("a",x+1)` giac `"ax+1"`, ours `"a1 + x"`; `join(",",[1,x+1,"z"])` giac `"1,x+1,z"`, ours `"1,1 + x,z"`.
 
 [ToString]
 giac: DOM_STRING string
@@ -6557,7 +6401,6 @@ doc: DOM_STRING or string is the type of a string, as returned by the type comma
 see: Type DomInt DomFloat
 ex: a:="123";type(a)
 ex: assume(a,DOM_STRING)
-dep: 347 - departures: `binomial(n,p)` from moments (giac's law; our `binomial` is the coefficient, ours `randvar(binomial,n,p)`), giac's `discreted(…)` alias tables in decimals for weights with values (ours `randvar([w…],[v…])`, exact), `string(randvar(normal))` (giac `"normald(0.0,1.0)"`, ours exact), `uniform` over a range (giac's `'uniformd',a,b` sequence in decimals, ours `uniformd(a,b)`), `randvar(multinomial,P)` (giac's sequence does not sample; ours the weights form, drawing indices), and `sample` of `randvar(student,3)` and `randvar(chisquare,3)` (giac's Bad Argument Value; ours real and positive decimals), `randvar(weibull,mean=12.5,variance=1)` (giac `weibulld(3.08574940721,13.9803128143)`, ours `weibulld(15.3481994802,12.9351890156)`; giac's denominator unsquared, CAS-637).
 
 [Together]
 giac: normal evala
@@ -6713,7 +6556,6 @@ ex: trunc(sqrt(2),3)
 ex: trunc([4.3333,sqrt(2)])
 ex: trunc([4.3333,sqrt(2)],2)
 ex: trunc(sqrt(2)+i*sqrt(5),4)
-dep: 308 - the departures, with giac's text: `DOM_INT+0` (giac 2, ours `DOM_INT`), `type(2)` printed (giac `integer`), `type(true)` (giac `integer`, ours `DOM_IDENT`), `fPart(x)` (giac `x-sign(x)*floor(x*sign(x))`, ours stays), `trunc(x)` (giac `floor(x)`), `trunc(-sqrt(2),3)` (giac floors, -1.415; ours toward zero, -707/500).
 
 [TruncateDegree]
 giac: truncate
@@ -6736,7 +6578,6 @@ doc: Returns n in [1..12] that defines the type of the argument.
 see: DomFloat DomInt DomComplex DomIdent DomList DomSymbolic DomRat DomString DomFunc
 ex: type("abc")
 ex: type([1,2,3])
-dep: 308 - the departures, with giac's text: `DOM_INT+0` (giac 2, ours `DOM_INT`), `type(2)` printed (giac `integer`), `type(true)` (giac `integer`, ours `DOM_IDENT`), `fPart(x)` (giac `x-sign(x)*floor(x*sign(x))`, ours stays), `trunc(x)` (giac `floor(x)`), `trunc(-sqrt(2),3)` (giac floors, -1.415; ours toward zero, -707/500).
 
 [Unapply]
 giac: unapply
@@ -6771,7 +6612,6 @@ ex: uniform(2,5,4)
 ex: uniform(1.2,3.5,3)
 ex: randvector(3,uniform,1.2,3.5)
 ex: ranm(4,3,uniform,1.2,3.5)
-dep: 347 - departures: `binomial(n,p)` from moments (giac's law; our `binomial` is the coefficient, ours `randvar(binomial,n,p)`), giac's `discreted(…)` alias tables in decimals for weights with values (ours `randvar([w…],[v…])`, exact), `string(randvar(normal))` (giac `"normald(0.0,1.0)"`, ours exact), `uniform` over a range (giac's `'uniformd',a,b` sequence in decimals, ours `uniformd(a,b)`), `randvar(multinomial,P)` (giac's sequence does not sample; ours the weights form, drawing indices), and `sample` of `randvar(student,3)` and `randvar(chisquare,3)` (giac's Bad Argument Value; ours real and positive decimals), `randvar(weibull,mean=12.5,variance=1)` (giac `weibulld(3.08574940721,13.9803128143)`, ours `weibulld(15.3481994802,12.9351890156)`; giac's denominator unsquared, CAS-637).
 
 [UnitBox]
 giac: rect
@@ -6779,7 +6619,6 @@ sig: Expr(x)
 doc: Returns the value of the rectangle function at x.
 see: Boxcar UnitTriangle HeavisideTheta
 ex: rect(x/2)
-dep: 608 - departures: 5 `hilbert` rows giac closes where our Fourier transforms leave a term, ours the inert `Hilbert(f,t)` (`sinc`; `boxcar(0,1,x)` and `rect(x)`, giac's logarithms); `sinc([0,pi,x])` (giac `[undef]`) and `tri([0,1/2])` (giac `poly1[1/2]`), ours mapped over the list.
 
 [UnitTriangle]
 giac: tri
@@ -6787,7 +6626,6 @@ sig: Expr(x)
 doc: Returns the value of the triangle function at x.
 see: UnitBox HeavisideTheta
 ex: tri(x-1)
-dep: 608 - departures: 5 `hilbert` rows giac closes where our Fourier transforms leave a term, ours the inert `Hilbert(f,t)` (`sinc`; `boxcar(0,1,x)` and `rect(x)`, giac's logarithms); `sinc([0,pi,x])` (giac `[undef]`) and `tri([0,1/2])` (giac `poly1[1/2]`), ours mapped over the list.
 
 [UpperTailChiSquare]
 giac: UTPC
@@ -6796,7 +6634,6 @@ doc: Returns the probability that a Chisquare random variable is greater than x0
 see: ChiSquareCDF ChiSquareICDF
 ex: UTPC(2,6.1)
 ex: UTPC(4,6.1)
-dep: 643 - departures: a list's `cdf` (giac's dichotomy answers an index, `(#{Lᵢ ≤ x} − 1)/n`, `−1/n` below the least value, steps `[x₍ᵢ₎, i/n]`; ours the empirical distribution function `#{Lᵢ ≤ x}/n`, steps `(i + 1)/n`, which giac's own `icdf` inverts), `icdf(normald,0,1,1/2)` (giac `-1.88884303598e-19`, ours 0), `cdf` of `gammad` and `betad` (giac keeps `igamma` and `Beta`, ours evaluates), of `negbinomial` (giac `undef(…)`, ours `negbinomial_cdf`, `negbinomial_icdf`), and `UTPT(3,x)`, `UTPC(2,x)` (giac stays, ours `1 − F` expanded);
 
 [UpperTailFisher]
 giac: UTPF
@@ -6821,7 +6658,6 @@ doc: Returns the probability that a Student random variable is greater than x0 (
 see: StudentTCDF StudentTICDF
 ex: UTPT(3,2.35)
 ex: UTPT(3,-2.35)
-dep: 643 - departures: a list's `cdf` (giac's dichotomy answers an index, `(#{Lᵢ ≤ x} − 1)/n`, `−1/n` below the least value, steps `[x₍ᵢ₎, i/n]`; ours the empirical distribution function `#{Lᵢ ≤ x}/n`, steps `(i + 1)/n`, which giac's own `icdf` inverts), `icdf(normald,0,1,1/2)` (giac `-1.88884303598e-19`, ours 0), `cdf` of `gammad` and `betad` (giac keeps `igamma` and `Beta`, ours evaluates), of `negbinomial` (giac `undef(…)`, ours `negbinomial_cdf`, `negbinomial_icdf`), and `UTPT(3,x)`, `UTPC(2,x)` (giac stays, ours `1 − F` expanded);
 
 [UpperTriangle]
 giac: upper
@@ -6868,7 +6704,6 @@ giac: version
 sig: NULL
 doc: Returns the giac version number; for example, you are using : giac 0.4.0
 ex: version()
-dep: 289 - the departures, with giac's text, ours checked alone: `ans()` and `quest()` after `1+1` (giac's `caseval` keeps no history, `undef`; ours 2 and `"1+1"`), `1+restart()` (giac 1, ours stays with a warning); and ours only: `time(1+1)` one nonnegative decimal (giac `[real, cpu]`), `monotonic()` a nonnegative decimal, `version()` starting `cas `.
 
 [WZCertificate]
 giac: wz_certificate
@@ -6907,8 +6742,6 @@ see: WeibullCDF WeibullICDF
 ex: weibull(2.1,1.2,1.3)
 ex: weibull(2.1,1.2,0.0,1.3)
 ex: weibull(2.1,1.2,0.5,1.8)
-dep: 347 - departures: `binomial(n,p)` from moments (giac's law; our `binomial` is the coefficient, ours `randvar(binomial,n,p)`), giac's `discreted(…)` alias tables in decimals for weights with values (ours `randvar([w…],[v…])`, exact), `string(randvar(normal))` (giac `"normald(0.0,1.0)"`, ours exact), `uniform` over a range (giac's `'uniformd',a,b` sequence in decimals, ours `uniformd(a,b)`), `randvar(multinomial,P)` (giac's sequence does not sample; ours the weights form, drawing indices), and `sample` of `randvar(student,3)` and `randvar(chisquare,3)` (giac's Bad Argument Value; ours real and positive decimals), `randvar(weibull,mean=12.5,variance=1)` (giac `weibulld(3.08574940721,13.9803128143)`, ours `weibulld(15.3481994802,12.9351890156)`; giac's denominator unsquared, CAS-637).
-dep: 424 - departures, giac's mean `Σx/(N − 1)` (optimization.cc:7481) and ours `Σx/N`, giac's answer and ours: `fitdistr([1,2,3,4,5],normal)` giac `normald(3.75,1.78972763291)`, ours `normald(3,sqrt(10)/2)`; `fitdistr([1,2,3,4,5,2,3,3],normal)` giac `normald(3.28571428571,1.32149751613)`, ours `normald(23/8,sqrt(1218)/28)`; the decimal data's normal giac `normald(2.28,0.947248647399)`, ours `normald(1.9,0.850881895447)`; `poisson` giac `3.28571428571`, ours `23/8`; `exponential` and `geometric` giac `0.304347826087`, ours `8/23`; `gammad` giac `gammad(1.8889697753,0.828495515483)`, ours `gammad(4.91602524944,2.58738171023)`; `fitdistr([1,2,3,4,5],weibulld)` giac `weibulld(2.29380667075,3.39430387666)`, ours `weibulld(2.29380667071,3.39429071811)` (giac's start from its mean, and its `λ` from the step before the last); `fitdistr([2,2,2],weibull)` giac `undef`, ours stays with "Expected a nonzero variance"; and `fitdistr([0,0.5],betad)` giac `betad(-0.0,-0.0)` (its start, ln 0 being −∞), ours stays with "Unable to compute parameters for Beta distribution";
 
 [WelchWindow]
 giac: welch_window

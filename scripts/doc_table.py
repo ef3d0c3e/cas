@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""doc_table.py [--check] -- writes crates/cas-lang/names/en_docs.txt from giac's help (CAS-669).
+"""doc_table.py [--check | departures] -- writes crates/cas-lang/names/en_docs.txt from giac's help
+(CAS-669, CAS-671).
 
 Reads /usr/share/giac/aide_cas (xcas 2.0.0.21+dfsg2-3+b1, refused unless its sha256 is the pin)
-through aide.py's positional reader, crates/cas-lang/names/en.txt (names to targets) and the
-departure items of crates/cas-giac/README.md `## Tests`. One record per [builtins] or [constants]
-target that has an aide_cas entry (CAS-DOC-60 §6). Output sorted by target, byte-identical between
-runs. --check compares with the committed file instead of writing it (exit 1 on a difference).
-Notes (entries that lost a target, repeated lines) go to stderr. Runs locally only: CI has no xcas.
+through aide.py's positional reader and crates/cas-lang/names/en.txt (names to targets). One record
+per [builtins] or [constants] target that has an aide_cas entry (CAS-DOC-60 §6). Output sorted by
+target, byte-identical between runs. --check compares with the committed file instead of writing it
+(exit 1 on a difference). `departures` writes nothing: it prints each departure item of
+crates/cas-giac/README.md `## Tests` as `<README line>: <targets> | <text>`, the targets (sorted,
+`-` for none) being the records its backticked calls name, for the overlay's "Departs from giac: "
+notes. Notes (entries that lost a target, repeated lines) go to stderr. Runs locally only: CI has no
+xcas.
 """
 import hashlib
 import os
@@ -39,14 +43,11 @@ HEADER = """\
 # This file is extracted from aide_cas and changed (GPL-3 §5a), 2026-11-28:
 # only the names, the `0` signature, the English `2` line, the related names
 # and the examples are kept; names are mapped to cas-lang targets, related
-# names not ours are dropped, and each record gains the departure items of
-# crates/cas-giac/README.md `## Tests` that call it. Examples our parser
-# rejects are hidden at load.
+# names not ours are dropped. Examples our parser rejects are hidden at load.
 #
 # Format: `[Target]` (an en.txt [builtins] key, or `imaginary`), then
 # `giac:` the entry's names, `sig:` the `0` line, `doc:` the `2` line,
-# `see:` related targets, `ex:` one example each, `dep: <README line> <text>`
-# one departure each. Values are single lines.
+# `see:` related targets, `ex:` one example each. Values are single lines.
 """
 
 
@@ -101,22 +102,33 @@ def departures(path):
     return out
 
 
-def build():
+def choose():
+    """(aide_cas sha1, en.txt targets, owner, entries, {target: candidate entries})."""
     with open(aide.AIDE, "rb") as f:
         data = f.read()
     if hashlib.sha256(data).hexdigest() != SHA256:
         sys.exit(f"doc_table.py: {aide.AIDE} is not {PACKAGE}'s (sha256 differs); re-pin deliberately")
-    sha1 = hashlib.sha1(data).hexdigest()
     targets, owner = sections(EN)
     entries = aide.entries()
     chosen = {}
     for e in entries:
         for t in dict.fromkeys(owner[n] for n in e["names"] if n in owner):
             chosen.setdefault(t, []).append(e)
+    return hashlib.sha1(data).hexdigest(), targets, owner, entries, chosen
+
+
+def print_departures():
+    _, _, owner, _, chosen = choose()
+    for line, text, calls in departures(README):
+        keys = sorted({owner[n] for n in calls if n in owner and owner[n] in chosen})
+        print(f"{line}: {' '.join(keys) or '-'} | {text}")
+
+
+def build():
+    sha1, targets, owner, entries, chosen = choose()
     for e in entries:
         for line, text in e["dups"]:
             print(f"note: aide_cas:{line} repeated line skipped: {text}", file=sys.stderr)
-    deps = departures(README)
     out = [HEADER.format(package=PACKAGE, sha1=sha1, sha256=SHA256)]
     for t in sorted(chosen):
         cands, spelling = chosen[t], targets[t][0]
@@ -135,13 +147,14 @@ def build():
         if see:
             rec.append("see: " + " ".join(see))
         rec += ["ex: " + x.strip() for x in e["ex"] if x.strip()]
-        names = set(targets[t])
-        rec += [f"dep: {line} {text}" for line, text, calls in deps if names & set(calls)]
         out.append("\n".join(rec) + "\n")
     return "\n".join(out)
 
 
 def main():
+    if "departures" in sys.argv[1:]:
+        print_departures()
+        return
     text = build()
     if "--check" in sys.argv[1:]:
         with open(OUT, encoding="utf-8") as f:

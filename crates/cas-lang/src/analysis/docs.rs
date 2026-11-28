@@ -48,17 +48,6 @@ pub struct Doc {
     pub examples: Vec<String>,
     /// Remarks of ours, from the overlay.
     pub notes: Vec<String>,
-    /// The departures from giac recorded for it.
-    pub departures: Vec<Departure>,
-}
-
-/// A departure from giac, as `crates/cas-giac/README.md` (`## Tests`) records it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Departure {
-    /// The README's line.
-    pub line: u32,
-    /// The README's text.
-    pub text: String,
 }
 
 /// Where a [`Doc`] comes from.
@@ -113,7 +102,6 @@ struct Fields {
     see: Option<Vec<Target>>,
     examples: Option<Vec<String>>,
     notes: Vec<String>,
-    departures: Option<Vec<Departure>>,
 }
 
 impl Fields {
@@ -126,7 +114,6 @@ impl Fields {
             see: self.see.unwrap_or_default(),
             examples: self.examples.unwrap_or_default(),
             notes: self.notes,
-            departures: self.departures.unwrap_or_default(),
         }
     }
 
@@ -149,9 +136,6 @@ impl Fields {
             doc.examples = examples;
         }
         doc.notes.extend(self.notes);
-        if let Some(departures) = self.departures {
-            doc.departures = departures;
-        }
     }
 }
 
@@ -217,21 +201,6 @@ fn records(text: &str, file: &str, overlay: bool) -> Vec<(usize, Target, Fields)
             }
             "ex" => fields.examples.get_or_insert_with(Vec::new).push(value),
             "note" if overlay => fields.notes.push(value),
-            "dep" => {
-                let departure = value
-                    .split_once(' ')
-                    .and_then(|(l, t)| {
-                        Some(Departure {
-                            line: l.parse().ok()?,
-                            text: t.to_owned(),
-                        })
-                    })
-                    .unwrap_or_else(|| fail("`dep:` is not `<line> <text>`".into()));
-                fields
-                    .departures
-                    .get_or_insert_with(Vec::new)
-                    .push(departure);
-            }
             _ => fail(format!("unknown field `{kind}:`")),
         }
     }
