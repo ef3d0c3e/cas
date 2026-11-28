@@ -7,3 +7,4 @@ T4 | done | half-typed trees pinned and recovery checked; fixes on lexer and par
 T5 | done | cursor query: the token and its context at an offset | - | tasks/T5.md | logs/T5.md | R2.2-002
 T6 | done | symbol index: definitions and uses with ranges, kinds and scopes | - | tasks/T6.md | logs/T6.md | R2.2-004,R2.2-002
 T7 | done | documentation table generated from giac's aide_cas, the overlay, lookup by builtin | - | tasks/T7.md | logs/T7.md | R2.2-001,R2.2-004,R0-004
+T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T8.md | logs/T8.md | -
