@@ -100,3 +100,12 @@
 2.1 | T11 | done | guard the numeric natives' sample-point sites by refusing a function that holds a call of the native's own head (CAS-650 class) | - | phase-2.1/tasks/T11.md | phase-2.1/logs/T11.md | R2.1-011
 2.1 | T12 | done | fix or record the random_sturmseq disagreement on sturmseq(-x^3) | - | phase-2.1/tasks/T12.md | phase-2.1/logs/T12.md | -
 2.1 | T13 | done | pin CI's oracle giac to 2.0.0.21+dfsg2-3+b1, the version the dev machine's probes use (C0122) | - | phase-2.1/tasks/T13.md | phase-2.1/logs/T13.md | -
+2.2 | T1 | done | pin the two nDeriv inputs as rows, fix random_n_deriv's near check, set CAS-661 done (I5) | - | phase-2.2/tasks/T1.md | phase-2.2/logs/T1.md | R2.2-005
+2.2 | T2 | done | design page CAS-DOC-60 and the phase's Language tickets | - | phase-2.2/tasks/T2.md | phase-2.2/logs/T2.md | R2.2-006,R2.2-001,R2.2-002,R2.2-004,R0-001
+2.2 | T3 | done | line index from byte offsets to lines with UTF-8 and UTF-16 columns and back; the lang_analysis fuzz target | - | phase-2.2/tasks/T3.md | phase-2.2/logs/T3.md | R2.2-006
+2.2 | T4 | done | half-typed trees pinned and recovery checked; fixes on lexer and parser errors | - | phase-2.2/tasks/T4.md | phase-2.2/logs/T4.md | R2.2-002,R2.2-004
+2.2 | T5 | done | cursor query: the token and its context at an offset | - | phase-2.2/tasks/T5.md | phase-2.2/logs/T5.md | R2.2-002
+2.2 | T6 | done | symbol index: definitions and uses with ranges, kinds and scopes | - | phase-2.2/tasks/T6.md | phase-2.2/logs/T6.md | R2.2-004,R2.2-002
+2.2 | T7 | done | documentation table generated from giac's aide_cas, the overlay, lookup by builtin | - | phase-2.2/tasks/T7.md | phase-2.2/logs/T7.md | R2.2-001,R2.2-004,R0-004
+2.2 | T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.2/tasks/T8.md | phase-2.2/logs/T8.md | -
+2.2 | T9 | done | phase cleanup | - | phase-2.2/tasks/T9.md | phase-2.2/logs/T9.md | -
