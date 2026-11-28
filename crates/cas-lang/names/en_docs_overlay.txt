@@ -6,7 +6,10 @@
 # replaces each field kind it holds (its `ex:` lines replace all the
 # examples) and its `note:` lines add. Every key is an en.txt [builtins] key
 # or `imaginary`, and every example here must parse and lower; tests check
-# both. Examples are inputs only, never answers.
+# both. Examples are inputs only, never answers. A `note:` is one line
+# starting "Departs from giac: " (a test checks it) that names the inputs a
+# departure of crates/cas-giac/README.md `## Tests` touches, never giac's
+# answers; `doc_table.py departures` lists the candidates (CAS-DOC-60 §6).
 
 [InverseErf]
 sig: Real(x)
@@ -63,3 +66,81 @@ sig: Intg(rate),Intg(depth),Lst(samples),[Lst(samples)...]
 doc: An audio clip: its sample rate, its bit depth (8, 16 or 24) and one list of integer sample codes per channel, all of one length.
 ex: soundclip(44100,16,[29204,-29204])
 ex: soundclip(8000,8,[1,-1],[2,-2])
+
+[ComplexApart]
+note: Departs from giac: denominators with a quartic factor such as `x^4+1`, as in `cpartfrac(1/(x^4+1))`.
+
+[Convert]
+note: Departs from giac: `convert(…,interval)`, such as `convert(pi,interval,20)`, which gives a ball.
+
+[Newton]
+note: Departs from giac: calls with no starting point, such as `newton(x^2-2,x)`.
+
+[IrreduciblePolynomialQ]
+note: Departs from giac: inputs with `mod`, such as `is_irreducible(x^3+x+1 mod 7)`, and polynomials with a factor in another variable alone, such as `is_irreducible(x*y+x)`.
+
+[RootOf]
+note: Departs from giac: every call, such as `rootof([1,0],[1,0,10,0,1])`, which stays a call: there is no algebraic-number type.
+
+[AutoSimplify]
+note: Departs from giac: `autosimplify(factor)`, `autosimplify()` and the bare name `autosimplify`.
+
+[EvalLevel]
+note: Departs from giac: `eval_level(1)`, as in `purge(a,b,c);eval_level(1);a:=b+1; b:=c+1;c:=3;`, and the bare name `eval_level`.
+
+[Version]
+note: Departs from giac: `version()`, which names this CAS.
+
+[Type]
+note: Departs from giac: the printed answers of `type(…)`, such as `type("abc")` and `type(2)`, `type(true)` and `DOM_INT+0`.
+
+[SingularValues]
+note: Departs from giac: every matrix, such as `SVL([[1,4],[4,1]])`.
+
+[RandomVariable]
+note: Departs from giac: `randvar(binomial,mean=18,stddev=4)`, `randvar(weibull,mean=12.5,variance=1)`, `randvar(multinomial,[1/2,1/3,1/6],[a,b,c])`, `randvar(uniform,e..pi)`, weights with values such as `randvar([3,1,2,5],[alpha,beta,gamma,delta])`, and `sample` of `randvar(student,3)` and `randvar(chisquare,3)`.
+
+[MarkovChain]
+note: Departs from giac: chains with an absorbing state, such as the example and `markov([[1]])`, a transient state feeding a periodic class, and decimal rows whose sum is near 1.
+
+[FitDistribution]
+note: Departs from giac: `normal`, `poisson`, `exponential`, `geometric`, `gammad` and `weibull` fits, such as `fitdistr([1,2,3,4,5],normal)` and `fitdistr(randvector(1000,weibulld,1/2,1),weibull)`, and `fitdistr([2,2,2],weibull)` and `fitdistr([0,0.5],betad)`.
+
+[KMeans]
+note: Departs from giac: every call that draws, such as `kmeans([[1.1,1.5],[3.2,2.5],[1.5,0.9],[3.5,2.7],[0.8,1.1],[3.1,2.2]])`, and scalar data such as `kmeans([1,2,10,11,20,21],3)`.
+
+[HilbertMatrix]
+note: Departs from giac: the transform of rational functions, of `sinc` and of the box functions, such as `hilbert(1/(1+t^2),t)`, `hilbert(sinc(x))`, `hilbert(boxcar(0,1,x),x)` and `hilbert(rect(x),x)`.
+
+[HilbertHuangTransform]
+note: Departs from giac: `output=plot`, as in the example, the image output, MIDI note ranges and `bins=`.
+
+[CFSolve]
+note: Departs from giac: the order of several solutions, as for `cfsolve(cos(x)=2)`, and `cfsolve(exp(x)=0,x)`.
+
+[RowSpace]
+note: Departs from giac: a second argument, such as `rowspace([[1,2,3],[1,3,6],[2,5,9]],d)`, which stays a call.
+
+[Envelope]
+note: Departs from giac: every call, such as `envelope(y+x*tan(t)-2*sin(t),t)`, which gives the curve itself.
+
+[EquationToDifference]
+note: Departs from giac: `equal2diff(equal(x,2))`: the language has no `equal`.
+
+[SimplifyDirac]
+note: Departs from giac: how `simplifyDirac(Dirac(x^2-x-6))` and `Dirac(2*x)` print.
+
+[FunctionDiff]
+note: Departs from giac: `function_diff(sin+id)` and `function_diff(sq@sin+id)` (the language has no `id`), `function_diff(ln)(x,y)` (arguments past the parameter are ignored) and how `function_diff(sin)` names its parameter.
+
+[TabVar]
+note: Departs from giac: the parametric form, such as `tabvar([sin(2t),cos(3t)])`, and labels with primes.
+
+[Risch]
+note: Departs from giac: integrands with no elementary primitive, such as `risch(exp(x^2),x)`, which stay `risch(…)`; `1/(x^2-2)`, `1/(x^3+1)`, `1/(x^4+1)`, `x^3/(x^2+x+1)` and `exp(x)/(x^2+1)`.
+
+[SimulatedAnnealing]
+note: Departs from giac: the random draws of every call, such as the example, an error in `cost` or `step`, and schedule parameters out of range.
+
+[ToExpression]
+note: Departs from giac: numbers with a leading 0, such as `expr("0123")`, and `expr("a:=3")`, `expr("1;2")` and text that does not parse, which stay.
