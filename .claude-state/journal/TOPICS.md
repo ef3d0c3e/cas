@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-28T17:01:19.627Z
+# filed through: 2026-11-28T18:20:06.183Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -171,4 +171,10 @@ R167 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang |
 R168 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | T6's differential test found a lowering bug, now fixed. | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
 R169 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | The `lang_analysis` fuzz job hit its 120-minute cap twice in T5. | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
 R170 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | the lang_analysis seed pass (about 48 min) leaves almost no fuzzing time -> raise it at the 2.2 clo… | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
-R171 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | T8 is paused after its expert left without a report; Claude recommended resuming, and the developer… | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
+R171 | 2026-11-28 | open | retired by .claude-state/journal/2026-11-28/193515-199r-claude-record.md (T8 resumed and done) | Phase 2.2 Editor analysis in cas-lang | T8 is paused after its expert left without a report; Claude recommended resuming, and the developer… | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
+R172 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | Phase 2.2's final gate is green on the pushed head 27a9261c: CI 46164620101 (5 jobs) and Fuzz 46164… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R173 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | T7's generated `dep:` lines in en_docs.txt are noisy (164 lines, and a builtin also gets the items… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R174 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | whether hover shows the dep: lines -> phase 2.3's planning (the hover task) | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R175 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | half-typed `f(g(x, ` with lines below still swallows them (needs a Pratt-loop change; pinned as it… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R176 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | CAS-DOC-60 is still a draft in Lific (like CAS-DOC-57/58/59) -> Claude or the developer publishes it | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R177 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | the phase 2.2 close question was asked, Claude recommends yes; the answer is pending -> release clo… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
