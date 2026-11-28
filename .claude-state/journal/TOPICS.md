@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-28T18:20:06.183Z
+# filed through: 2026-11-28T19:17:33.307Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -164,7 +164,7 @@ R160 | 2026-11-28 | open | superseded by R163 | Phase 2.1 Engine carry-overs | g
 R161 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | Phase 2.2 does not depend on I4, the giac 2.1 move. | .claude-state/journal/2026-11-28/024339-167r-claude-record.md
 R162 | 2026-11-28 | open | superseded by R164 | Phase 2.2 Editor analysis in cas-lang | the phase 2.2 plan (.run/plans/phase-2.2.md) is presented with no decision, no rules and no tool ca… | .claude-state/journal/2026-11-28/024339-167r-claude-record.md
 R163 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | giac 2.1 reference move -> ask the developer before 2.6's planning (plot oracles depend on the refe… | .claude-state/journal/2026-11-28/024339-167r-claude-record.md
-R164 | 2026-11-28 | decision | in force | Phase 2.2 Editor analysis in cas-lang | Phase 2.2's plan is installed and runs. | .claude-state/journal/2026-11-28/032138-172r-claude-record.md
+R164 | 2026-11-28 | decision | superseded by R179 | Phase 2.2 Editor analysis in cas-lang | Phase 2.2's plan is installed and runs. | .claude-state/journal/2026-11-28/032138-172r-claude-record.md
 R165 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | random_n_deriv's failures came from `near`. | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
 R166 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | The design page CAS-DOC-60 (a Lific draft) fixes the `cas_lang::analysis` layout (lines, cursor, sy… | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
 R167 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang | What is built: a line index with UTF-8/UTF-16 columns and the `lang_analysis` fuzz target (T3, 5c16… | .claude-state/journal/2026-11-28/181711-192r-claude-record.md
@@ -177,4 +177,10 @@ R173 | 2026-11-28 | finding | in force | Phase 2.2 Editor analysis in cas-lang |
 R174 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | whether hover shows the dep: lines -> phase 2.3's planning (the hover task) | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
 R175 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | half-typed `f(g(x, ` with lines below still swallows them (needs a Pratt-loop change; pinned as it… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
 R176 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | CAS-DOC-60 is still a draft in Lific (like CAS-DOC-57/58/59) -> Claude or the developer publishes it | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
-R177 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | the phase 2.2 close question was asked, Claude recommends yes; the answer is pending -> release clo… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R177 | 2026-11-28 | open | retired by .claude-state/journal/2026-11-28/200751-205r-claude-record.md (the close question was answered yes and the phase closed) | Phase 2.2 Editor analysis in cas-lang | the phase 2.2 close question was asked, Claude recommends yes; the answer is pending -> release clo… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
+R178 | 2026-11-28 | note | retired by .claude-state/journal/2026-11-28/203242-207r-claude-record.md (a stray line from a misdelivered filing turn, not an outcome) | (unparsed filing) | The filing for 19:20 to 19:52 follows. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
+R179 | 2026-11-28 | decision | in force | Phase 2.2 Editor analysis in cas-lang | Phase 2.2 is closed. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
+R180 | 2026-11-28 | decision | in force | Phase 2.3 Language server I: editing | Phase 2.3's plan is drafted by a pa-planner from the 2.3 roadmap line. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
+R181 | 2026-11-28 | open | superseded by R183 | Phase 2.3 Language server I: editing | phase 2.3's draft plan is pending from the planner -> present it with plan(kind: phase) when its re… | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
+R182 | 2026-11-28 | finding | in force | Phase 2.3 Language server I: editing | Phase 2.3's draft plan is at .run/plans/phase-2.3.md (lint OK). | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
+R183 | 2026-11-28 | open | in force | Phase 2.3 Language server I: editing | the developer's approval of the 2.3 plan is pending -> on "changes asked", send their words to the… | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
