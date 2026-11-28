@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-28T19:17:33.307Z
+# filed through: 2026-11-28T20:57:41.090Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -180,7 +180,8 @@ R176 | 2026-11-28 | open | in force | Phase 2.2 Editor analysis in cas-lang | CA
 R177 | 2026-11-28 | open | retired by .claude-state/journal/2026-11-28/200751-205r-claude-record.md (the close question was answered yes and the phase closed) | Phase 2.2 Editor analysis in cas-lang | the phase 2.2 close question was asked, Claude recommends yes; the answer is pending -> release clo… | .claude-state/journal/2026-11-28/193515-199r-claude-record.md
 R178 | 2026-11-28 | note | retired by .claude-state/journal/2026-11-28/203242-207r-claude-record.md (a stray line from a misdelivered filing turn, not an outcome) | (unparsed filing) | The filing for 19:20 to 19:52 follows. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
 R179 | 2026-11-28 | decision | in force | Phase 2.2 Editor analysis in cas-lang | Phase 2.2 is closed. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
-R180 | 2026-11-28 | decision | in force | Phase 2.3 Language server I: editing | Phase 2.3's plan is drafted by a pa-planner from the 2.3 roadmap line. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
+R180 | 2026-11-28 | decision | superseded by R184 | Phase 2.3 Language server I: editing | Phase 2.3's plan is drafted by a pa-planner from the 2.3 roadmap line. | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
 R181 | 2026-11-28 | open | superseded by R183 | Phase 2.3 Language server I: editing | phase 2.3's draft plan is pending from the planner -> present it with plan(kind: phase) when its re… | .claude-state/journal/2026-11-28/200751-205r-claude-record.md
-R182 | 2026-11-28 | finding | in force | Phase 2.3 Language server I: editing | Phase 2.3's draft plan is at .run/plans/phase-2.3.md (lint OK). | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
-R183 | 2026-11-28 | open | in force | Phase 2.3 Language server I: editing | the developer's approval of the 2.3 plan is pending -> on "changes asked", send their words to the… | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
+R182 | 2026-11-28 | finding | superseded by R184 | Phase 2.3 Language server I: editing | Phase 2.3's draft plan is at .run/plans/phase-2.3.md (lint OK). | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
+R183 | 2026-11-28 | open | retired by .claude-state/journal/2026-11-28/221313-212r-claude-record.md (the plan was approved) | Phase 2.3 Language server I: editing | the developer's approval of the 2.3 plan is pending -> on "changes asked", send their words to the… | .claude-state/journal/2026-11-28/203242-207r-claude-record.md
+R184 | 2026-11-28 | decision | in force | Phase 2.3 Language server I: editing | Phase 2.3's plan (from .run/plans/phase-2.3.md) is installed and runs. | .claude-state/journal/2026-11-28/221313-212r-claude-record.md
