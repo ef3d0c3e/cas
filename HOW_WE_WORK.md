@@ -6,8 +6,8 @@
      Written at install (interview) and edited in the same task as whatever changed it (H7). -->
 
 ## Project <!-- roles: claude expert coder planner review auditor curator -->
-cas — a computer algebra system engine in Rust (crates `cas-num`, `cas-poly`, `cas-core`, `cas-lang`; `cas-giac` the
-test oracle; `cas-tune`); Xcas/giac is the reference for defaults. Work is tracked in Lific (project `CAS`). Constitution `PROJECT_CONTEXT.md`; roadmap `GENERATION_PLAN.md`;
+cas — a computer algebra system engine in Rust (crates `cas-num`, `cas-poly`, `cas-core`, `cas-lang`, `cas-lsp` the
+language server; `cas-giac` the test oracle; `cas-tune`); Xcas/giac is the reference for defaults. Work is tracked in Lific (project `CAS`). Constitution `PROJECT_CONTEXT.md`; roadmap `GENERATION_PLAN.md`;
 rules `rules/INDEX.md`; techniques `cookbook/INDEX.md`; ops detail `docs/ops/INDEX.md`.
 
 ## Developer <!-- roles: claude planner review auditor curator -->
@@ -93,5 +93,6 @@ Long gates go through `tools/run.sh` with a raised timeout, never a poll loop.
 - `crates/cas-num/doc/algorithms/README.md`: cas-num ball-arithmetic algorithms, error bounds, references; update in the same commit as the algorithm
 - `crates/cas-poly/doc/algorithms/README.md`: cas-poly algorithms (dense, sparse, gcd, factor, integrate, groebner); update with the algorithm
 - `crates/<crate>/README.md`: each crate's layout, testing, benchmarks; update when modules or test setup change
+- `crates/cas-lsp/README.md`: the language server's layout, testing and editor setup; update with its modules, tests or capabilities
 - `fuzz/README.md`: the libFuzzer targets and running them; update when a target is added or changed
 - `AGENTS.md`: Lific usage and the CI-only test policy; update when the tracker or CI workflows change
