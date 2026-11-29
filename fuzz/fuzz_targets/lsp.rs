@@ -52,8 +52,8 @@
 //! request, or of no one's id) and a settle; at most 4 runs per server, every
 //! script ends with a settle, after which nothing is pending. The utf-8
 //! session offers `workspace/inlayHint/refresh`, each answered with null;
-//! its default sweep ends with a whole-document run, a settle, inlay hints
-//! over the document and `cas/symbols`. Exactly one response per request,
+//! its default sweep ends with inlay hints over the document and
+//! `cas/symbols`, with no run (a run there took INITED past 300 s). Exactly one response per request,
 //! a cancelled run's too; -32800 only for a run the target cancelled, its
 //! data a run result. Each run result has the request's version, statement
 //! ranges ordered by start inside the text that ran (the whole document or
@@ -1329,10 +1329,9 @@ fuzz_target!(|data: &[u8]| {
             session.apply_fixes(edit, &mut fixes);
             session.semantic_full();
             session.document_symbol();
-            // Only the utf-8 session runs code.
+            // The sweep runs no code: its run took INITED to 363 s
+            // (CAS-DOC-61 §22's lever, T7); scripts keep theirs.
             if utf8_offered {
-                session.run(None, false);
-                session.settle();
                 let end = session.end();
                 session.inlay_hint(Position { line: 0, character: 0 }, end);
                 session.symbols();
