@@ -25,10 +25,13 @@ Rules:
 
 Never run `cargo test`, `cargo fuzz` or the benchmarks on this machine. They run
 on GitHub Actions: `.github/workflows/ci.yml` (format, clippy, tests, a nightly
-check of the fuzz crate) and `.github/workflows/fuzz.yml` (every libFuzzer
+check of the fuzz crate, and `editors`: node 24, `npm ci`,
+`tsc --noEmit` and the TextMate grammar tests of `editors/vscode/`) and `.github/workflows/fuzz.yml` (every libFuzzer
 target, one job per target, ten minutes each), both on every push; a longer or
 narrower fuzz run is
 `gh workflow run fuzz.yml -f time_per_target=<seconds> [-f targets="<names>"]`.
-Local `cargo check` and `cargo build` are fine. A fuzz finding's crash artifact
+Local `cargo check` and `cargo build` are fine, and so are `npm ci` and
+`npx tsc --noEmit -p .` in `editors/vscode/` (its `package-lock.json` is
+generated, never hand-edited); the grammar tests run on CI only. A fuzz finding's crash artifact
 is in the failed run's uploaded artifacts; fix it and add a regression test to
 the owning crate's test suite, which CI then runs.
