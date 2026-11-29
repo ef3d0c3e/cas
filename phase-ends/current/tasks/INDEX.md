@@ -6,3 +6,4 @@ T3 | done | crates/cas-lsp: the message loop, documents, diagnostics and quick f
 T4 | done | the server fuzz target, and the lang_analysis seed pass cut to minutes | - | tasks/T4.md | logs/T4.md | R2.3-003,R2.3-005
 T5 | done | semantic tokens, full and range | - | tasks/T5.md | logs/T5.md | -
 T6 | done | completion and signature help | - | tasks/T6.md | logs/T6.md | -
+T7 | done | hover over builtins and user names | - | tasks/T7.md | logs/T7.md | R2.3-001,R2.3-002

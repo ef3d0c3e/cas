@@ -136,3 +136,4 @@ C0132 | fn returning a must_use type: give #[must_use] a reason (local vs CI cli
 C0133 | Seeded fuzz target: merge seed once under a tagged cache key; actions/cache is versioned by path | fuzz,libfuzzer,seed,corpus,merge,actions-cache,ci | 2026-11-29 | 2.3/T4 | T4.c1 7bfae337
 C0134 | Semantic tokens: per-line split via LineIndex, range as filtered full, cycled fuzz sweep | lsp,semantic-tokens,lineindex,fuzz,cas-lsp | 2026-11-29 | 2.3/T5 | T5.c1 092d388f CAS-676
 C0135 | clippy single_range_in_vec_init: test helpers take (start, end) tuples | clippy,tests,ranges | 2026-11-29 | 2.3/T6 | T6.c1
+C0136 | SymbolInfo.name is the canonical spelling: alias tests read the written text | cas-lang,symbols,alias,names,lsp,hover | 2026-11-29 | 2.3/T7 | CI 46223841401 hover golden
