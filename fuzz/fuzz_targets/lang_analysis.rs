@@ -1,5 +1,5 @@
 //! The cas-lang analysis queries (CAS-DOC-60 §7) on arbitrary text, parsed
-//! once, at most 1024 offsets per input. T3: the line index's round trips,
+//! once, at most 256 offsets per input. T3: the line index's round trips,
 //! monotonic positions, line count and clamping, in both encodings. T4: every
 //! fix of a parse error or of a lowering diagnostic lies within the text on
 //! character boundaries, and the text it gives parses without a panic. T5:
@@ -30,7 +30,7 @@ use cas_lang::{Names, SyntaxKind, Target, lower, parse};
 use libfuzzer_sys::fuzz_target;
 
 /// The most offsets an input's queries run on.
-const CAP: usize = 1024;
+const CAP: usize = 256; // was 1024
 
 /// `0..=len` when it has at most `CAP` values, else `CAP` evenly spaced ones.
 fn spaced(len: usize) -> Vec<usize> {

@@ -1,0 +1,421 @@
+//! The language server (CAS-DOC-61 §12) driven in process through
+//! `cas_lsp::Server::handle`. The input is split at its first `0xFF` byte:
+//! the text before it (cut to 16 KiB, lossy UTF-8) is opened, and the bytes
+//! after it are a script read through `Unstructured`: whether `utf-8` is
+//! offered, then up to 8 steps, each a full-text edit or a request at
+//! positions near the text (three in four) or anywhere. An empty script
+//! runs the default sweep: in both encodings, codeAction at 16 evenly spaced
+//! offsets and once over the whole document. T4: no panic; exactly one
+//! response per request, with its id, a result or an error the page names;
+//! the negotiated encoding is the one §3 picks; every range the server sends
+//! (published diagnostics, a quick fix's diagnostics and its single edit)
+//! lies in the current text in that encoding: line below the line count,
+//! character at most the line's length, `position(offset(p)) == p`; up to 8
+//! quick fixes per input are applied through `didChange`, each followed by a
+//! whole-document codeAction that gets its one response. Lines and lengths
+//! are recomputed from the target's own copy of the text.
+#![no_main]
+
+use arbitrary::{Result, Unstructured};
+use cas_lang::analysis::lines::{Encoding, LineIndex, Position};
+use cas_lsp::Server;
+use libfuzzer_sys::fuzz_target;
+use lsp_server::{Message, Notification, Request, RequestId};
+use lsp_types::{
+    CodeActionOrCommand, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams, Range,
+    TextEdit,
+};
+use serde_json::{Value, json};
+
+/// The longest text an input opens, in bytes.
+const TEXT: usize = 16 * 1024;
+
+/// The most steps of a script.
+const STEPS: usize = 8;
+
+/// The most requests one server gets.
+const REQUESTS: usize = 32;
+
+/// The most quick fixes applied per input.
+const FIXES: usize = 8;
+
+/// The longest insert of an edit, in bytes.
+const INSERT: usize = 64;
+
+/// The longest new name of a request, in bytes.
+const NAME: usize = 32;
+
+/// The offsets of the default sweep.
+const SWEEP: usize = 16;
+
+/// The document's URI.
+const URI: &str = "file:///fuzz.cas";
+
+/// The error codes CAS-DOC-61 names: not initialized, invalid request,
+/// method not found, invalid params.
+const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
+
+/// A request the server answers so far: codeAction in T4, and each later
+/// task adds its own.
+#[derive(Clone, Copy, Debug)]
+enum Method {
+    CodeAction,
+}
+
+impl Method {
+    const ALL: [Method; 1] = [Method::CodeAction];
+}
+
+/// One step of a script.
+enum Step {
+    /// The text with `start..end` replaced by `insert`, sent in full.
+    Edit { start: Position, end: Position, insert: String },
+    /// A request at `pos` (`pos..end` for a range).
+    Request {
+        method: Method,
+        pos: Position,
+        end: Position,
+        #[expect(dead_code, reason = "read by the rename requests of later tasks")]
+        new_name: String,
+    },
+}
+
+/// A string of at most `max` bytes, cut at a character boundary.
+fn string(u: &mut Unstructured, max: usize) -> Result<String> {
+    let s: &str = u.arbitrary()?;
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    Ok(s[..end].to_owned())
+}
+
+/// Each line's content as a byte range, breaks (`\r\n`, `\n`, `\r`) left out.
+fn lines(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let (mut start, mut i) = (0, 0);
+    while i < bytes.len() {
+        let width = match bytes[i] {
+            b'\r' if bytes.get(i + 1) == Some(&b'\n') => 2,
+            b'\n' | b'\r' => 1,
+            _ => 0,
+        };
+        if width == 0 {
+            i += 1;
+        } else {
+            out.push((start, i));
+            i += width;
+            start = i;
+        }
+    }
+    out.push((start, bytes.len()));
+    out
+}
+
+/// `n` as a `u32`, saturating.
+fn saturate(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// An LSP position as a line index one.
+fn ours(p: lsp_types::Position) -> Position {
+    Position { line: p.line, character: p.character }
+}
+
+/// An open document on one server, and the target's own copy of its text.
+struct Session {
+    server: Server,
+    encoding: Encoding,
+    text: String,
+    index: LineIndex,
+    lines: Vec<(usize, usize)>,
+    version: i32,
+    next_id: i32,
+    requests: usize,
+    /// The version that got its whole-document request.
+    whole: Option<i32>,
+}
+
+impl Session {
+    /// A server through `initialize` (offering `utf-8` or not) and
+    /// `initialized`, with `text` open at version 1.
+    fn start(utf8_offered: bool, text: String) -> Session {
+        let mut session = Session {
+            server: Server::new(),
+            encoding: Encoding::Utf16,
+            index: LineIndex::new(&text),
+            lines: lines(&text),
+            text,
+            version: 1,
+            next_id: 1,
+            requests: 0,
+            whole: None,
+        };
+        let capabilities = if utf8_offered {
+            json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } })
+        } else {
+            json!({})
+        };
+        let params = json!({ "processId": null, "capabilities": capabilities });
+        let result = session.request("initialize", params).expect("initialize: an error");
+        let result: InitializeResult = serde_json::from_value(result).expect("initialize");
+        let expected =
+            if utf8_offered { PositionEncodingKind::UTF8 } else { PositionEncodingKind::UTF16 };
+        assert_eq!(result.capabilities.position_encoding, Some(expected));
+        if utf8_offered {
+            session.encoding = Encoding::Utf8;
+        }
+        assert!(session.server.handle(note("initialized", json!({}))).is_empty());
+        let item = json!({ "uri": URI, "languageId": "cas", "version": 1, "text": session.text });
+        session.notify("textDocument/didOpen", json!({ "textDocument": item }));
+        session
+    }
+
+    /// The length of `line` in the negotiated encoding, 0 past the last.
+    fn line_len(&self, line: u32) -> u32 {
+        let Some(&(start, end)) = self.lines.get(line as usize) else {
+            return 0;
+        };
+        let content = &self.text[start..end];
+        saturate(match self.encoding {
+            Encoding::Utf8 => content.len(),
+            Encoding::Utf16 => content.encode_utf16().count(),
+        })
+    }
+
+    /// The end of the text as a position.
+    fn end(&self) -> Position {
+        let line = saturate(self.lines.len() - 1);
+        Position { line, character: self.line_len(line) }
+    }
+
+    /// A position three times in four near the text, else any.
+    fn pos(&self, u: &mut Unstructured) -> Result<Position> {
+        if u.ratio(3u8, 4u8)? {
+            let line = u.int_in_range(0..=saturate(self.lines.len()).saturating_add(1))?;
+            let character = u.int_in_range(0..=self.line_len(line).saturating_add(3))?;
+            Ok(Position { line, character })
+        } else {
+            Ok(Position { line: u.arbitrary()?, character: u.arbitrary()? })
+        }
+    }
+
+    /// One step of a script.
+    fn step(&self, u: &mut Unstructured) -> Result<Step> {
+        if u.arbitrary()? {
+            let start = self.pos(u)?;
+            let end = self.pos(u)?;
+            Ok(Step::Edit { start, end, insert: string(u, INSERT)? })
+        } else {
+            let method = Method::ALL[u.choose_index(Method::ALL.len())?];
+            let pos = self.pos(u)?;
+            let end = self.pos(u)?;
+            Ok(Step::Request { method, pos, end, new_name: string(u, NAME)? })
+        }
+    }
+
+    /// `p` lies in the current text: line below the line count, character
+    /// at most the line's length, and on a character boundary.
+    fn check_position(&self, p: lsp_types::Position, what: &str) {
+        assert!((p.line as usize) < self.lines.len(), "{what}: {p:?} past the last line");
+        assert!(p.character <= self.line_len(p.line), "{what}: {p:?} past the line's end");
+        let back = self.index.position(self.index.offset(ours(p), self.encoding), self.encoding);
+        assert_eq!(back, ours(p), "{what}: {p:?} not on a character boundary");
+    }
+
+    fn check_range(&self, r: Range, what: &str) {
+        self.check_position(r.start, what);
+        self.check_position(r.end, what);
+    }
+
+    /// The published diagnostics: this document, this version, in the text.
+    fn check_publish(&self, params: Value) {
+        let params: PublishDiagnosticsParams =
+            serde_json::from_value(params).expect("publishDiagnostics");
+        assert_eq!(params.uri.as_str(), URI);
+        assert_eq!(params.version, Some(self.version));
+        for d in &params.diagnostics {
+            self.check_range(d.range, "published diagnostic");
+        }
+    }
+
+    /// Sends a notification; every message it causes is a publication.
+    fn notify(&mut self, method: &str, params: Value) {
+        for out in self.server.handle(note(method, params)) {
+            match out {
+                Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
+                    self.check_publish(n.params);
+                }
+                other => panic!("{method}: unexpected {other:?}"),
+            }
+        }
+    }
+
+    /// Sends a request and gives its result, or `None` for one of the named
+    /// errors, after checking that exactly one response with its id came.
+    fn request(&mut self, method: &str, params: Value) -> Option<Value> {
+        self.requests += 1;
+        let id = RequestId::from(self.next_id);
+        self.next_id += 1;
+        let message = Message::Request(Request::new(id.clone(), method.to_owned(), params));
+        let mut response = None;
+        for out in self.server.handle(message) {
+            match out {
+                Message::Response(r) => {
+                    assert!(response.is_none(), "{method}: a second response");
+                    assert_eq!(r.id, id, "{method}: the response's id");
+                    response = Some(r);
+                }
+                Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
+                    self.check_publish(n.params);
+                }
+                other => panic!("{method}: unexpected {other:?}"),
+            }
+        }
+        let response = response.unwrap_or_else(|| panic!("{method}: no response"));
+        match response.response_result {
+            Ok(result) => Some(result),
+            Err(e) => {
+                assert!(ERRORS.contains(&e.code), "{method}: error {e:?}");
+                None
+            }
+        }
+    }
+
+    /// A codeAction over `start..end`; checks every action and gives the
+    /// first one's edit.
+    fn code_action(&mut self, start: Position, end: Position) -> Option<TextEdit> {
+        if self.requests >= REQUESTS {
+            return None;
+        }
+        let range = json!({
+            "start": { "line": start.line, "character": start.character },
+            "end": { "line": end.line, "character": end.character },
+        });
+        let params = json!({
+            "textDocument": { "uri": URI },
+            "range": range,
+            "context": { "diagnostics": [] },
+        });
+        let result = self.request("textDocument/codeAction", params)?;
+        let actions: Option<Vec<CodeActionOrCommand>> =
+            serde_json::from_value(result).expect("codeAction");
+        let mut first = None;
+        for action in actions.into_iter().flatten() {
+            let CodeActionOrCommand::CodeAction(action) = action else {
+                panic!("codeAction: a command");
+            };
+            for d in action.diagnostics.iter().flatten() {
+                self.check_range(d.range, "quick fix diagnostic");
+            }
+            let changes = action.edit.and_then(|e| e.changes).expect("quick fix: no edit");
+            let mut changes = changes.into_iter();
+            let (uri, mut edits) = changes.next().expect("quick fix: no document");
+            assert!(changes.next().is_none(), "quick fix: two documents");
+            assert_eq!(uri.as_str(), URI);
+            assert_eq!(edits.len(), 1, "quick fix: {edits:?}");
+            let edit = edits.remove(0);
+            self.check_range(edit.range, "quick fix edit");
+            let (s, e) = (edit.range.start, edit.range.end);
+            assert!((s.line, s.character) <= (e.line, e.character), "quick fix: {edit:?}");
+            first.get_or_insert(edit);
+        }
+        first
+    }
+
+    /// The whole-document codeAction, once per version.
+    fn whole(&mut self) -> Option<TextEdit> {
+        if self.whole == Some(self.version) {
+            return None;
+        }
+        self.whole = Some(self.version);
+        let end = self.end();
+        self.code_action(Position { line: 0, character: 0 }, end)
+    }
+
+    /// Replaces the text, sent as a full-text `didChange`.
+    fn change(&mut self, text: String) {
+        self.version += 1;
+        self.index = LineIndex::new(&text);
+        self.lines = lines(&text);
+        self.text = text;
+        let document = json!({ "uri": URI, "version": self.version });
+        let changes = json!([{ "text": self.text }]);
+        let params = json!({ "textDocument": document, "contentChanges": changes });
+        self.notify("textDocument/didChange", params);
+    }
+
+    /// The text with `start..end` (in either order, clamped) replaced.
+    fn splice(&self, start: Position, end: Position, insert: &str) -> String {
+        let a = self.index.offset(start, self.encoding);
+        let b = self.index.offset(end, self.encoding);
+        let (a, b) = (a.min(b), a.max(b));
+        format!("{}{insert}{}", &self.text[..a], &self.text[b..])
+    }
+
+    /// Applies `edit` and the first fix each whole-document request after it
+    /// gives, while the input's fixes and the server's requests last.
+    fn apply_fixes(&mut self, mut edit: Option<TextEdit>, fixes: &mut usize) {
+        while let Some(e) = edit {
+            if *fixes >= FIXES || self.requests >= REQUESTS {
+                return;
+            }
+            *fixes += 1;
+            let text = self.splice(ours(e.range.start), ours(e.range.end), &e.new_text);
+            self.change(text);
+            edit = self.whole();
+        }
+    }
+}
+
+/// A notification message.
+fn note(method: &str, params: Value) -> Message {
+    Message::Notification(Notification::new(method.to_owned(), params))
+}
+
+/// The script after the text; `Err` only when the bytes run out.
+fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
+    let mut session = Session::start(u.arbitrary()?, text);
+    for _ in 0..STEPS {
+        if u.is_empty() {
+            break;
+        }
+        match session.step(u)? {
+            Step::Edit { start, end, insert } => {
+                let text = session.splice(start, end, &insert);
+                session.change(text);
+            }
+            Step::Request { method: Method::CodeAction, pos, end, .. } => {
+                let edit = session.code_action(pos, end);
+                session.apply_fixes(edit, fixes);
+            }
+        }
+    }
+    Ok(())
+}
+
+fuzz_target!(|data: &[u8]| {
+    let (text, script_bytes) = match data.iter().position(|&b| b == 0xFF) {
+        Some(at) => (&data[..at], &data[at + 1..]),
+        None => (data, &[][..]),
+    };
+    let text = String::from_utf8_lossy(&text[..text.len().min(TEXT)]).into_owned();
+    let mut fixes = 0;
+    if script_bytes.is_empty() {
+        // The default sweep, in both encodings.
+        for utf8_offered in [false, true] {
+            let mut session = Session::start(utf8_offered, text.clone());
+            for k in 0..SWEEP {
+                let offset = k * session.text.len() / (SWEEP - 1);
+                let p = session.index.position(offset, session.encoding);
+                let edit = session.code_action(p, p);
+                session.apply_fixes(edit, &mut fixes);
+            }
+            let edit = session.whole();
+            session.apply_fixes(edit, &mut fixes);
+        }
+    } else {
+        let _ = script(&mut Unstructured::new(script_bytes), text, &mut fixes);
+    }
+});
