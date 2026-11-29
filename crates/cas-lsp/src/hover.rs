@@ -44,9 +44,7 @@ pub(crate) fn hover(document: &Document, position: Position, encoding: Encoding)
                 .target(name)
                 .and_then(|target| docs().get(target).map(|doc| (target, doc)));
             match record {
-                Some((target, doc)) => {
-                    reserved(names, name, &document.text[range.clone()], target, doc)
-                }
+                Some((target, doc)) => reserved(names, &document.text[range.clone()], target, doc),
                 None if matches!(info.kind, SymbolKind::Syntax(_)) => {
                     vec![format!("**`{name}`**: a statement form of the language.")]
                 }
@@ -75,16 +73,18 @@ pub(crate) fn hover(document: &Document, position: Position, encoding: Encoding)
     })
 }
 
-/// The parts of a reserved name's record (§8 items 1-7): `name` is its key,
-/// `spelling` the text as written.
-fn reserved(names: &Names, name: &str, spelling: &str, target: &Target, doc: &Doc) -> Vec<String> {
+/// The parts of a reserved name's record (§8 items 1-7); `spelling` is the
+/// text as written.
+fn reserved(names: &Names, spelling: &str, target: &Target, doc: &Doc) -> Vec<String> {
     let label = doc.signature.as_deref().map_or_else(
         || spelling.to_owned(),
         |sig| signature_help::label(spelling, sig),
     );
     let mut parts = vec![code(&label)];
-    if let Some(primary) = names.spelling(target).filter(|s| *s != name) {
-        parts.push(format!("`{name}` is an alias of `{primary}`."));
+    // The symbol's name is the canonical key, so the alias test reads the
+    // text as written.
+    if let Some(primary) = names.spelling(target).filter(|s| *s != spelling) {
+        parts.push(format!("`{spelling}` is an alias of `{primary}`."));
     }
     parts.extend(doc.summary.clone());
     if !doc.examples.is_empty() {
