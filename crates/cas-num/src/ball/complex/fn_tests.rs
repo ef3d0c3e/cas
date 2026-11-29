@@ -667,3 +667,17 @@ fn pow_int_of_a_dyadic_point() {
     };
     assert!(holds(w.re(), x) && holds(w.im(), y), "{w:?}");
 }
+
+/// `acos(-257/32 + 255/32 i)` at 4997 bits, the `complex_fns` input that ran
+/// out of memory (CAS-702): MPC's oracle never finishes at Re(z^2) = 1. Ours
+/// is finite, and its cosine holds the point.
+#[test]
+fn acos_at_unit_real_square() {
+    let re = Float::from_f64(-257.0 / 32.0).unwrap();
+    let im = Float::from_f64(255.0 / 32.0).unwrap();
+    let exact = Complex::new(re.to_rational(), im.to_rational());
+    let z = ComplexBall::new(Ball::exact(re), Ball::exact(im));
+    let w = z.acos(4997);
+    assert!(w.is_finite(), "{w:?}");
+    assert!(w.cos(4997).contains_complex(&exact), "{w:?}");
+}

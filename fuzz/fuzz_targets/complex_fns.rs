@@ -124,6 +124,20 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
         _ => {
             let (_, f, mp) = UNARY[op];
             let oracle = move |zm: &MpComplex, prec: u64| {
+                // MPC 1.4.1 (gmp-mpfr-sys 1.7.1) asin, acos and acosh never
+                // finish at Re(z^2) = 1 exactly (asinh at -1), allocating
+                // without bound (CAS-702).
+                let hang = match name {
+                    "asin" | "acos" | "acosh" => Some(1),
+                    "asinh" => Some(-1),
+                    _ => None,
+                };
+                if let (Some(c), Some(x), Some(y)) =
+                    (hang, zm.real().to_rational(), zm.imag().to_rational())
+                    && x.square() - y.square() == c
+                {
+                    return Answer::Unknown;
+                }
                 let zm = cut_side(name, zm);
                 mpc_bracket(prec, |p, r| mp(&zm, p, r))
             };
