@@ -138,3 +138,4 @@ C0134 | Semantic tokens: per-line split via LineIndex, range as filtered full, c
 C0135 | clippy single_range_in_vec_init: test helpers take (start, end) tuples | clippy,tests,ranges | 2026-11-29 | 2.3/T6 | T6.c1
 C0136 | SymbolInfo.name is the canonical spelling: alias tests read the written text | cas-lang,symbols,alias,names,lsp,hover | 2026-11-29 | 2.3/T7 | CI 46223841401 hover golden
 C0137 | lsp-types untagged responses: [] parses as the first array variant | lsp,lsp-types,serde,untagged,fuzz | 2026-11-29 | 2.3/T8 | T8.c1 CAS-683
+C0138 | textmate-grammar-test files written blind: v1 header, <~- for cols 0-1, column check script | textmate,grammar,vscode,ci-only | 2026-11-29 | 2.3/T9 | T9.c1 21442b06
