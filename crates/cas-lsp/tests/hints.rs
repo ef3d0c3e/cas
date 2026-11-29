@@ -40,6 +40,7 @@ fn hint(at: (u32, u32), label: &str, tooltip: &str) -> Value {
 fn hints(utf8: bool) -> Vec<Value> {
     let long = "a".repeat(100);
     vec![
+        hint((0, 8), "= 1/2", "1/2"),
         hint((2, 8 + u32::from(utf8)), "= y^2", "y^2"),
         hint(
             (3, 12),
@@ -105,7 +106,7 @@ fn inlay_hints_of_the_last_run() {
     let ranged = json!({ "textDocument": { "uri": URI }, "range": span((2, 0), (4, 0)) });
     run(&mut server, "cas/run", ranged);
     let got = request(&mut server, "textDocument/inlayHint", all.clone());
-    golden.check("a range", &got, &json!({ "result": &hints(false)[..2] }));
+    golden.check("a range", &got, &json!({ "result": &hints(false)[1..3] }));
     run(&mut server, "cas/run", document());
     let got = request(
         &mut server,
@@ -115,7 +116,7 @@ fn inlay_hints_of_the_last_run() {
     golden.check(
         "ends included",
         &got,
-        &json!({ "result": &hints(false)[..2] }),
+        &json!({ "result": &hints(false)[1..3] }),
     );
     let got = request(
         &mut server,
