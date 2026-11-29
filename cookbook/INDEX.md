@@ -140,3 +140,4 @@ C0136 | SymbolInfo.name is the canonical spelling: alias tests read the written 
 C0137 | lsp-types untagged responses: [] parses as the first array variant | lsp,lsp-types,serde,untagged,fuzz | 2026-11-29 | 2.3/T8 | T8.c1 CAS-683
 C0138 | textmate-grammar-test files written blind: v1 header, <~- for cols 0-1, column check script | textmate,grammar,vscode,ci-only | 2026-11-29 | 2.3/T9 | T9.c1 21442b06
 C0139 | Headless Neovim LSP: a cancelled request's answer is seen via client.requests, not the handler | neovim,lsp,cancel,ci,headless,pin | 2026-11-29 | 2.4/T1 | CAS-DOC-61 §23, Neovim v0.12.6 rpc.lua
+C0140 | Session interrupt tests: thread + recv_timeout, cfg(test) hook for between statements | interrupt,session,test,thread,timeout,cas-lang | 2026-11-29 | 2.4/T4 | T4.c1 3bbb5c8b, 9a31870f
