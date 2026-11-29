@@ -144,3 +144,4 @@ C0140 | Session interrupt tests: thread + recv_timeout, cfg(test) hook for betwe
 C0141 | Threaded server tests with no timing: stop right after queuing, accept interrupted or notRun | lsp,thread,test,cancel,interrupt,timing,cas-lsp | 2026-11-29 | 2.4/T5 | T5.c2 d1ec1602
 C0142 | Seeded fuzz target: costly work behind script bytes only, not the empty-script default | fuzz,libfuzzer,seed,inited,lsp,ci | 2026-11-29 | 2.4/T7 | Fuzz 46303481332, 46309118476
 C0143 | Headless Neovim LSP checks: 'eol' shifts end-of-source diagnostics, hints need a window, null is vim.NIL | neovim,lsp,headless,ci,inlay-hints,diagnostics | 2026-11-29 | 2.4/T8 | T8.c1 89e159e9, CI 46314508752
+C0144 | Fuzz OOM with an external oracle: time ours and the oracle apart; skip its exact hang predicate | fuzz,oom,oracle,mpc,mpfr,complex,debugging | 2026-11-29 | 2.4/T11 | CAS-702 Fuzz job 141328495948
