@@ -51,7 +51,7 @@ PY = /usr/bin/python3
 ## Paths <!-- roles: claude expert coder planner review auditor curator -->
 - Oracles (the ground truth X3 names): libgiac through `crates/cas-giac` (tests compare with Xcas's answers; CI job `oracle`, its `libgiac0t64` pinned to 2.0.0.21+dfsg2-3+b1 from snapshot.debian.org, the local caseval version, T13); giac lookups outside tests: `PY scripts/caseval.py <inputs.cas> [timeout_s]` (libgiac caseval, one child per line, C0018), `PY scripts/aide.py <name>... [--cas]` (aide_cas entries and examples), `bash scripts/giac_gap.sh <outdir>` (missing names), `PY scripts/gap_describe.py missing|all|lines` (the missing entries described)
 - Generated (never hand-edited, H1): `Cargo.lock`, `target/`, `crates/*/proptest-regressions/` (proptest seeds), `crates/cas-giac/gap/` (gap_describe.py output, the 1.8 ledger's input), `crates/cas-lang/names/en_docs.txt` (`scripts/doc_table.py` from aide_cas, local only), `editors/vscode/package-lock.json` (`npm install`; CI `npm ci`), `editors/vscode/{node_modules,out}/` (ignored)
-- Hand-edited: `crates/*/src`, `crates/*/doc/algorithms/`, `crates/cas-lang/proto/` (Python printer ports, R74), `crates/cas-core/proto/` (1.7-1.8 prototypes, giac probe inputs; README), `crates/cas-lang/names/en.txt`, `crates/cas-lang/names/en_docs_overlay.txt`, `fuzz/`, `.github/workflows/`, `editors/vscode/` (package `cas-vscode`: grammar, client)
+- Hand-edited: `crates/*/src`, `crates/*/doc/algorithms/`, `crates/cas-lang/proto/` (Python printer ports, R74), `crates/cas-core/proto/` (1.7-1.8 prototypes, giac probe inputs; README), `crates/cas-lang/names/en.txt`, `crates/cas-lang/names/en_docs_overlay.txt`, `fuzz/`, `.github/workflows/`, `editors/vscode/` (package `cas-vscode`: grammar, client), `editors/nvim/` (headless Neovim check script and fixture)
 - Scratch: all of a phase's work in `.run/` goes under `.run/<phase>/` (gitignored; never the system temp), nowhere
   else in `.run/`. It is a temp folder only, never a home for long-term content: what the project needs lives in its
   proper place in the repo. The phase's cleanup task checks it and
@@ -63,7 +63,7 @@ PY = /usr/bin/python3
 - Our answers are seen only on CI: no local scratch/example programs or binaries that print them (developer, 1.4
   close); Python prototypes and giac probes (`scripts/caseval.py`) are fine.
 - Test / the gate: CI only, never `cargo test`/`cargo fuzz`/benchmarks locally (`AGENTS.md`). Green means every job of
-  `.github/workflows/ci.yml` (fmt, clippy on stable, test, fuzz-check, oracle, editors: node 24 tsc and grammar tests) and `fuzz.yml` passes on the pushed commit
+  `.github/workflows/ci.yml` (fmt, clippy on stable, test, fuzz-check, oracle, editors: node 24 tsc and grammar tests, neovim: headless Neovim check.lua against cas-lsp) and `fuzz.yml` passes on the pushed commit
 - Modes: `gh workflow run fuzz.yml -f time_per_target=<s> [-f targets="<names>"]`; corpus replay `-f replay=true` (SIGSEGV with no artifact, C0106); perf A/B `workload.yml` (C0001)
 Long gates go through `tools/run.sh` with a raised timeout, never a poll loop.
 

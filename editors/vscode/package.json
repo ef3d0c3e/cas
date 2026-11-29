@@ -26,6 +26,30 @@
         "path": "./syntaxes/cas.tmLanguage.json"
       }
     ],
+    "commands": [
+      {
+        "command": "cas.runDocument",
+        "title": "Run",
+        "category": "CAS",
+        "icon": "$(play)"
+      },
+      {
+        "command": "cas.stop",
+        "title": "Stop",
+        "category": "CAS",
+        "icon": "$(debug-stop)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "cas.runDocument", "when": "editorLangId == cas", "group": "navigation" },
+        { "command": "cas.stop", "when": "editorLangId == cas", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "cas.runDocument", "when": "editorLangId == cas" },
+        { "command": "cas.stop", "when": "editorLangId == cas" }
+      ]
+    },
     "configuration": {
       "title": "CAS",
       "properties": {

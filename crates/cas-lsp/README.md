@@ -84,6 +84,16 @@ find `cas-lsp` on the PATH. Files use the extension `.cas`.
   vim.lsp.enable('cas_lsp')
   ```
 
+  Results show as inlay hints once they are on (`vim.lsp.inlay_hint.enable(true)`); the
+  server refreshes them after each run. Run a buffer with the custom request `cas/run`:
+
+  ```lua
+  local client = vim.lsp.get_clients({ bufnr = 0, name = 'cas_lsp' })[1]
+  client:request('cas/run', { textDocument = { uri = vim.uri_from_bufnr(0) } }, function() end, 0)
+  ```
+
+  CI's `neovim` job checks all of this in headless Neovim with `editors/nvim/check.lua`.
+
 - Helix (`languages.toml`); diagnostics, completion and the rest work, but Helix has no semantic
   tokens, and with no tree-sitter grammar it shows no colours:
 
