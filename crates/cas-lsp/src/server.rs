@@ -7,11 +7,11 @@ use lsp_types::{
     CodeActionKind, CodeActionOptions, CodeActionParams, CodeActionProviderCapability,
     CompletionItem, CompletionOptions, CompletionParams, CompletionResponse,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams,
-    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
-    SemanticTokensRangeParams, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
-    SignatureHelpOptions, SignatureHelpParams, TextDocumentSyncCapability, TextDocumentSyncKind,
-    TextDocumentSyncOptions,
+    HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, PositionEncodingKind,
+    PublishDiagnosticsParams, SemanticTokensFullOptions, SemanticTokensOptions,
+    SemanticTokensParams, SemanticTokensRangeParams, SemanticTokensServerCapabilities,
+    ServerCapabilities, ServerInfo, SignatureHelpOptions, SignatureHelpParams,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
 };
 use serde_json::Value;
 
@@ -19,6 +19,7 @@ use crate::code_action::code_actions;
 use crate::completion;
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
+use crate::hover::hover;
 use crate::semantic_tokens;
 use crate::signature_help::signature_help;
 
@@ -166,6 +167,7 @@ impl Server {
                 Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
             },
             "textDocument/signatureHelp" => self.signature_help(id, request),
+            "textDocument/hover" => self.hover(id, request),
             _ => error(
                 id,
                 ErrorCode::MethodNotFound,
@@ -204,6 +206,22 @@ impl Server {
                 match self.documents.get(&at.text_document.uri) {
                     Some(document) => {
                         Response::new_ok(id, signature_help(document, at.position, self.encoding))
+                    }
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
+    /// `textDocument/hover` (CAS-DOC-61 §8); null for a document not open.
+    fn hover(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<HoverParams>("textDocument/hover") {
+            Ok((id, params)) => {
+                let at = params.text_document_position_params;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => {
+                        Response::new_ok(id, hover(document, at.position, self.encoding))
                     }
                     None => Response::new_ok(id, Value::Null),
                 }
@@ -264,6 +282,7 @@ impl Server {
                     trigger_characters: Some(vec!["(".to_owned(), ",".to_owned()]),
                     ..SignatureHelpOptions::default()
                 }),
+                hover_provider: Some(HoverProviderCapability::Simple(true)),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {

@@ -3,12 +3,12 @@
 //! the text before it (cut to 16 KiB, lossy UTF-8) is opened, and the bytes
 //! after it are a script read through `Unstructured`: whether `utf-8` is
 //! offered, then up to 8 steps, each a full-text edit or a request
-//! (codeAction, semanticTokens/full or /range, completion, signatureHelp)
-//! at positions near the text (three in four) or anywhere. An empty script
-//! runs the default sweep: in both encodings, 16 evenly spaced offsets that
-//! cycle through the position-taking requests (offset k, by k mod 4:
+//! (codeAction, semanticTokens/full or /range, completion, signatureHelp,
+//! hover) at positions near the text (three in four) or anywhere. An empty
+//! script runs the default sweep: in both encodings, 16 evenly spaced offsets
+//! that cycle through the position-taking requests (offset k, by k mod 5:
 //! codeAction at k, semanticTokens/range over offsets k..k+1, completion at
-//! k, signatureHelp at k), then codeAction over
+//! k, signatureHelp at k, hover at k), then codeAction over
 //! the whole document and semanticTokens/full, each whole-document request
 //! at most once per version and at most 32 requests per server. T4: no panic; exactly one
 //! response per request, with its id, a result or an error the page names;
@@ -29,7 +29,9 @@
 //! parameter offsets lie in its label, `activeSignature` is below the
 //! count, and each `activeParameter` is below the parameter count p, or is
 //! p exactly when the argument n (the target's own `cursor`) is >= p and
-//! the last parameter is no spread (`...`), or is absent when p = 0. Lines
+//! the last parameter is no spread (`...`), or is absent when p = 0. T7:
+//! every hover is null or markdown with a range in the text holding the
+//! position as the server clamps it (start <= p <= end). Lines
 //! and lengths are recomputed from the target's own copy of the text.
 #![no_main]
 
@@ -40,9 +42,9 @@ use cas_lsp::Server;
 use libfuzzer_sys::fuzz_target;
 use lsp_server::{Message, Notification, Request, RequestId};
 use lsp_types::{
-    CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, InitializeResult,
-    ParameterLabel, PositionEncodingKind, PublishDiagnosticsParams, Range, SemanticTokens,
-    SignatureHelp, TextEdit,
+    CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, Hover,
+    HoverContents, InitializeResult, MarkupKind, ParameterLabel, PositionEncodingKind,
+    PublishDiagnosticsParams, Range, SemanticTokens, SignatureHelp, TextEdit,
 };
 use serde_json::{Value, json};
 
@@ -75,8 +77,8 @@ const URI: &str = "file:///fuzz.cas";
 const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
 
 /// A request the server answers so far: codeAction in T4, semantic tokens
-/// in T5, completion and signature help in T6, and each later task adds its
-/// own.
+/// in T5, completion and signature help in T6, hover in T7, and each later
+/// task adds its own.
 #[derive(Clone, Copy, Debug)]
 enum Method {
     CodeAction,
@@ -84,24 +86,27 @@ enum Method {
     SemanticTokensRange,
     Completion,
     SignatureHelp,
+    Hover,
 }
 
 impl Method {
-    const ALL: [Method; 5] = [
+    const ALL: [Method; 6] = [
         Method::CodeAction,
         Method::SemanticTokensFull,
         Method::SemanticTokensRange,
         Method::Completion,
         Method::SignatureHelp,
+        Method::Hover,
     ];
 
     /// The requests that take a position or a range, which the default
     /// sweep cycles through.
-    const RANGED: [Method; 4] = [
+    const RANGED: [Method; 5] = [
         Method::CodeAction,
         Method::SemanticTokensRange,
         Method::Completion,
         Method::SignatureHelp,
+        Method::Hover,
     ];
 }
 
@@ -551,6 +556,31 @@ impl Session {
         }
     }
 
+    /// A hover at `pos`: null, or markdown over a range in the text that
+    /// touches the position as the server clamps it.
+    fn hover(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "position": pos_json(pos) });
+        let Some(result) = self.request("textDocument/hover", params) else {
+            return;
+        };
+        let hover: Option<Hover> = serde_json::from_value(result).expect("hover");
+        let Some(hover) = hover else {
+            return;
+        };
+        let HoverContents::Markup(contents) = &hover.contents else {
+            panic!("hover: {:?} is not markup", hover.contents);
+        };
+        assert_eq!(contents.kind, MarkupKind::Markdown, "hover: {contents:?}");
+        let range = hover.range.expect("hover: no range");
+        self.check_range(range, "hover");
+        let p = self.index.position(self.index.offset(pos, self.encoding), self.encoding);
+        let (start, end) = (ours(range.start), ours(range.end));
+        assert!(start <= p && p <= end, "hover: {range:?} does not touch {p:?}");
+    }
+
     /// The position of the default sweep's offset `k` in the current text.
     fn sweep_position(&self, k: usize) -> Position {
         let offset = k * self.text.len() / (SWEEP - 1);
@@ -621,6 +651,7 @@ fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
             Step::Request { method: Method::SignatureHelp, pos, .. } => {
                 session.signature_help(pos);
             }
+            Step::Request { method: Method::Hover, pos, .. } => session.hover(pos),
         }
     }
     Ok(())
@@ -650,6 +681,7 @@ fuzz_target!(|data: &[u8]| {
                     }
                     Method::Completion => session.completion(p),
                     Method::SignatureHelp => session.signature_help(p),
+                    Method::Hover => session.hover(p),
                     Method::SemanticTokensFull => unreachable!("not a range-taking request"),
                 }
             }

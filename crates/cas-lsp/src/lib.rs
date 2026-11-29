@@ -10,6 +10,7 @@ mod completion;
 mod convert;
 mod diagnostics;
 mod documents;
+mod hover;
 mod semantic_tokens;
 mod server;
 mod signature_help;
