@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-29T11:03:38.112Z
+# filed through: 2026-11-29T14:59:34.890Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -189,7 +189,7 @@ R185 | 2026-11-29 | decision | in force | Phase 2.3 Language server I: editing |
 R186 | 2026-11-29 | finding | in force | Phase 2.3 Language server I: editing | What 2.3 built. | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R187 | 2026-11-29 | finding | in force | Phase 2.3 Language server I: editing | The seed pass is cut. | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R188 | 2026-11-29 | finding | in force | Phase 2.3 Language server I: editing | Hover never shows giac departure text. | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
-R189 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | seed-dependent reds CAS-688 (symbols proptest stable_under_an_edit_elsewhere) and CAS-689 (random_i… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
+R189 | 2026-11-29 | open | retired by .claude-state/journal/2026-11-29/161448-248r-claude-record.md (CAS-688 and CAS-689 are fixed in T2 (64c5a8f2)) | Phase 2.3 Language server I: editing | seed-dependent reds CAS-688 (symbols proptest stable_under_an_edit_elsewhere) and CAS-689 (random_i… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R190 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | lang_session never fuzzes: INITED at 792 s, longer than FUZZ_TIME 600 s, and no ticket yet -> phase… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R191 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | 3 moderate npm audit advisories in editors/vscode, left alone because nothing is published -> none… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R192 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | CAS-DOC-61 is still a draft in Lific, like CAS-DOC-57 to 60 -> Claude or the developer publishes it | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
@@ -199,3 +199,7 @@ R195 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running 
 R196 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T5 is active: coders never `git stash`, or run any other whole-tree git operation, while the t… | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
 R197 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T8 is active. | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
 R198 | 2026-11-29 | open | in force | Phase 2.4 Language server II: running code | rule T8's wording still holds both alternatives, so it does not settle who pushes -> narrow it to "… | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
+R199 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | T2 is done on its own jobs: CI 46257222112 green, and Fuzz 46257222109 red only in complex_fns. | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
+R200 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | A lambda written in a user rule's arguments is a value matched as written. | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
+R201 | 2026-11-29 | finding | in force | Phase 2.4 Language server II: running code | CAS-688 and CAS-689 are fixed (commit 64c5a8f2). | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
+R202 | 2026-11-29 | finding | in force | Phase 2.4 Language server II: running code | The complex_fns fuzz target ran out of memory (2128 Mb > 2048) on input Base64 JQAiZJmZmXaZmZklACIB… | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
