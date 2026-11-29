@@ -61,9 +61,13 @@
 //! at the part of the statement that fails: the smallest part whose own
 //! evaluation fails the same way.
 //!
-//! An evaluation can be stopped from another thread with the session's
-//! [`Interrupt`]: the statement in progress ends with an error, and the
-//! session goes on with the next one.
+//! A run can be stopped from another thread with the session's
+//! [`Interrupt`]: the statement in progress ends with the error
+//! "interrupted", and the statements after it do not run (CAS-692). Each
+//! [`Output`] says how far its statement got ([`Progress`]).
+//!
+//! The session keeps the user definitions its statements made (CAS-693):
+//! [`Session::definitions`] lists those in force.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -80,7 +84,7 @@ use crate::literal::decimal_balls;
 use crate::lower::{Severity, Statement, lower};
 use crate::names::{Names, Target, unescape_name};
 use crate::parser::{Fix, parse};
-use crate::print::{Balls, PrintError, power_order, print_with};
+use crate::print::{Balls, PrintError, power_order, print_capped, print_with};
 
 /// Messages write out an expression of at most this many parts, as
 /// cas-core's do: a larger one could take long, sharing parts that its text
@@ -103,13 +107,28 @@ const CAS_SETUP: [Symbol; 11] = [
     Symbol::ALL_TRIG_SOLUTIONS,
 ];
 
-/// A context, the names of the language, and the handle that interrupts
-/// evaluation.
+/// The most bytes of a [`Definition`]'s text, the "…" of a cut one
+/// included.
+pub const MAX_DEFINITION_TEXT: usize = 4096;
+
+/// What a [`Definition`]'s text is printed with: the cap of `print_capped`
+/// before the text is cut to [`MAX_DEFINITION_TEXT`].
+const MAX_DEFINITION_PRINT: usize = 1 << 20;
+
+/// A context, the names of the language, the handle that interrupts its
+/// runs, and the records of the user definitions its statements made.
 #[derive(Debug)]
 pub struct Session {
     context: Context,
     names: Names,
     interrupt: Interrupt,
+    /// The runs so far: the one in progress, or the last (CAS-693).
+    runs: u64,
+    /// The user definitions made, in the order they were first made.
+    records: Vec<Record>,
+    /// Tests raise the interrupt after this many more statements ran.
+    #[cfg(test)]
+    interrupt_after: Option<usize>,
     /// When the session began, for `monotonic()` (CAS-620).
     started: Instant,
     /// The answer of the statement in progress, recorded in the history
@@ -128,6 +147,86 @@ pub struct Output {
     /// What there is to say about it, in order: the diagnostics of the
     /// parser and of lowering by position, then those of evaluation.
     pub messages: Vec<Message>,
+    /// The value `result` shows, as it was printed, for printing it again in other
+    /// notations (`latex`, `export_mathml`, `print_capped`) without evaluating it again.
+    /// Some exactly when `result` is.
+    pub value: Option<ShownValue>,
+    /// How far the statement got.
+    pub progress: Progress,
+}
+
+/// A shown value, and how its balls were shown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownValue {
+    /// After `power_order`, as the session printed it.
+    pub expr: Expr,
+    /// `Balls::Shown` at the working precision in force when it was shown;
+    /// a later `Digits := …` does not change it.
+    pub balls: Balls,
+}
+
+/// How far a statement of a run got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// It ran, to its end or to an error of its own.
+    Ran,
+    /// Nothing to run: a stray message, or a statement lowering refused.
+    Skipped,
+    /// The interrupt stopped it; its last message is the Error "interrupted".
+    Interrupted,
+    /// Not run: the interrupt came before it.
+    NotRun,
+}
+
+/// A user definition in force ([`Session::definitions`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Definition {
+    /// The symbol's spelling in the session's names.
+    pub name: String,
+    pub kind: DefinitionKind,
+    /// At most `MAX_DEFINITION_TEXT` = 4096 bytes, cut at a character boundary with "…":
+    /// Value: `print_capped` of the value (the evaluator's notation where it does not print);
+    /// Rule: the defining statement's text as the history keeps it (trimmed, without
+    /// its `;`); Assumption: the fact, printed as a value is.
+    pub text: String,
+    /// The defining statement's bytes, in the text of the run that made it.
+    pub range: Range<usize>,
+    /// That run: a session counts its runs from 1, and `restart` does not reset the count.
+    pub run: u64,
+}
+
+/// What a [`Definition`] defines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefinitionKind {
+    /// A symbol's own value: `x := e`, each name of `[a, b] := l`.
+    Value,
+    /// A delayed definition, `f(x) := e` or `f(0) := 1`, or an up-rule,
+    /// listed under each of its user tags: one entry per rule.
+    Rule,
+    /// An `assume` fact, listed under each user symbol free in it.
+    Assumption,
+}
+
+/// A definition a statement made, as the session keeps it.
+#[derive(Clone, Debug)]
+struct Record {
+    /// The symbol it is listed under.
+    symbol: Symbol,
+    what: Recorded,
+    range: Range<usize>,
+    run: u64,
+}
+
+/// What a [`Record`] holds.
+#[derive(Clone, Debug)]
+enum Recorded {
+    /// The symbol's value, read from the context when listed.
+    Value,
+    /// A rule: up (on a tag) or not, its key ([`rule_key`]) and its
+    /// statement's text.
+    Rule { up: bool, key: Expr, text: String },
+    /// A fact, held while the context still assumes it.
+    Assumption(Expr),
 }
 
 /// A result as the session shows it.
@@ -201,6 +300,10 @@ impl Session {
             context,
             names,
             interrupt,
+            runs: 0,
+            records: Vec::new(),
+            #[cfg(test)]
+            interrupt_after: None,
             started: Instant::now(),
             answer: Expr::from(Symbol::NULL),
         }
@@ -235,11 +338,61 @@ impl Session {
         &self.names
     }
 
-    /// A handle that stops the statement in progress from another thread:
-    /// its evaluation ends with an error, and the next statement runs.
+    /// A handle that stops the run in progress from another thread: the
+    /// statement in progress ends with the error "interrupted", and the
+    /// later ones do not run. Runs never clear it; whoever holds it does
+    /// ([`Interrupt::reset`]), and until then every statement of a run is
+    /// [`Progress::NotRun`].
     #[must_use]
     pub fn interrupt(&self) -> Interrupt {
         self.interrupt.clone()
+    }
+
+    /// Makes `interrupt` the handle this session's runs poll (its context's too);
+    /// `interrupt()` returns it from then on.
+    pub fn set_interrupt(&mut self, interrupt: Interrupt) {
+        self.context.set_interrupt(interrupt.clone());
+        self.interrupt = interrupt;
+    }
+
+    /// The user definitions in force, in the order they were first made:
+    /// values, rules and assumptions (CAS-693). A value's text is printed
+    /// now, from the context.
+    #[must_use = "the definitions are only listed"]
+    pub fn definitions(&self) -> Vec<Definition> {
+        let mut definitions = Vec::new();
+        for record in &self.records {
+            let (kind, text) = match &record.what {
+                Recorded::Value => match self.context.value(record.symbol) {
+                    Some(value) => (DefinitionKind::Value, self.definition_text(value)),
+                    None => continue,
+                },
+                Recorded::Rule { text, .. } => (DefinitionKind::Rule, cut(text.clone())),
+                Recorded::Assumption(fact) => {
+                    if !self.context.assumptions().contains(fact) {
+                        continue;
+                    }
+                    (DefinitionKind::Assumption, self.definition_text(fact))
+                }
+            };
+            definitions.push(Definition {
+                name: spelling(record.symbol).to_owned(),
+                kind,
+                text,
+                range: record.range.clone(),
+                run: record.run,
+            });
+        }
+        definitions
+    }
+
+    /// `e` as a definition's text: in input form, or the evaluator's
+    /// notation where it does not print, cut to [`MAX_DEFINITION_TEXT`].
+    fn definition_text(&self, e: &Expr) -> String {
+        let ordered = power_order(e, self.context.increasing_power());
+        let text = print_capped(&ordered, &self.names, self.shown(), MAX_DEFINITION_PRINT)
+            .unwrap_or_else(|_| e.to_string());
+        cut(text)
     }
 
     /// How balls are shown: as the decimals they show at the working
@@ -251,6 +404,14 @@ impl Session {
     }
 
     /// Runs the statements of `text` in order, and says what each gave.
+    ///
+    /// Before each statement it checks the session's interrupt: once that
+    /// is set, the statement and every later one are [`Progress::NotRun`],
+    /// listed with their parse and lowering messages but neither run nor
+    /// kept in the history. A statement the interrupt stops is
+    /// [`Progress::Interrupted`]. The run never clears the interrupt.
+    /// Parsing and lowering do not poll it: a flag set during them stops
+    /// the run before its first statement.
     ///
     /// ```
     /// use cas_lang::Session;
@@ -289,28 +450,36 @@ impl Session {
         let mut diagnostics = diagnostics.into_iter().peekable();
         let mut statements = lowered.statements.iter().peekable();
         let mut outputs = Vec::new();
+        self.runs += 1;
+        let mut stopped = false;
         for node in parse.syntax().children() {
             let range =
                 usize::from(node.text_range().start())..usize::from(node.text_range().end());
+            // Once set, the flag stops the rest of the run, even if it is
+            // cleared meanwhile.
+            stopped = stopped || self.interrupt.is_interrupted();
             let mut output = Output {
                 range: range.clone(),
                 result: None,
                 messages: Vec::new(),
+                value: None,
+                progress: if stopped {
+                    Progress::NotRun
+                } else {
+                    Progress::Skipped
+                },
             };
             // A diagnostic before this statement, past the last one, is its own.
             while let Some(d) = diagnostics.next_if(|d| d.range.start < range.start) {
-                outputs.push(Output {
-                    range: d.range.clone(),
-                    result: None,
-                    messages: vec![d],
-                });
+                outputs.push(stray(d));
             }
             while let Some(d) = diagnostics.next_if(|d| d.range.start < range.end) {
                 output.messages.push(d);
             }
             if let Some(statement) = statements.next_if(|s| {
                 range.start <= s.spans.range().start && s.spans.range().end <= range.end
-            }) {
+            }) && !stopped
+            {
                 // Its decimals are made balls now, at the precision in force
                 // (CAS-148).
                 let statement = Statement {
@@ -318,29 +487,50 @@ impl Session {
                     quiet: statement.quiet,
                     spans: statement.spans.clone(),
                 };
-                self.answer = Expr::from(Symbol::NULL);
-                self.execute(&statement, &mut output);
                 // The history keeps its text, without the trailing `;`.
                 let input = text[range.clone()].trim();
                 let input = input.strip_suffix(';').unwrap_or(input).trim_end();
+                self.answer = Expr::from(Symbol::NULL);
+                self.execute(&statement, input, &mut output);
                 let answer = std::mem::replace(&mut self.answer, Expr::from(Symbol::NULL));
                 self.context.record(input, answer);
+                let interrupted = EvalError::Interrupted.to_string();
+                output.progress = if self.interrupt.is_interrupted()
+                    && output
+                        .messages
+                        .last()
+                        .is_some_and(|m| m.level == Level::Error && m.text == interrupted)
+                {
+                    Progress::Interrupted
+                } else {
+                    Progress::Ran
+                };
+                #[cfg(test)]
+                self.count_down_interrupt();
             }
             outputs.push(output);
         }
         for d in diagnostics {
-            outputs.push(Output {
-                range: d.range.clone(),
-                result: None,
-                messages: vec![d],
-            });
+            outputs.push(stray(d));
         }
         outputs
     }
 
-    /// Runs one statement.
-    fn execute(&mut self, statement: &Statement, out: &mut Output) {
-        self.interrupt.reset();
+    /// Raises the interrupt once `interrupt_after` statements more ran.
+    #[cfg(test)]
+    fn count_down_interrupt(&mut self) {
+        match self.interrupt_after {
+            Some(1) => {
+                self.interrupt.interrupt();
+                self.interrupt_after = None;
+            }
+            Some(n) => self.interrupt_after = Some(n.saturating_sub(1)),
+            None => {}
+        }
+    }
+
+    /// Runs one statement, `input` its text as the history keeps it.
+    fn execute(&mut self, statement: &Statement, input: &str, out: &mut Output) {
         let e = &statement.expr;
         if e.as_symbol() == Some(Symbol::RESTART) {
             return self.restart(statement, out);
@@ -349,7 +539,11 @@ impl Session {
             (Some(Symbol::SET), [target, _]) => self.assign(statement, target, out),
             (Some(Symbol::SET_DELAYED), [lhs, rhs]) => {
                 let result = self.context.define_delayed(lhs, rhs);
-                defined(statement.spans.range(), result, out);
+                if defined(statement.spans.range(), result, out) {
+                    if let Some(owner) = owner(lhs) {
+                        self.record_rule(owner, false, rule_key(lhs, rhs), input, out);
+                    }
+                }
             }
             (Some(Symbol::UP_SET_DELAYED), [lhs, rhs]) => {
                 for tag in tags(lhs) {
@@ -357,6 +551,7 @@ impl Session {
                     if !defined(statement.spans.range(), result, out) {
                         break;
                     }
+                    self.record_rule(tag, true, rule_key(lhs, rhs), input, out);
                 }
             }
             // `all_trig_solutions(v)`, `with_sqrt(v)`: giac's form of
@@ -377,6 +572,7 @@ impl Session {
             (Some(Symbol::ASSUME), facts) => {
                 for fact in facts {
                     self.context = self.context.assuming(fact.clone());
+                    self.record_assumption(fact, out);
                 }
             }
             // giac's `addtable(kind, f(x), F(s), x, s)` (CAS-641): the pair
@@ -441,16 +637,66 @@ impl Session {
     fn restart(&mut self, statement: &Statement, out: &mut Output) {
         let names = self.user_names();
         self.context = self.context.restarted();
+        self.records.clear();
         self.give(statement, list(&names), out);
     }
 
-    /// `purge(s)`: `s` cleared, and the assumptions on it forgotten.
+    /// `purge(s)`: `s` cleared, and the assumptions on it forgotten; its
+    /// records dropped, and those of the facts forgotten.
     fn purge(&mut self, statement: &Statement, s: Symbol, out: &mut Output) {
         match self.context.clear(s) {
-            Ok(()) => self.context = self.context.forgetting(s),
+            Ok(()) => {
+                self.context = self.context.forgetting(s);
+                let assumptions = self.context.assumptions();
+                self.records.retain(|r| {
+                    r.symbol != s
+                        && match &r.what {
+                            Recorded::Assumption(fact) => assumptions.contains(fact),
+                            _ => true,
+                        }
+                });
+            }
             Err(e) => out
                 .messages
                 .push(error(statement.spans.range(), e.to_string())),
+        }
+    }
+
+    /// Records the fact `fact` that its statement assumed, under each user
+    /// symbol free in it.
+    fn record_assumption(&mut self, fact: &Expr, out: &Output) {
+        for s in fact.symbols() {
+            if !s.is_builtin() {
+                self.records.push(Record {
+                    symbol: s,
+                    what: Recorded::Assumption(fact.clone()),
+                    range: out.range.clone(),
+                    run: self.runs,
+                });
+            }
+        }
+    }
+
+    /// Records a rule of `owner` that its statement, `input`, made: in place
+    /// of an earlier one with the same key, as cas-core replaces it.
+    fn record_rule(&mut self, owner: Symbol, up: bool, key: Expr, input: &str, out: &Output) {
+        let earlier = self.records.iter().position(|r| {
+            r.symbol == owner
+                && matches!(&r.what, Recorded::Rule { up: u, key: k, .. } if *u == up && *k == key)
+        });
+        let record = Record {
+            symbol: owner,
+            what: Recorded::Rule {
+                up,
+                key,
+                text: input.to_owned(),
+            },
+            range: out.range.clone(),
+            run: self.runs,
+        };
+        match earlier.map(|i| &mut self.records[i]) {
+            Some(earlier) => *earlier = record,
+            None => self.records.push(record),
         }
     }
 
@@ -645,7 +891,24 @@ impl Session {
             return false;
         }
         let result = self.context.define(&symbol, value);
-        defined(range, result, out)
+        if !defined(range, result, out) {
+            return false;
+        }
+        let record = Record {
+            symbol: s,
+            what: Recorded::Value,
+            range: out.range.clone(),
+            run: self.runs,
+        };
+        match self
+            .records
+            .iter_mut()
+            .find(|r| r.symbol == s && matches!(r.what, Recorded::Value))
+        {
+            Some(earlier) => *earlier = record,
+            None => self.records.push(record),
+        }
+        true
     }
 
     /// Evaluates the part of `statement` at `path`, with its warnings; on an
@@ -739,7 +1002,12 @@ impl Session {
         if value.as_symbol() == Some(Symbol::NULL) {
             return;
         }
-        match self.text(value) {
+        let ordered = power_order(value, self.context.increasing_power());
+        out.value = Some(ShownValue {
+            expr: ordered.clone().into_owned(),
+            balls: self.shown(),
+        });
+        match print_with(&ordered, &self.names, self.shown()) {
             Ok(text) => out.result = Some(Shown::Input(text)),
             Err(e) => {
                 out.result = Some(Shown::Evaluator(value.to_string()));
@@ -771,6 +1039,120 @@ fn tags(lhs: &Expr) -> Vec<Symbol> {
         }
     }
     tags
+}
+
+/// The symbol a rule of `lhs` attaches to, as cas-core's: `f` for `f(…)`,
+/// `f(…)(…)` and `f(…) when c`.
+fn owner(lhs: &Expr) -> Option<Symbol> {
+    let mut e = lhs;
+    loop {
+        match e.view() {
+            View::Symbol(s) => return Some(s),
+            View::Apply { head, args } => {
+                e = match (head.as_symbol(), args) {
+                    (Some(Symbol::CONDITION | Symbol::HOLD_PATTERN), [inner, ..]) => inner,
+                    _ => head,
+                };
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The key cas-core files a rule `lhs := rhs` under (rules.rs `key`): its
+/// pattern variables renamed `Slot[i]` by first occurrence, with the test of
+/// a `Condition` right-hand side; an exact left-hand side alone. Two rules
+/// of a symbol with equal keys are one, the later replacing the earlier.
+/// This matches cas-core's key for left-hand sides that evaluation leaves
+/// unchanged: cas-core keys the normalised one.
+fn rule_key(lhs: &Expr, rhs: &Expr) -> Expr {
+    if !lhs.has_pattern() {
+        return lhs.clone();
+    }
+    let mut variables: Vec<Symbol> = Vec::new();
+    for part in lhs.pre_order() {
+        if let (Some(Symbol::PATTERN), [x, _]) =
+            (part.head().and_then(Expr::as_symbol), part.args())
+        {
+            if let Some(x) = x.as_symbol() {
+                if !variables.contains(&x) {
+                    variables.push(x);
+                }
+            }
+        }
+    }
+    let slots: Vec<(Expr, Expr)> = variables
+        .iter()
+        .zip(1i64..)
+        .map(|(&x, i)| {
+            (
+                Expr::from(x),
+                Expr::apply(&Symbol::SLOT.into(), &[i.into()]),
+            )
+        })
+        .collect();
+    let lhs = rename(lhs, &slots);
+    match rhs.view() {
+        View::Apply {
+            head,
+            args: [_, test],
+        } if head.as_symbol() == Some(Symbol::CONDITION) => {
+            Expr::apply(head, &[lhs, test.substitute(&slots)])
+        }
+        _ => lhs,
+    }
+}
+
+/// `e` with the variables of its patterns renamed by `slots`, and those in
+/// their tests: a literal symbol that shares a variable's name keeps it.
+fn rename(e: &Expr, slots: &[(Expr, Expr)]) -> Expr {
+    e.replace(|part| {
+        if !part.has_pattern() {
+            return Some(part.clone());
+        }
+        let View::Apply { head, args } = part.view() else {
+            return Some(part.clone());
+        };
+        match (head.as_symbol(), args) {
+            (Some(Symbol::PATTERN), [x, p]) => {
+                let x = slots
+                    .iter()
+                    .find(|(v, _)| v == x)
+                    .map_or_else(|| x.clone(), |(_, slot)| slot.clone());
+                Some(Expr::apply(head, &[x, rename(p, slots)]))
+            }
+            (Some(Symbol::CONDITION), [p, test]) => Some(Expr::apply(
+                head,
+                &[rename(p, slots), test.substitute(slots)],
+            )),
+            _ => None,
+        }
+    })
+}
+
+/// `text` cut to [`MAX_DEFINITION_TEXT`] bytes at a character boundary,
+/// "…" included, when it is longer.
+fn cut(mut text: String) -> String {
+    if text.len() > MAX_DEFINITION_TEXT {
+        let mut end = MAX_DEFINITION_TEXT - '…'.len_utf8();
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push('…');
+    }
+    text
+}
+
+/// The output of a diagnostic outside the statements.
+fn stray(d: Message) -> Output {
+    Output {
+        range: d.range.clone(),
+        result: None,
+        messages: vec![d],
+        value: None,
+        progress: Progress::Skipped,
+    }
 }
 
 /// Reports a refused definition, about the text `range`; whether it was

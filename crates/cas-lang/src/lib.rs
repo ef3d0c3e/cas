@@ -48,6 +48,7 @@ mod print;
 mod session;
 mod syntax;
 
+pub use cas_core::{Interrupt, Limits};
 pub use hook::Hook;
 pub use lexer::{LexError, LexErrorKind, Lexed, lex};
 pub use literal::{
@@ -67,5 +68,8 @@ pub use print::{
     Balls, MAX_PRINT_DEPTH, PrintError, PrintErrorKind, power_order, print, print_capped,
     print_with,
 };
-pub use session::{Level, Message, Output, Session, Shown};
+pub use session::{
+    Definition, DefinitionKind, Level, MAX_DEFINITION_TEXT, Message, Output, Progress, Session,
+    Shown, ShownValue,
+};
 pub use syntax::{CasLanguage, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};

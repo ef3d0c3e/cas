@@ -1,5 +1,6 @@
 //! Tests of the session; scripted sessions are in `tests/sessions`.
 
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -11,24 +12,62 @@ fn results(outputs: &[Output]) -> Vec<Option<&str>> {
         .collect()
 }
 
+fn progress(outputs: &[Output]) -> Vec<Progress> {
+    outputs.iter().map(|o| o.progress).collect()
+}
+
+/// How long a test waits for a run on its thread before it fails.
+const WAIT: Duration = Duration::from_secs(60);
+
+/// Runs `text` in `session` on a thread of its own, so that a run that
+/// does not stop fails the test instead of hanging it (C0078): `stop`,
+/// when given, is a handle raised that long after the run starts.
+fn run_watched(
+    session: Session,
+    text: &'static str,
+    stop: Option<(Duration, Interrupt)>,
+) -> (Session, Vec<Output>) {
+    let (started_tx, started) = mpsc::channel();
+    let (done_tx, done) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut session = session;
+        started_tx.send(()).expect("the test waits");
+        let outputs = session.run(text);
+        let _ = done_tx.send((session, outputs));
+    });
+    started.recv_timeout(WAIT).expect("the run starts");
+    if let Some((after, interrupt)) = stop {
+        std::thread::sleep(after);
+        interrupt.interrupt();
+    }
+    done.recv_timeout(WAIT)
+        .expect("the run ends within a minute")
+}
+
+/// A loop that only ends when interrupted (§23's spin).
+const SPIN: &str = "begin k := 0; while true do k := k + 1 end; k end";
+
 /// An evaluation stopped from another thread ends its statement with an
-/// error, and the session goes on with the next one: here a branching
+/// error, and the statements after it do not run: here a branching
 /// recursion with 2^30 distinct calls.
 #[test]
-fn an_interrupted_statement_ends_and_the_next_one_runs() {
-    let mut session = Session::new();
+fn an_interrupted_statement_ends_the_run() {
+    let session = Session::new();
     let interrupt = session.interrupt();
     let text = "g(0, x) := x\ng(n, x) := g(n - 1, 2x) + g(n - 1, 2x + 1)\ng(30, 0)\ng(3, 0)";
     let started = Instant::now();
-    let outputs = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(200));
-            interrupt.interrupt();
-        });
-        session.run(text)
-    });
+    let (_, outputs) = run_watched(session, text, Some((Duration::from_millis(200), interrupt)));
     assert!(started.elapsed() < Duration::from_secs(30));
-    assert_eq!(results(&outputs), [None, None, None, Some("28")]);
+    assert_eq!(results(&outputs), [None, None, None, None]);
+    assert_eq!(
+        progress(&outputs),
+        [
+            Progress::Ran,
+            Progress::Ran,
+            Progress::Interrupted,
+            Progress::NotRun
+        ]
+    );
     let stopped = &outputs[2];
     let start = text.find("g(30, 0)").unwrap();
     assert_eq!(
@@ -143,17 +182,203 @@ fn results_the_language_cannot_write() {
 /// A loop that never ends, and rewrites nothing, stops at an interrupt too.
 #[test]
 fn an_endless_loop_is_interrupted() {
-    let mut session = Session::new();
+    let session = Session::new();
     let interrupt = session.interrupt();
-    let outputs = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(100));
-            interrupt.interrupt();
-        });
-        session.run("begin while true do end end\n1 + 1")
-    });
-    assert_eq!(results(&outputs), [None, Some("2")]);
+    let (_, outputs) = run_watched(
+        session,
+        "begin while true do end end\n1 + 1",
+        Some((Duration::from_millis(100), interrupt)),
+    );
+    assert_eq!(results(&outputs), [None, None]);
+    assert_eq!(
+        progress(&outputs),
+        [Progress::Interrupted, Progress::NotRun]
+    );
     assert_eq!(outputs[0].messages[0].text, "interrupted");
+}
+
+/// A flag set before the run stops all of it: nothing runs, nothing goes
+/// in the history, and the statements keep their lowering messages. The
+/// run does not clear it.
+#[test]
+fn an_interrupt_before_the_run_stops_every_statement() {
+    let mut session = Session::new();
+    assert_eq!(results(&session.run("1 + 2")), [Some("3")]);
+    let interrupt = session.interrupt();
+    interrupt.interrupt();
+    let (mut session, outputs) = run_watched(session, "5 + 5\nx := 1\nsin x", None);
+    assert_eq!(results(&outputs), [None, None, None]);
+    assert_eq!(progress(&outputs), [Progress::NotRun; 3]);
+    assert_eq!(outputs[2].messages.len(), 1);
+    assert!(interrupt.is_interrupted());
+    assert!(session.definitions().is_empty());
+    interrupt.reset();
+    assert_eq!(results(&session.run("ans()")), [Some("3")]);
+}
+
+/// A flag set while a statement runs stops it, and the rest of the run;
+/// what ran before it stays done.
+#[test]
+fn an_interrupt_during_a_statement_stops_the_rest() {
+    let session = Session::new();
+    let interrupt = session.interrupt();
+    let text = "a := 1\nbegin k := 0; while true do k := k + 1 end; k end\na + 1";
+    let (session, outputs) =
+        run_watched(session, text, Some((Duration::from_millis(300), interrupt)));
+    assert_eq!(
+        progress(&outputs),
+        [Progress::Ran, Progress::Interrupted, Progress::NotRun]
+    );
+    let last = outputs[1].messages.last().expect("a message");
+    assert_eq!(
+        (last.level, last.text.as_str()),
+        (Level::Error, "interrupted")
+    );
+    assert_eq!(outputs[2].result, None);
+    assert_eq!(
+        session.context().value(Symbol::new("a")),
+        Some(&Expr::from(1))
+    );
+}
+
+/// A flag set between two statements stops the second.
+#[test]
+fn an_interrupt_between_statements_stops_the_next() {
+    let mut session = Session::new();
+    session.interrupt_after = Some(1);
+    let (_, outputs) = run_watched(session, "1 + 1\n2 + 2\n3 + 3", None);
+    assert_eq!(results(&outputs), [Some("2"), None, None]);
+    assert_eq!(
+        progress(&outputs),
+        [Progress::Ran, Progress::NotRun, Progress::NotRun]
+    );
+}
+
+/// `restart` keeps the interrupt the session was given.
+#[test]
+fn restart_keeps_the_interrupt() {
+    let mut session = Session::new();
+    let interrupt = Interrupt::new();
+    session.set_interrupt(interrupt.clone());
+    let (session, outputs) = run_watched(session, "restart", None);
+    assert_eq!(progress(&outputs), [Progress::Ran]);
+    let (_, outputs) = run_watched(session, SPIN, Some((Duration::from_millis(300), interrupt)));
+    assert_eq!(progress(&outputs), [Progress::Interrupted]);
+    assert_eq!(
+        outputs[0].messages.last().map(|m| m.text.as_str()),
+        Some("interrupted")
+    );
+}
+
+/// A result's value prints in other notations as the input printed
+/// directly would.
+#[test]
+fn a_shown_value_prints_again() {
+    let mut session = Session::new();
+    let input = "(x + 1)^2/3 + y^3 + y";
+    let outputs = session.run(input);
+    let value = outputs[0].value.clone().expect("a value");
+    let names = session.names();
+    let balls = session.shown();
+    assert_eq!(value.balls, balls);
+    let lowered = lower(&parse(input), names);
+    let e = session
+        .context()
+        .eval(&lowered.statements[0].expr)
+        .expect("a value");
+    let e = power_order(&e, false);
+    assert_eq!(
+        crate::latex(&value.expr, names, value.balls, usize::MAX),
+        crate::latex(&e, names, balls, usize::MAX)
+    );
+    assert_eq!(
+        print_with(&value.expr, names, value.balls).ok().as_deref(),
+        outputs[0].result.as_ref().map(Shown::text)
+    );
+    let outputs = session.run("x := 2;\nf(x) := x");
+    assert!(outputs.iter().all(|o| o.value.is_none()));
+}
+
+/// Each result keeps the balls it was shown with, through `Digits`.
+#[test]
+fn a_shown_value_keeps_its_balls() {
+    let mut session = Session::new();
+    let before = session.shown();
+    let outputs = session.run("0.1\nDigits := 30\n0.1");
+    let after = Balls::Shown {
+        working_precision: cas_core::digits_bits(30),
+    };
+    assert_ne!(before, after);
+    for (i, balls) in [(0, before), (2, after)] {
+        let value = outputs[i].value.as_ref().expect("a value");
+        assert_eq!(value.balls, balls);
+        assert_eq!(
+            print_with(&value.expr, session.names(), value.balls)
+                .ok()
+                .as_deref(),
+            outputs[i].result.as_ref().map(Shown::text)
+        );
+    }
+}
+
+/// The definitions in force: a value, rules (a later one of the same left
+/// side replacing the earlier), an assumption; `purge` drops a symbol's,
+/// `restart` all, and the runs go on counting.
+#[test]
+fn definitions_follow_the_context() {
+    let mut session = Session::new();
+    let first = "x := 1\nf(x) := x^2\nf(0) := 1";
+    let o1 = session.run(first);
+    let second = "f(x) := x^3\nassume(x > 0)";
+    let o2 = session.run(second);
+    assert_eq!(&first[o1[0].range.clone()], "x := 1");
+    assert_eq!(&second[o2[0].range.clone()], "f(x) := x^3");
+    let definition = |name: &str, kind, text: &str, range: &Range<usize>, run| Definition {
+        name: name.to_owned(),
+        kind,
+        text: text.to_owned(),
+        range: range.clone(),
+        run,
+    };
+    let x3 = definition("f", DefinitionKind::Rule, "f(x) := x^3", &o2[0].range, 2);
+    let f0 = definition("f", DefinitionKind::Rule, "f(0) := 1", &o1[2].range, 1);
+    assert_eq!(
+        session.definitions(),
+        [
+            definition("x", DefinitionKind::Value, "1", &o1[0].range, 1),
+            x3.clone(),
+            f0.clone(),
+            definition("x", DefinitionKind::Assumption, "x > 0", &o2[1].range, 2),
+        ]
+    );
+    session.run("purge(x)");
+    assert_eq!(session.definitions(), [x3, f0]);
+    session.run("restart");
+    assert!(session.definitions().is_empty());
+    let o5 = session.run("y := 2");
+    assert_eq!(
+        session.definitions(),
+        [definition("y", DefinitionKind::Value, "2", &o5[0].range, 5)]
+    );
+}
+
+/// Settings are not definitions.
+#[test]
+fn settings_are_not_definitions() {
+    let mut session = Session::new();
+    session.run("Digits := 20\napprox_mode(1)\nwith_sqrt := 0");
+    assert!(session.definitions().is_empty());
+}
+
+/// A long text is cut at `MAX_DEFINITION_TEXT` bytes, its "…" included.
+#[test]
+fn a_long_definition_text_is_cut() {
+    let mut session = Session::new();
+    session.run("x := 10^4999;");
+    let definitions = session.definitions();
+    assert_eq!(definitions.len(), 1);
+    assert_eq!(definitions[0].text, format!("1{}…", "0".repeat(4092)));
+    assert_eq!(definitions[0].text.len(), MAX_DEFINITION_TEXT);
 }
 
 /// Decimals are balls made when their statement runs, at the session's

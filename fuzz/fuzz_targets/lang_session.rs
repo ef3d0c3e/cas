@@ -4,11 +4,11 @@
 //!
 //! Each input runs with small limits, and a watchdog interrupts it after
 //! 100 ms and then every millisecond: a program can branch without end,
-//! which no limit stops (CAS-DOC-4 R8), and the session goes on with the
-//! next statement after an interrupted one (each statement clears the
-//! interrupt, so the watchdog repeats it). Until CAS-690 the first wait was
-//! a second and the repeat 10 ms: inputs that ran into them kept the seed
-//! pass past FUZZ_TIME.
+//! which no limit stops (CAS-DOC-4 R8). Since CAS-692 the first interrupt
+//! ends the whole run: a run never clears the flag, and the statements after
+//! the interrupted one do not run (the watchdog's repeats change nothing).
+//! Until CAS-690 the first wait was a second and the repeat 10 ms: inputs
+//! that ran into them kept the seed pass past FUZZ_TIME.
 #![no_main]
 
 use std::ops::Range;
