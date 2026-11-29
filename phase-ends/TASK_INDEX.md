@@ -109,3 +109,14 @@
 2.2 | T7 | done | documentation table generated from giac's aide_cas, the overlay, lookup by builtin | - | phase-2.2/tasks/T7.md | phase-2.2/logs/T7.md | R2.2-001,R2.2-004,R0-004
 2.2 | T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.2/tasks/T8.md | phase-2.2/logs/T8.md | -
 2.2 | T9 | done | phase cleanup | - | phase-2.2/tasks/T9.md | phase-2.2/logs/T9.md | -
+2.3 | T1 | done | Lific module Language server, its design page and the phase's tickets | - | phase-2.3/tasks/T1.md | phase-2.3/logs/T1.md | R2.3-001,R2.3-002,R2.3-003,R2.3-004,R2.3-005,R2.3-006,R2.3-007
+2.3 | T2 | done | documentation table back to CAS-DOC-60 §6's departure rule: a candidate list and hand-written notes | - | phase-2.3/tasks/T2.md | phase-2.3/logs/T2.md | R2.3-001,R2.2-001
+2.3 | T3 | done | crates/cas-lsp: the message loop, documents, diagnostics and quick fixes, in-process and stdio tests | - | phase-2.3/tasks/T3.md | phase-2.3/logs/T3.md | -
+2.3 | T4 | done | the server fuzz target, and the lang_analysis seed pass cut to minutes | - | phase-2.3/tasks/T4.md | phase-2.3/logs/T4.md | R2.3-003,R2.3-005
+2.3 | T5 | done | semantic tokens, full and range | - | phase-2.3/tasks/T5.md | phase-2.3/logs/T5.md | -
+2.3 | T6 | done | completion and signature help | - | phase-2.3/tasks/T6.md | phase-2.3/logs/T6.md | -
+2.3 | T7 | done | hover over builtins and user names | - | phase-2.3/tasks/T7.md | phase-2.3/logs/T7.md | R2.3-001,R2.3-002
+2.3 | T8 | done | document symbols, go to definition, references and rename | - | phase-2.3/tasks/T8.md | phase-2.3/logs/T8.md | -
+2.3 | T9 | done | TextMate grammar and thin VS Code client, with their CI job | - | phase-2.3/tasks/T9.md | phase-2.3/logs/T9.md | -
+2.3 | T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.3/tasks/T10.md | phase-2.3/logs/T10.md | -
+2.3 | T11 | done | phase cleanup | - | phase-2.3/tasks/T11.md | phase-2.3/logs/T11.md | -
