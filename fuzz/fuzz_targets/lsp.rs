@@ -42,18 +42,47 @@
 //! and not overlapping, each with the new name as its text and over a name
 //! that `cas_lang::name` reads as the one at the position. Lines
 //! and lengths are recomputed from the target's own copy of the text.
+//!
+//! T7 (CAS-DOC-61 §22): the server runs code inline (`Runs { inline: true }`)
+//! under `lang_session`'s limits (recursion 200, iterations 256, match steps
+//! 20 000, number bits 4096) and a 100 ms watchdog per run. Scripts also
+//! send `cas/run` (whole or over a range), `workspace/executeCommand`
+//! `cas.run` (`[uri]` or `[uri, range]`), `cas/symbols`, `cas/reset` and
+//! inlay hints, and steps `cas/interrupt`, `$/cancelRequest` (of a pending
+//! request, or of no one's id) and a settle; at most 4 runs per server, every
+//! script ends with a settle, after which nothing is pending. The utf-8
+//! session offers `workspace/inlayHint/refresh`, each answered with null;
+//! its default sweep ends with a whole-document run, a settle, inlay hints
+//! over the document and `cas/symbols`. Exactly one response per request,
+//! a cancelled run's too; -32800 only for a run the target cancelled, its
+//! data a run result. Each run result has the request's version, statement
+//! ranges ordered by start inside the text that ran (the whole document or
+//! the requested slice, of the version the request saw), message and fix
+//! ranges in that version, statuses among ran, skipped, interrupted and
+//! notRun, and `stopped` "interrupted" exactly when some status is
+//! interrupted or notRun, else null. Every hint position lies in the current
+//! text, and hints come only when the current version is the last report's
+//! (tracked from run answers in report order, cleared by a reset's answer);
+//! `cas/symbols` answers that version (null before any or after a reset),
+//! with a range, in the text, only when it is the current one. A settle
+//! that saw a stopped run is followed by an answered request (`cas/symbols`
+//! if the script ends there).
 #![no_main]
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
 use arbitrary::{Result, Unstructured};
+use cas_lang::Limits;
 use cas_lang::analysis::cursor::{CursorKind, cursor};
 use cas_lang::analysis::lines::{Encoding, LineIndex, Position};
-use cas_lsp::Server;
+use cas_lsp::{Runs, Server};
 use libfuzzer_sys::fuzz_target;
-use lsp_server::{Message, Notification, Request, RequestId};
+use lsp_server::{Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, DocumentSymbol,
     DocumentSymbolResponse, GotoDefinitionResponse, Hover, HoverContents, InitializeResult,
-    Location, MarkupKind, ParameterLabel, PositionEncodingKind, PrepareRenameResponse,
+    InlayHint, Location, MarkupKind, ParameterLabel, PositionEncodingKind, PrepareRenameResponse,
     PublishDiagnosticsParams, Range, SemanticTokens, SignatureHelp, TextEdit, WorkspaceEdit,
 };
 use serde_json::{Value, json};
@@ -89,12 +118,22 @@ const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
 /// RequestFailed, which only rename answers (a refusal, CAS-DOC-61 §9).
 const REQUEST_FAILED: i32 = -32803;
 
+/// RequestCanceled, which only a run the target cancelled answers (§18).
+const CANCELLED: i32 = -32800;
+
 /// The new name of the default sweep's renames.
 const RENAMED: &str = "renamed";
 
+/// The most run jobs one server gets.
+const RUNS: usize = 4;
+
+/// Each run is interrupted after this long (`lang_session`'s watchdog).
+const RUN_TIME: Duration = Duration::from_millis(100);
+
 /// A request the server answers so far: codeAction in T4, semantic tokens
 /// in T5, completion and signature help in T6, hover in T7, document
-/// symbols, definition, references and rename in T8.
+/// symbols, definition, references and rename in T8; runs, symbols, reset
+/// and inlay hints in phase T7.
 #[derive(Clone, Copy, Debug)]
 enum Method {
     CodeAction,
@@ -108,10 +147,22 @@ enum Method {
     References,
     PrepareRename,
     Rename,
+    /// `cas/run` over the whole document.
+    Run,
+    /// `cas/run` over `pos..end`.
+    RunRange,
+    /// `workspace/executeCommand` `cas.run`, `[uri]` or `[uri, pos..end]`.
+    ExecuteRun,
+    /// `cas/symbols`.
+    Symbols,
+    /// `cas/reset`.
+    Reset,
+    /// `textDocument/inlayHint` over `pos..end`.
+    InlayHint,
 }
 
 impl Method {
-    const ALL: [Method; 11] = [
+    const ALL: [Method; 17] = [
         Method::CodeAction,
         Method::SemanticTokensFull,
         Method::SemanticTokensRange,
@@ -123,6 +174,12 @@ impl Method {
         Method::References,
         Method::PrepareRename,
         Method::Rename,
+        Method::Run,
+        Method::RunRange,
+        Method::ExecuteRun,
+        Method::Symbols,
+        Method::Reset,
+        Method::InlayHint,
     ];
 
     /// The requests that take a position or a range, which the default
@@ -147,13 +204,49 @@ type Token = (u32, u32, u32, u32, u32);
 enum Step {
     /// The text with `start..end` replaced by `insert`, sent in full.
     Edit { start: Position, end: Position, insert: String },
-    /// A request at `pos` (`pos..end` for a range).
+    /// A request at `pos` (`pos..end` for a range); `ranged`: whether an
+    /// `ExecuteRun` passes the range.
     Request {
         method: Method,
         pos: Position,
         end: Position,
         new_name: String,
+        ranged: bool,
     },
+    /// `cas/interrupt` of the document.
+    Interrupt,
+    /// `$/cancelRequest` of the pending request `which` picks, or of an id
+    /// no request has.
+    Cancel { which: u8 },
+    /// `Server::settle`.
+    Settle,
+}
+
+/// A request the server answers later, or may.
+enum Pending {
+    Run(Run),
+    Reset,
+}
+
+/// A run not answered yet: the version it saw, that version's text, and
+/// the byte range that runs.
+struct Run {
+    version: i32,
+    text: String,
+    index: LineIndex,
+    lines: Vec<(usize, usize)>,
+    slice: (usize, usize),
+    cancelled: bool,
+}
+
+/// The limits and watchdog of every run: `lang_session`'s.
+fn runs() -> Runs {
+    let mut limits = Limits::default();
+    limits.recursion = 200;
+    limits.iterations = 256;
+    limits.match_steps = 20_000;
+    limits.number_bits = 1 << 12;
+    Runs { inline: true, limits: Some(limits), time: Some(RUN_TIME) }
 }
 
 /// A string of at most `max` bytes, cut at a character boundary.
@@ -212,6 +305,43 @@ fn ours(p: lsp_types::Position) -> Position {
     Position { line: p.line, character: p.character }
 }
 
+/// The length of `line` of `text` in `encoding`, 0 past the last.
+fn text_line_len(text: &str, lines: &[(usize, usize)], encoding: Encoding, line: u32) -> u32 {
+    let Some(&(start, end)) = lines.get(line as usize) else {
+        return 0;
+    };
+    let content = &text[start..end];
+    saturate(match encoding {
+        Encoding::Utf8 => content.len(),
+        Encoding::Utf16 => content.encode_utf16().count(),
+    })
+}
+
+/// `p` lies in `text`: line below the line count, character at most the
+/// line's length, and on a character boundary.
+fn position_in(
+    text: &str,
+    index: &LineIndex,
+    lines: &[(usize, usize)],
+    encoding: Encoding,
+    p: lsp_types::Position,
+    what: &str,
+) {
+    assert!((p.line as usize) < lines.len(), "{what}: {p:?} past the last line");
+    let len = text_line_len(text, lines, encoding, p.line);
+    assert!(p.character <= len, "{what}: {p:?} past the line's end");
+    let back = index.position(index.offset(ours(p), encoding), encoding);
+    assert_eq!(back, ours(p), "{what}: {p:?} not on a character boundary");
+}
+
+impl Run {
+    /// `r` lies in the text of the version that ran.
+    fn check_range(&self, r: Range, encoding: Encoding, what: &str) {
+        position_in(&self.text, &self.index, &self.lines, encoding, r.start, what);
+        position_in(&self.text, &self.index, &self.lines, encoding, r.end, what);
+    }
+}
+
 /// An open document on one server, and the target's own copy of its text.
 struct Session {
     server: Server,
@@ -232,6 +362,16 @@ struct Session {
     outlined: Option<i32>,
     /// The includeDeclaration of the next references request.
     include_declaration: bool,
+    /// The run jobs sent.
+    runs: usize,
+    /// The runs and resets not answered yet, by id.
+    pending: BTreeMap<i32, Pending>,
+    /// The version of the last report (a run's answer), none after a reset.
+    report: Option<i32>,
+    /// Whether the client offered `workspace/inlayHint/refresh`.
+    refresh: bool,
+    /// Whether a run answer since the last request was stopped.
+    stopped: bool,
 }
 
 impl Session {
@@ -239,7 +379,7 @@ impl Session {
     /// `initialized`, with `text` open at version 1.
     fn start(utf8_offered: bool, text: String) -> Session {
         let mut session = Session {
-            server: Server::new(),
+            server: Server::with_runs(runs()),
             encoding: Encoding::Utf16,
             index: LineIndex::new(&text),
             lines: lines(&text),
@@ -252,9 +392,17 @@ impl Session {
             resolved: false,
             outlined: None,
             include_declaration: true,
+            runs: 0,
+            pending: BTreeMap::new(),
+            report: None,
+            refresh: utf8_offered,
+            stopped: false,
         };
         let capabilities = if utf8_offered {
-            json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } })
+            json!({
+                "general": { "positionEncodings": ["utf-8", "utf-16"] },
+                "workspace": { "inlayHint": { "refreshSupport": true } },
+            })
         } else {
             json!({})
         };
@@ -275,14 +423,7 @@ impl Session {
 
     /// The length of `line` in the negotiated encoding, 0 past the last.
     fn line_len(&self, line: u32) -> u32 {
-        let Some(&(start, end)) = self.lines.get(line as usize) else {
-            return 0;
-        };
-        let content = &self.text[start..end];
-        saturate(match self.encoding {
-            Encoding::Utf8 => content.len(),
-            Encoding::Utf16 => content.encode_utf16().count(),
-        })
+        text_line_len(&self.text, &self.lines, self.encoding, line)
     }
 
     /// The end of the text as a position.
@@ -304,25 +445,31 @@ impl Session {
 
     /// One step of a script.
     fn step(&self, u: &mut Unstructured) -> Result<Step> {
-        if u.arbitrary()? {
-            let start = self.pos(u)?;
-            let end = self.pos(u)?;
-            Ok(Step::Edit { start, end, insert: string(u, INSERT)? })
-        } else {
-            let method = Method::ALL[u.choose_index(Method::ALL.len())?];
-            let pos = self.pos(u)?;
-            let end = self.pos(u)?;
-            Ok(Step::Request { method, pos, end, new_name: string(u, NAME)? })
+        match u.int_in_range(0u8..=3)? {
+            0 => {
+                let start = self.pos(u)?;
+                let end = self.pos(u)?;
+                Ok(Step::Edit { start, end, insert: string(u, INSERT)? })
+            }
+            1 | 2 => {
+                let method = Method::ALL[u.choose_index(Method::ALL.len())?];
+                let pos = self.pos(u)?;
+                let end = self.pos(u)?;
+                let new_name = string(u, NAME)?;
+                Ok(Step::Request { method, pos, end, new_name, ranged: u.arbitrary()? })
+            }
+            _ => Ok(match u.int_in_range(0u8..=2)? {
+                0 => Step::Interrupt,
+                1 => Step::Cancel { which: u.arbitrary()? },
+                _ => Step::Settle,
+            }),
         }
     }
 
     /// `p` lies in the current text: line below the line count, character
     /// at most the line's length, and on a character boundary.
     fn check_position(&self, p: lsp_types::Position, what: &str) {
-        assert!((p.line as usize) < self.lines.len(), "{what}: {p:?} past the last line");
-        assert!(p.character <= self.line_len(p.line), "{what}: {p:?} past the line's end");
-        let back = self.index.position(self.index.offset(ours(p), self.encoding), self.encoding);
-        assert_eq!(back, ours(p), "{what}: {p:?} not on a character boundary");
+        position_in(&self.text, &self.index, &self.lines, self.encoding, p, what);
     }
 
     fn check_range(&self, r: Range, what: &str) {
@@ -357,23 +504,12 @@ impl Session {
     /// errors, after checking that exactly one response with its id came.
     fn request(&mut self, method: &str, params: Value) -> Option<Value> {
         self.requests += 1;
+        self.stopped = false;
         let id = RequestId::from(self.next_id);
         self.next_id += 1;
         let message = Message::Request(Request::new(id.clone(), method.to_owned(), params));
-        let mut response = None;
-        for out in self.server.handle(message) {
-            match out {
-                Message::Response(r) => {
-                    assert!(response.is_none(), "{method}: a second response");
-                    assert_eq!(r.id, id, "{method}: the response's id");
-                    response = Some(r);
-                }
-                Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
-                    self.check_publish(n.params);
-                }
-                other => panic!("{method}: unexpected {other:?}"),
-            }
-        }
+        let out = self.server.handle(message);
+        let response = self.receive(out, Some(&id), method);
         let response = response.unwrap_or_else(|| panic!("{method}: no response"));
         match response.response_result {
             Ok(result) => Some(result),
@@ -382,6 +518,256 @@ impl Session {
                 assert!(ERRORS.contains(&e.code) || refusal, "{method}: error {e:?}");
                 None
             }
+        }
+    }
+
+    /// Routes what the server sent for `what`: publications checked,
+    /// refreshes answered with null, a pending run's or reset's response
+    /// checked; gives the one response with id `now`.
+    fn receive(
+        &mut self,
+        out: Vec<Message>,
+        now: Option<&RequestId>,
+        what: &str,
+    ) -> Option<Response> {
+        let mut response = None;
+        for message in out {
+            match message {
+                Message::Response(r) if now == Some(&r.id) => {
+                    assert!(response.is_none(), "{what}: a second response");
+                    response = Some(r);
+                }
+                Message::Response(r) => self.answered(r),
+                Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
+                    self.check_publish(n.params);
+                }
+                Message::Request(r)
+                    if self.refresh && r.method == "workspace/inlayHint/refresh" =>
+                {
+                    let answer = Message::Response(Response::new_ok(r.id, Value::Null));
+                    let out = self.server.handle(answer);
+                    assert!(out.is_empty(), "refresh answer: unexpected {out:?}");
+                }
+                other => panic!("{what}: unexpected {other:?}"),
+            }
+        }
+        response
+    }
+
+    /// The response to a pending run or reset, its only one: a run's
+    /// result (or a cancelled run's data) checked and its version the last
+    /// report's; a reset's null clears the last report.
+    fn answered(&mut self, r: Response) {
+        let key = self.pending.keys().copied().find(|&k| RequestId::from(k) == r.id);
+        let key = key.unwrap_or_else(|| panic!("a response to no pending request: {r:?}"));
+        match self.pending.remove(&key) {
+            Some(Pending::Reset) => match r.response_result {
+                Ok(result) => {
+                    assert_eq!(result, Value::Null, "cas/reset: a result");
+                    self.report = None;
+                }
+                Err(e) => assert!(ERRORS.contains(&e.code), "cas/reset: error {e:?}"),
+            },
+            Some(Pending::Run(run)) => {
+                let (result, cancelled) = match r.response_result {
+                    Ok(result) => (result, false),
+                    Err(e) if e.code == CANCELLED => {
+                        assert!(run.cancelled, "cas/run: {e:?} for a run not cancelled");
+                        assert_eq!(e.message, "the run was cancelled", "cas/run: {e:?}");
+                        (e.data.expect("cancelled run: no data"), true)
+                    }
+                    Err(e) => {
+                        assert!(ERRORS.contains(&e.code), "cas/run: error {e:?}");
+                        return;
+                    }
+                };
+                let stopped = self.check_run(&run, &result);
+                assert!(stopped || !cancelled, "cas/run: cancelled but not stopped: {result}");
+                self.stopped |= stopped;
+                self.report = Some(run.version);
+            }
+            None => unreachable!("a pending key"),
+        }
+    }
+
+    /// A run result (§17): the request's version; statement ranges ordered
+    /// by start inside the slice that ran, message and fix ranges in that
+    /// version's text, each status one of §17's, `stopped` "interrupted"
+    /// exactly when a status is interrupted or notRun. Gives whether stopped.
+    fn check_run(&self, run: &Run, result: &Value) -> bool {
+        assert_eq!(result["version"], json!(run.version), "cas/run: version in {result}");
+        let statements = result["statements"].as_array().expect("cas/run: no statements");
+        let mut stopped = false;
+        let mut previous = run.slice.0;
+        for s in statements {
+            let range: Range =
+                serde_json::from_value(s["range"].clone()).expect("cas/run: statement range");
+            run.check_range(range, self.encoding, "run statement");
+            let a = run.index.offset(ours(range.start), self.encoding);
+            let b = run.index.offset(ours(range.end), self.encoding);
+            assert!(
+                run.slice.0 <= a && a <= b && b <= run.slice.1,
+                "cas/run: {range:?} not inside {:?}",
+                run.slice
+            );
+            assert!(previous <= a, "cas/run: {range:?} out of order");
+            previous = a;
+            match s["status"].as_str() {
+                Some("ran" | "skipped") => {}
+                Some("interrupted" | "notRun") => stopped = true,
+                other => panic!("cas/run: status {other:?}"),
+            }
+            for m in s["messages"].as_array().expect("cas/run: no messages") {
+                let range: Range =
+                    serde_json::from_value(m["range"].clone()).expect("cas/run: message range");
+                run.check_range(range, self.encoding, "run message");
+                let fix = &m["fix"];
+                if !fix.is_null() {
+                    let range: Range =
+                        serde_json::from_value(fix["range"].clone()).expect("cas/run: fix range");
+                    run.check_range(range, self.encoding, "run fix");
+                    assert!(fix["newText"].is_string(), "cas/run: fix {fix}");
+                }
+            }
+        }
+        let expected = if stopped { json!("interrupted") } else { Value::Null };
+        assert_eq!(result["stopped"], expected, "cas/run: stopped in {result}");
+        stopped
+    }
+
+    /// Sends a run or a reset, answered at once or by a later settle.
+    fn send(&mut self, method: &str, params: Value, pending: Pending) {
+        self.requests += 1;
+        self.stopped = false;
+        let id = self.next_id;
+        self.next_id += 1;
+        self.pending.insert(id, pending);
+        let request = Request::new(RequestId::from(id), method.to_owned(), params);
+        let message = Message::Request(request);
+        let out = self.server.handle(message);
+        self.receive(out, None, method);
+    }
+
+    /// A run job over the whole document or `range`: `cas/run`, or
+    /// `workspace/executeCommand` `cas.run` when `command`; within the caps.
+    fn run(&mut self, range: Option<(Position, Position)>, command: bool) {
+        if self.requests >= REQUESTS || self.runs >= RUNS {
+            return;
+        }
+        self.runs += 1;
+        // The slice as the server cuts it (server.rs `job`).
+        let slice = match range {
+            None => (0, self.text.len()),
+            Some((start, end)) => {
+                let a = self.index.offset(start, self.encoding);
+                let b = self.index.offset(end, self.encoding);
+                (a, b.max(a))
+            }
+        };
+        let range = range.map(|(start, end)| range_json(start, end));
+        let (method, params) = if command {
+            let arguments: Vec<Value> = std::iter::once(json!(URI)).chain(range).collect();
+            ("workspace/executeCommand", json!({ "command": "cas.run", "arguments": arguments }))
+        } else {
+            ("cas/run", json!({ "textDocument": { "uri": URI }, "range": range }))
+        };
+        let run = Run {
+            version: self.version,
+            text: self.text.clone(),
+            index: LineIndex::new(&self.text),
+            lines: self.lines.clone(),
+            slice,
+            cancelled: false,
+        };
+        self.send(method, params, Pending::Run(run));
+    }
+
+    /// `cas/reset`, within the cap.
+    fn reset(&mut self) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        self.send("cas/reset", json!({ "textDocument": { "uri": URI } }), Pending::Reset);
+    }
+
+    /// `$/cancelRequest` of the pending request `which` picks (a run is
+    /// then cancelled; a reset is not withdrawn), or of id 0, no one's.
+    fn cancel(&mut self, which: u8) {
+        let ids: Vec<i32> = self.pending.keys().copied().collect();
+        let id = ids.get(which as usize % (ids.len() + 1)).copied().unwrap_or(0);
+        if let Some(Pending::Run(run)) = self.pending.get_mut(&id) {
+            run.cancelled = true;
+        }
+        self.notify("$/cancelRequest", json!({ "id": id }));
+    }
+
+    /// `cas/interrupt` of the document.
+    fn interrupt(&mut self) {
+        self.notify("cas/interrupt", json!({ "textDocument": { "uri": URI } }));
+    }
+
+    /// `Server::settle`: every queued job answered.
+    fn settle(&mut self) {
+        let out = self.server.settle();
+        self.receive(out, None, "settle");
+    }
+
+    /// The end of a script: a settle, after which nothing is pending, then
+    /// one `cas/symbols` when a stopped run was the last answer.
+    fn finish(&mut self) {
+        self.settle();
+        let left: Vec<i32> = self.pending.keys().copied().collect();
+        assert!(left.is_empty(), "pending after the last settle: {left:?}");
+        if self.stopped {
+            self.symbols();
+        }
+    }
+
+    /// `cas/symbols` (§17): the last report's version, null before any or
+    /// after a reset; a range only when that version is the current one,
+    /// in the text.
+    fn symbols(&mut self) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI } });
+        let Some(result) = self.request("cas/symbols", params) else {
+            return;
+        };
+        let version: Option<i32> =
+            serde_json::from_value(result["version"].clone()).expect("cas/symbols: version");
+        assert_eq!(version, self.report, "cas/symbols: version in {result}");
+        for d in result["definitions"].as_array().expect("cas/symbols: no definitions") {
+            if d["range"].is_null() {
+                continue;
+            }
+            assert_eq!(self.report, Some(self.version), "cas/symbols: a stale range in {d}");
+            let range: Range =
+                serde_json::from_value(d["range"].clone()).expect("cas/symbols: range");
+            self.check_range(range, "cas/symbols range");
+        }
+    }
+
+    /// Inlay hints over `start..end` (§19): each position in the text,
+    /// none unless the current version is the last report's.
+    fn inlay_hint(&mut self, start: Position, end: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "range": range_json(start, end) });
+        let Some(result) = self.request("textDocument/inlayHint", params) else {
+            return;
+        };
+        let hints: Option<Vec<InlayHint>> = serde_json::from_value(result).expect("inlayHint");
+        let hints = hints.unwrap_or_default();
+        assert!(
+            hints.is_empty() || self.report == Some(self.version),
+            "inlayHint: hints of version {:?} at {}",
+            self.report,
+            self.version
+        );
+        for h in &hints {
+            self.check_position(h.position, "inlay hint");
         }
     }
 
@@ -836,9 +1222,17 @@ fn note(method: &str, params: Value) -> Message {
     Message::Notification(Notification::new(method.to_owned(), params))
 }
 
-/// The script after the text; `Err` only when the bytes run out.
+/// The script after the text, ended by `Session::finish` however its steps
+/// end; `Err` only when the bytes run out.
 fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
     let mut session = Session::start(u.arbitrary()?, text);
+    let steps = steps(&mut session, u, fixes);
+    session.finish();
+    steps
+}
+
+/// The script's steps; `Err` only when the bytes run out.
+fn steps(session: &mut Session, u: &mut Unstructured, fixes: &mut usize) -> Result<()> {
     for _ in 0..STEPS {
         if u.is_empty() {
             break;
@@ -870,6 +1264,21 @@ fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
             Step::Request { method: Method::Rename, pos, new_name, .. } => {
                 session.rename(pos, &new_name);
             }
+            Step::Request { method: Method::Run, .. } => session.run(None, false),
+            Step::Request { method: Method::RunRange, pos, end, .. } => {
+                session.run(Some((pos, end)), false);
+            }
+            Step::Request { method: Method::ExecuteRun, pos, end, ranged, .. } => {
+                session.run(ranged.then_some((pos, end)), true);
+            }
+            Step::Request { method: Method::Symbols, .. } => session.symbols(),
+            Step::Request { method: Method::Reset, .. } => session.reset(),
+            Step::Request { method: Method::InlayHint, pos, end, .. } => {
+                session.inlay_hint(pos, end);
+            }
+            Step::Interrupt => session.interrupt(),
+            Step::Cancel { which } => session.cancel(which),
+            Step::Settle => session.settle(),
         }
     }
     Ok(())
@@ -904,7 +1313,14 @@ fuzz_target!(|data: &[u8]| {
                     Method::References => session.references(p),
                     Method::PrepareRename => session.prepare_rename(p),
                     Method::Rename => session.rename(p, RENAMED),
-                    Method::SemanticTokensFull | Method::DocumentSymbol => {
+                    Method::SemanticTokensFull
+                    | Method::DocumentSymbol
+                    | Method::Run
+                    | Method::RunRange
+                    | Method::ExecuteRun
+                    | Method::Symbols
+                    | Method::Reset
+                    | Method::InlayHint => {
                         unreachable!("not a range-taking request")
                     }
                 }
@@ -913,6 +1329,15 @@ fuzz_target!(|data: &[u8]| {
             session.apply_fixes(edit, &mut fixes);
             session.semantic_full();
             session.document_symbol();
+            // Only the utf-8 session runs code.
+            if utf8_offered {
+                session.run(None, false);
+                session.settle();
+                let end = session.end();
+                session.inlay_hint(Position { line: 0, character: 0 }, end);
+                session.symbols();
+            }
+            session.finish();
         }
     } else {
         let _ = script(&mut Unstructured::new(script_bytes), text, &mut fixes);
