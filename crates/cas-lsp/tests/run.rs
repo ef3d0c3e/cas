@@ -1,5 +1,6 @@
 //! Running documents inline (CAS-DOC-61 §16-§18, §21): golden answers of
-//! `cas/run`, `cas/reset`, `cas/interrupt` and `$/cancelRequest`, written by
+//! `cas/run`, `cas/reset`, `cas/interrupt`, `$/cancelRequest` and
+//! `workspace/executeCommand`, written by
 //! hand from the text, cas-lang's messages (`tests/sessions/errors.out`,
 //! `lower.rs`) and its printers' tables (`markup/giac_latex.tsv`,
 //! `giac_mathml.tsv`); positions by hand.
@@ -216,5 +217,96 @@ fn errors() {
         &got,
         &json!({ "error": { "code": -32602, "message": "missing field `textDocument`" } }),
     );
+    golden.finish();
+}
+
+/// `workspace/executeCommand` `cas.run` (§19): both argument forms run as
+/// `cas/run` does, with its cancel and errors, and the refusals of its own.
+#[test]
+fn execute_command() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    let command = |arguments: Value| json!({ "command": "cas.run", "arguments": arguments });
+    let got = request(
+        &mut server,
+        "workspace/executeCommand",
+        command(json!([URI])),
+    );
+    golden.check(
+        "not open",
+        &got,
+        &json!({ "error": { "code": -32803, "message": "the document is not open" } }),
+    );
+    open(&mut server, URI, TEXT);
+    let all = statements(false, false);
+    let got = run(
+        &mut server,
+        "workspace/executeCommand",
+        command(json!([URI])),
+    );
+    golden.check("[uri]", &got, &json!({ "result": answer(1, false, &all) }));
+    let range = span((0, 5), (1, 3));
+    let got = run(
+        &mut server,
+        "workspace/executeCommand",
+        command(json!([URI, range])),
+    );
+    golden.check(
+        "[uri, range]",
+        &got,
+        &json!({ "result": answer(1, false, &all[1..3]) }),
+    );
+    let id = queue(
+        &mut server,
+        "workspace/executeCommand",
+        command(json!([URI])),
+    );
+    assert!(notify(&mut server, "$/cancelRequest", json!({ "id": id })).is_empty());
+    let got = settled(&mut server, id);
+    golden.check(
+        "cancelled",
+        &got,
+        &json!({ "error": {
+            "code": -32800,
+            "message": "the run was cancelled",
+            "data": answer(1, true, &statements(false, true))
+        } }),
+    );
+    let wrong = json!({ "error": {
+        "code": -32602,
+        "message": "cas.run takes a document's URI and, optionally, a range"
+    } });
+    for (case, params, expected) in [
+        (
+            "unknown command",
+            json!({ "command": "cas.other", "arguments": [URI] }),
+            json!({ "error": { "code": -32602, "message": "unknown command `cas.other`" } }),
+        ),
+        (
+            "no command",
+            json!({ "arguments": [URI] }),
+            json!({ "error": { "code": -32602, "message": "missing field `command`" } }),
+        ),
+        (
+            "no arguments",
+            json!({ "command": "cas.run" }),
+            wrong.clone(),
+        ),
+        ("a number", command(json!([1])), wrong.clone()),
+        ("not a range", command(json!([URI, "x"])), wrong.clone()),
+        (
+            "three arguments",
+            command(json!([URI, span((0, 0), (0, 1)), 1])),
+            wrong.clone(),
+        ),
+        (
+            "backward range",
+            command(json!([URI, span((1, 2), (0, 4))])),
+            json!({ "error": { "code": -32602, "message": "the range ends before it starts" } }),
+        ),
+    ] {
+        let got = request(&mut server, "workspace/executeCommand", params);
+        golden.check(case, &got, &expected);
+    }
     golden.finish();
 }

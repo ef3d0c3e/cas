@@ -9,7 +9,7 @@ use common::{Golden, init, initialize_params, notify, open, request};
 use lsp_server::{Message, RequestId, Response};
 use serde_json::{Value, json};
 
-/// The capabilities of T3 and T5 with `encoding` as the position encoding.
+/// The capabilities of T3, T5 and T6 with `encoding` as the position encoding.
 fn initialize_result(encoding: &str) -> Value {
     json!({
         "result": {
@@ -35,6 +35,8 @@ fn initialize_result(encoding: &str) -> Value {
                 "definitionProvider": true,
                 "referencesProvider": true,
                 "renameProvider": { "prepareProvider": true },
+                "executeCommandProvider": { "commands": ["cas.run"] },
+                "inlayHintProvider": true,
                 "experimental": { "cas": { "version": 1 } }
             },
             "serverInfo": { "name": "cas-lsp", "version": env!("CARGO_PKG_VERSION") }

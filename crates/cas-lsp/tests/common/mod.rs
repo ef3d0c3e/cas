@@ -2,6 +2,7 @@
 //! answers as JSON values, and a collector that reports every mismatch of
 //! a test at once (C0040).
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use cas_lsp::{Runs, Server};
@@ -9,6 +10,12 @@ use lsp_server::{Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
 
 static NEXT_ID: AtomicI32 = AtomicI32::new(1);
+
+thread_local! {
+    /// The last server this test's thread initialized offered `refreshSupport`,
+    /// so each settled run is followed by `workspace/inlayHint/refresh`.
+    static REFRESH: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The parameters of `initialize`, offering `encodings` in
 /// `capabilities.general.positionEncodings` (nothing when `None`).
@@ -25,7 +32,7 @@ pub(crate) fn initialize_params(encodings: Option<&[&str]>) -> Value {
 /// A server through `initialize` (offering `encodings`) and `initialized`.
 #[allow(dead_code)] // tests/run.rs uses `init_inline` instead.
 pub(crate) fn init(encodings: Option<&[&str]>) -> Server {
-    initialized(Server::new(), encodings)
+    initialized(Server::new(), initialize_params(encodings))
 }
 
 /// [`init`] of a server that runs documents inline, in `settle`.
@@ -35,13 +42,30 @@ pub(crate) fn init_inline(encodings: Option<&[&str]>) -> Server {
         inline: true,
         ..Runs::default()
     };
-    initialized(Server::with_runs(runs), encodings)
+    initialized(Server::with_runs(runs), initialize_params(encodings))
 }
 
-/// `server` through `initialize` (offering `encodings`) and `initialized`.
-fn initialized(mut server: Server, encodings: Option<&[&str]>) -> Server {
-    let answer = request(&mut server, "initialize", initialize_params(encodings));
+/// [`init_inline`] with `workspace.inlayHint.refreshSupport` offered as
+/// `refresh`.
+#[allow(dead_code)] // Used by tests/hints.rs only.
+pub(crate) fn init_inline_refresh(refresh: bool) -> Server {
+    let runs = Runs {
+        inline: true,
+        ..Runs::default()
+    };
+    let params = json!({
+        "processId": null,
+        "capabilities": { "workspace": { "inlayHint": { "refreshSupport": refresh } } }
+    });
+    initialized(Server::with_runs(runs), params)
+}
+
+/// `server` through `initialize` (with `params`) and `initialized`.
+fn initialized(mut server: Server, params: Value) -> Server {
+    let refresh = params["capabilities"]["workspace"]["inlayHint"]["refreshSupport"] == json!(true);
+    let answer = request(&mut server, "initialize", params);
     assert!(answer.get("result").is_some(), "initialize: {answer}");
+    REFRESH.set(refresh);
     assert!(notify(&mut server, "initialized", json!({})).is_empty());
     server
 }
@@ -81,14 +105,24 @@ pub(crate) fn queue(server: &mut Server, method: &str, params: Value) -> i32 {
 }
 
 /// Settles an inline server and gives the response to `id` without the id,
-/// asserting that it is all `settle` gives.
-#[allow(dead_code)] // Used by tests/run.rs only.
+/// asserting that it is all `settle` gives but, when the server was offered
+/// `refreshSupport`, the `workspace/inlayHint/refresh` after it.
+#[allow(dead_code)] // Used by tests/run.rs and tests/hints.rs only.
 pub(crate) fn settled(server: &mut Server, id: i32) -> Value {
     let out = server.settle();
-    assert_eq!(out.len(), 1, "settle: {out:?}");
-    let Some(Message::Response(response)) = out.into_iter().next() else {
+    let refresh = REFRESH.get();
+    assert_eq!(out.len(), 1 + usize::from(refresh), "settle: {out:?}");
+    let mut out = out.into_iter();
+    let Some(Message::Response(response)) = out.next() else {
         panic!("settle: the answer is not a response");
     };
+    if refresh {
+        match out.next() {
+            Some(Message::Request(r))
+                if r.method == "workspace/inlayHint/refresh" && r.params.is_null() => {}
+            other => panic!("settle: not a refresh: {other:?}"),
+        }
+    }
     assert_eq!(response.id, RequestId::from(id), "settle");
     let mut value = serde_json::to_value(&response).unwrap();
     value.as_object_mut().unwrap().remove("id");
@@ -96,8 +130,9 @@ pub(crate) fn settled(server: &mut Server, id: i32) -> Value {
 }
 
 /// A run or a reset: no answer from `handle`, then exactly one from
-/// `settle`, given without the id (CAS-DOC-61 §21).
-#[allow(dead_code)] // Used by tests/run.rs only.
+/// `settle`, given without the id (CAS-DOC-61 §21), and the refresh when
+/// the server was offered `refreshSupport`.
+#[allow(dead_code)] // Used by tests/run.rs and tests/hints.rs only.
 pub(crate) fn run(server: &mut Server, method: &str, params: Value) -> Value {
     let id = queue(server, method, params);
     settled(server, id)

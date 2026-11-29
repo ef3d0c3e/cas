@@ -9,14 +9,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use cas_lang::analysis::lines::Encoding;
+use cas_lang::analysis::lines::{Encoding, LineIndex};
 use cas_lang::{Interrupt, Limits, Session};
 use crossbeam_channel::{Receiver, Sender};
 use lsp_server::RequestId;
-use lsp_types::Uri;
+use lsp_types::{InlayHint, Uri};
 use serde_json::Value;
 
-use crate::run;
+use crate::definitions::{self, Symbol};
+use crate::{inlay_hints, run};
 
 /// How a server runs documents (§16).
 #[derive(Clone, Debug, Default)]
@@ -35,15 +36,24 @@ pub struct Runs {
 pub struct Report {
     /// The request it answers.
     pub(crate) id: RequestId,
+    /// Its document's URI, as the server keys it.
+    pub(crate) uri: String,
     pub(crate) outcome: Outcome,
 }
 
 /// How a job ended.
 #[derive(Debug)]
 pub(crate) enum Outcome {
-    /// A run: its result (§17) and whether it was stopped (`stopped` is
-    /// `"interrupted"`).
-    Ran { result: Value, stopped: bool },
+    /// A run: its result (§17), whether it was stopped (`stopped` is
+    /// `"interrupted"`), the version that ran, its hints (§19) and the
+    /// session's definitions after it (§17 `cas/symbols`).
+    Ran {
+        result: Value,
+        stopped: bool,
+        version: i32,
+        hints: Vec<InlayHint>,
+        definitions: Vec<Symbol>,
+    },
     /// A reset: the session is a fresh one.
     Reset,
     /// The job panicked with this message; the session is a fresh one.
@@ -80,18 +90,30 @@ pub(crate) fn failure(panic: &str) -> String {
     format!("the run failed: {panic}; the document's session was reset")
 }
 
-/// A session with `limits`, or `Session::new()`'s.
-pub(crate) fn session(limits: Option<Limits>) -> Session {
+/// A document's session, and where each of its runs ran.
+#[derive(Debug)]
+pub(crate) struct Live {
+    pub(crate) session: Session,
+    /// Run `n` of the session (counted from 1, §20) at `runs[n - 1]`: the
+    /// version that ran and the start of its slice.
+    pub(crate) runs: Vec<(i32, usize)>,
+}
+
+/// A fresh session with `limits`, or `Session::new()`'s, and no runs.
+pub(crate) fn session(limits: Option<Limits>) -> Live {
     let mut session = Session::new();
     if let Some(limits) = limits {
         session.set_limits(limits);
     }
-    session
+    Live {
+        session,
+        runs: Vec::new(),
+    }
 }
 
-/// Runs a run job on `session` and builds its report; a reset job reports
+/// Runs a run job on `live` and builds its report; a reset job reports
 /// `Reset` and leaves the session to [`step`].
-pub(crate) fn run_job(session: &mut Session, job: &Job) -> Report {
+pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
     let outcome = match &job.what {
         What::Run {
             text,
@@ -99,16 +121,40 @@ pub(crate) fn run_job(session: &mut Session, job: &Job) -> Report {
             version,
             encoding,
         } => {
+            let session = &mut live.session;
             session.set_interrupt(job.interrupt.clone());
             let outputs = session.run(&text[range.clone()]);
-            let (result, stopped) =
-                run::result(&outputs, session, text, range.start, *version, *encoding);
-            Outcome::Ran { result, stopped }
+            live.runs.push((*version, range.start));
+            let index = LineIndex::new(text);
+            let (result, stopped) = run::result(
+                &outputs,
+                &live.session,
+                &index,
+                range.start,
+                *version,
+                *encoding,
+            );
+            let hints = inlay_hints::hints(&outputs, text, range, &index, *encoding);
+            let definitions = definitions::symbols(
+                live.session.definitions(),
+                &live.runs,
+                *version,
+                &index,
+                *encoding,
+            );
+            Outcome::Ran {
+                result,
+                stopped,
+                version: *version,
+                hints,
+                definitions,
+            }
         }
         What::Reset => Outcome::Reset,
     };
     Report {
         id: job.id.clone(),
+        uri: job.uri.as_str().to_owned(),
         outcome,
     }
 }
@@ -117,10 +163,10 @@ pub(crate) fn run_job(session: &mut Session, job: &Job) -> Report {
 /// `catch_unwind`, with the watchdog of `runs.time`. After a panic or a
 /// reset, `session` is a fresh one.
 pub(crate) fn step(
-    session: &mut Session,
+    session: &mut Live,
     job: &Job,
     runs: &Runs,
-    work: &impl Fn(&mut Session, &Job) -> Report,
+    work: &impl Fn(&mut Live, &Job) -> Report,
 ) -> Report {
     let ran = match runs.time {
         Some(time) if matches!(job.what, What::Run { .. }) => watched(time, &job.interrupt, || {
@@ -146,6 +192,7 @@ pub(crate) fn step(
             renew(session, runs.limits);
             Report {
                 id: job.id.clone(),
+                uri: job.uri.as_str().to_owned(),
                 outcome: Outcome::Panicked(message),
             }
         }
@@ -170,7 +217,7 @@ fn watched<T>(time: Duration, interrupt: &Interrupt, f: impl FnOnce() -> T) -> T
 
 /// Replaces `session` with a fresh one; the old one is dropped inside
 /// `catch_unwind`, and what a panicking drop leaves is leaked.
-fn renew(session: &mut Session, limits: Option<Limits>) {
+fn renew(session: &mut Live, limits: Option<Limits>) {
     let old = std::mem::replace(session, self::session(limits));
     if let Err(payload) = catch_unwind(AssertUnwindSafe(move || drop(old))) {
         std::mem::forget(payload);
@@ -194,7 +241,7 @@ fn serve(
     jobs: &Receiver<Job>,
     reports: &Sender<Report>,
     runs: &Runs,
-    work: &impl Fn(&mut Session, &Job) -> Report,
+    work: &impl Fn(&mut Live, &Job) -> Report,
 ) {
     let mut session = session(runs.limits);
     for job in jobs {
@@ -208,13 +255,13 @@ fn serve(
 mod tests {
     use std::str::FromStr;
 
+    use cas_lang::Interrupt;
     use cas_lang::analysis::lines::Encoding;
-    use cas_lang::{Interrupt, Session};
     use lsp_server::RequestId;
     use lsp_types::Uri;
     use serde_json::json;
 
-    use super::{Job, Outcome, Report, Runs, What, failure, run_job, serve};
+    use super::{Job, Live, Outcome, Report, Runs, What, failure, run_job, serve};
 
     fn job(id: i32, text: &str) -> Job {
         Job {
@@ -234,7 +281,7 @@ mod tests {
     /// on the same worker (§21 "A panic").
     #[test]
     fn a_panic_resets_the_session() {
-        let work = |session: &mut Session, job: &Job| -> Report {
+        let work = |session: &mut Live, job: &Job| -> Report {
             let report = run_job(session, job);
             if let What::Run { text, .. } = &job.what
                 && text.contains("boom")
@@ -262,7 +309,10 @@ mod tests {
             "the run failed: boom; the document's session was reset"
         );
         assert_eq!(got[1].id, RequestId::from(2));
-        let Outcome::Ran { result, stopped } = &got[1].outcome else {
+        let Outcome::Ran {
+            result, stopped, ..
+        } = &got[1].outcome
+        else {
             panic!("{:?}", got[1].outcome);
         };
         assert!(!stopped);

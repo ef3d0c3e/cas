@@ -9,9 +9,11 @@
 mod code_action;
 mod completion;
 mod convert;
+mod definitions;
 mod diagnostics;
 mod documents;
 mod hover;
+mod inlay_hints;
 mod navigation;
 mod outline;
 mod run;

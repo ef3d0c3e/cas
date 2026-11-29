@@ -1,26 +1,30 @@
 //! The server's core (CAS-DOC-61 §2, §3): the lifecycle, dispatch by method,
 //! the capabilities and the position encoding; running documents (§16-§18):
-//! the pending jobs, their documents' workers, and the answers of runs.
+//! the pending jobs, their documents' workers, and the answers of runs; the
+//! last report of each document (§17 `cas/symbols`, §19 inlay hints and
+//! their refresh) and `workspace/executeCommand`.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
+use cas_lang::Interrupt;
 use cas_lang::analysis::lines::Encoding;
-use cas_lang::{Interrupt, Session};
 use crossbeam_channel::{Receiver, Sender};
 use lsp_server::{
     ErrorCode, ExtractError, Message, Notification, Request, RequestId, Response, ResponseError,
 };
+use lsp_types::request::InlayHintRefreshRequest;
 use lsp_types::{
     CancelParams, CodeActionKind, CodeActionOptions, CodeActionParams,
     CodeActionProviderCapability, CompletionItem, CompletionOptions, CompletionParams,
     CompletionResponse, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams,
-    HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, NumberOrString,
-    OneOf, PositionEncodingKind, PublishDiagnosticsParams, ReferenceParams, RenameOptions,
-    RenameParams, SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
+    DidOpenTextDocumentParams, DocumentSymbolParams, DocumentSymbolResponse, ExecuteCommandOptions,
+    ExecuteCommandParams, GotoDefinitionParams, HoverParams, HoverProviderCapability,
+    InitializeParams, InitializeResult, InlayHint, InlayHintParams, NumberOrString, OneOf,
+    PositionEncodingKind, PublishDiagnosticsParams, ReferenceParams, RenameOptions, RenameParams,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
     SemanticTokensRangeParams, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
     SignatureHelpOptions, SignatureHelpParams, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, Uri,
     WorkDoneProgressOptions,
 };
 use serde_json::{Value, json};
@@ -28,15 +32,17 @@ use serde_json::{Value, json};
 use crate::code_action::code_actions;
 use crate::completion;
 use crate::convert;
+use crate::definitions::{self, Symbol};
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
 use crate::hover::hover;
+use crate::inlay_hints;
 use crate::navigation;
 use crate::outline::document_symbols;
 use crate::run;
 use crate::semantic_tokens;
 use crate::signature_help::signature_help;
-use crate::worker::{self, Job, Outcome, Report, Runs, What};
+use crate::worker::{self, Job, Live, Outcome, Report, Runs, What};
 
 /// Where the server is in the protocol's lifecycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,6 +73,24 @@ pub struct Server {
     queue: VecDeque<Job>,
     /// The workers' reports; the server keeps a sender, so it stays connected.
     reports: (Sender<Report>, Receiver<Report>),
+    /// The last run's report of each open document, by URI (§17, §19).
+    last: HashMap<String, Snapshot>,
+    /// The client takes `workspace/inlayHint/refresh` (§19).
+    refresh: bool,
+    /// The refreshes sent so far, for their ids `cas-refresh-<n>`.
+    refreshes: u64,
+    /// The refreshes the client has not answered yet.
+    unanswered: HashSet<RequestId>,
+}
+
+/// What a document's last run left: what `cas/symbols` and
+/// `textDocument/inlayHint` answer from.
+#[derive(Debug)]
+struct Snapshot {
+    /// The version that ran.
+    version: i32,
+    hints: Vec<InlayHint>,
+    definitions: Vec<Symbol>,
 }
 
 /// A job that has not reported yet.
@@ -86,7 +110,7 @@ enum Worker {
     /// A `cas-run` thread, ending when this sender is dropped.
     Thread(Sender<Job>),
     /// Inline: the session, made by the first `settle` that runs a job of it.
-    Inline(Option<Box<Session>>),
+    Inline(Option<Box<Live>>),
 }
 
 impl Default for Server {
@@ -115,6 +139,10 @@ impl Server {
             workers: HashMap::new(),
             queue: VecDeque::new(),
             reports: crossbeam_channel::unbounded(),
+            last: HashMap::new(),
+            refresh: false,
+            refreshes: 0,
+            unanswered: HashSet::new(),
         }
     }
 
@@ -124,7 +152,8 @@ impl Server {
         self.reports.1.clone()
     }
 
-    /// A report to the response to its request (none after `exit`).
+    /// A report to the response to its request (none after `exit`), then
+    /// `workspace/inlayHint/refresh` when the client takes it (§19).
     pub fn finished(&mut self, report: Report) -> Vec<Message> {
         let Some(pending) = self.pending.remove(&report.id) else {
             return Vec::new();
@@ -134,21 +163,59 @@ impl Server {
         }
         let id = report.id;
         let response = match report.outcome {
-            Outcome::Ran { result, stopped } if pending.cancelled && stopped => Response {
-                id,
-                response_result: Err(ResponseError {
-                    code: ErrorCode::RequestCanceled as i32,
-                    message: "the run was cancelled".to_owned(),
-                    data: Some(result),
-                }),
-            },
-            Outcome::Ran { result, .. } => Response::new_ok(id, result),
-            Outcome::Reset => Response::new_ok(id, Value::Null),
+            Outcome::Ran {
+                result,
+                stopped,
+                version,
+                hints,
+                definitions,
+            } => {
+                // A document closed meanwhile has no worker, and keeps nothing.
+                if self.workers.contains_key(&report.uri) {
+                    self.last.insert(
+                        report.uri,
+                        Snapshot {
+                            version,
+                            hints,
+                            definitions,
+                        },
+                    );
+                }
+                if pending.cancelled && stopped {
+                    Response {
+                        id,
+                        response_result: Err(ResponseError {
+                            code: ErrorCode::RequestCanceled as i32,
+                            message: "the run was cancelled".to_owned(),
+                            data: Some(result),
+                        }),
+                    }
+                } else {
+                    Response::new_ok(id, result)
+                }
+            }
+            Outcome::Reset => {
+                self.last.remove(&report.uri);
+                Response::new_ok(id, Value::Null)
+            }
+            // The session is a fresh one: what the last run left is gone.
             Outcome::Panicked(panic) => {
+                self.last.remove(&report.uri);
                 error(id, ErrorCode::InternalError, &worker::failure(&panic))
             }
         };
-        vec![Message::Response(response)]
+        let mut out = vec![Message::Response(response)];
+        if self.refresh {
+            self.refreshes += 1;
+            let id = RequestId::from(format!("cas-refresh-{}", self.refreshes));
+            self.unanswered.insert(id.clone());
+            out.push(Message::Request(Request::new(
+                id,
+                <InlayHintRefreshRequest as lsp_types::request::Request>::METHOD.to_owned(),
+                Value::Null,
+            )));
+        }
+        out
     }
 
     /// Inline: runs every queued job in request order on this thread and
@@ -188,12 +255,20 @@ impl Server {
         match message {
             Message::Request(request)
                 if self.state == State::Running
-                    && matches!(request.method.as_str(), "cas/run" | "cas/reset") =>
+                    && matches!(
+                        request.method.as_str(),
+                        "cas/run" | "cas/reset" | "workspace/executeCommand"
+                    ) =>
             {
-                self.job(request)
-                    .map(Message::Response)
-                    .into_iter()
-                    .collect()
+                let answer = if request.method == "workspace/executeCommand" {
+                    match command(request) {
+                        Ok(run) => self.job(run),
+                        Err(refused) => Some(refused),
+                    }
+                } else {
+                    self.job(request)
+                };
+                answer.map(Message::Response).into_iter().collect()
             }
             Message::Request(request) => vec![Message::Response(self.request(request))],
             Message::Notification(notification) => self
@@ -206,8 +281,11 @@ impl Server {
                     ))
                 })
                 .collect(),
-            // The server sends the client no requests in 2.3.
-            Message::Response(_) => Vec::new(),
+            // A refresh's answer is consumed; any other response is ignored.
+            Message::Response(response) => {
+                self.unanswered.remove(&response.id);
+                Vec::new()
+            }
         }
     }
 
@@ -311,6 +389,8 @@ impl Server {
             "textDocument/references" => self.references(id, request),
             "textDocument/prepareRename" => self.prepare_rename(id, request),
             "textDocument/rename" => self.rename(id, request),
+            "cas/symbols" => self.symbols(id, request.params),
+            "textDocument/inlayHint" => self.inlay_hints(id, request),
             _ => error(
                 id,
                 ErrorCode::MethodNotFound,
@@ -420,6 +500,49 @@ impl Server {
     fn interrupt(&self, key: &str) {
         for pending in self.pending.values().filter(|p| p.uri == key) {
             pending.interrupt.interrupt();
+        }
+    }
+
+    /// `cas/symbols` (CAS-DOC-61 §17) from the last report; null for a
+    /// document not open.
+    fn symbols(&self, id: RequestId, params: Value) -> Response {
+        let uri = match run::params(params) {
+            Ok(params) => params.uri,
+            Err(e) => return error(id, ErrorCode::InvalidParams, &e),
+        };
+        let Some(document) = self.documents.get(&uri) else {
+            return Response::new_ok(id, Value::Null);
+        };
+        let answer = match self.last.get(uri.as_str()) {
+            Some(last) => definitions::answer(
+                Some(last.version),
+                &last.definitions,
+                last.version == document.version,
+            ),
+            None => definitions::answer(None, &[], true),
+        };
+        Response::new_ok(id, answer)
+    }
+
+    /// `textDocument/inlayHint` (CAS-DOC-61 §19) from the last report: none
+    /// once the document's version is not the report's; null for a
+    /// document not open.
+    fn inlay_hints(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<InlayHintParams>("textDocument/inlayHint") {
+            Ok((id, params)) => {
+                let uri = &params.text_document.uri;
+                let Some(document) = self.documents.get(uri) else {
+                    return Response::new_ok(id, Value::Null);
+                };
+                let hints: Vec<InlayHint> = match self.last.get(uri.as_str()) {
+                    Some(last) if last.version == document.version => {
+                        inlay_hints::in_range(&last.hints, params.range)
+                    }
+                    _ => Vec::new(),
+                };
+                Response::new_ok(id, hints)
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
         }
     }
 
@@ -569,6 +692,13 @@ impl Server {
         } else {
             Encoding::Utf16
         };
+        self.refresh = params
+            .capabilities
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.inlay_hint.as_ref())
+            .and_then(|inlay_hint| inlay_hint.refresh_support)
+            .unwrap_or(false);
         InitializeResult {
             capabilities: ServerCapabilities {
                 position_encoding: Some(if utf8 {
@@ -616,6 +746,11 @@ impl Server {
                     prepare_provider: Some(true),
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 })),
+                execute_command_provider: Some(ExecuteCommandOptions {
+                    commands: vec!["cas.run".to_owned()],
+                    work_done_progress_options: WorkDoneProgressOptions::default(),
+                }),
+                inlay_hint_provider: Some(OneOf::Left(true)),
                 experimental: Some(json!({ "cas": { "version": 1 } })),
                 ..ServerCapabilities::default()
             },
@@ -657,6 +792,7 @@ impl Server {
                 let params: DidCloseTextDocumentParams = notification.extract(&method).ok()?;
                 let uri = params.text_document.uri;
                 self.documents.close(&uri);
+                self.last.remove(uri.as_str());
                 // Its jobs stop and still answer; its worker ends after them.
                 self.interrupt(uri.as_str());
                 self.workers.remove(uri.as_str());
@@ -688,6 +824,45 @@ impl Server {
             _ => None,
         }
     }
+}
+
+/// `workspace/executeCommand` `cas.run` with `[uri]` or `[uri, range]` as the
+/// `cas/run` request it stands for (§19), or its refusal.
+fn command(request: Request) -> Result<Request, Response> {
+    let id = request.id.clone();
+    let (id, params) = request
+        .extract::<ExecuteCommandParams>("workspace/executeCommand")
+        .map_err(|e| error(id, ErrorCode::InvalidParams, &message(&e)))?;
+    if params.command != "cas.run" {
+        let refusal = format!("unknown command `{}`", params.command);
+        return Err(error(id, ErrorCode::InvalidParams, &refusal));
+    }
+    let wrong = || {
+        error(
+            id.clone(),
+            ErrorCode::InvalidParams,
+            "cas.run takes a document's URI and, optionally, a range",
+        )
+    };
+    let mut arguments = params.arguments.into_iter();
+    let uri = match arguments.next() {
+        Some(Value::String(uri)) if uri.parse::<Uri>().is_ok() => uri,
+        _ => return Err(wrong()),
+    };
+    let range = match arguments.next() {
+        None => None,
+        Some(range) => {
+            Some(serde_json::from_value::<lsp_types::Range>(range).map_err(|_| wrong())?)
+        }
+    };
+    if arguments.next().is_some() {
+        return Err(wrong());
+    }
+    Ok(Request::new(
+        id,
+        "cas/run".to_owned(),
+        json!({ "textDocument": { "uri": uri }, "range": range }),
+    ))
 }
 
 /// serde's message for parameters that do not fit.

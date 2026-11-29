@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::convert;
 
 /// The longest `input` and `latex`, in bytes.
-const MAX_TEXT: usize = 65536;
+pub(crate) const MAX_TEXT: usize = 65536;
 /// The longest `mathml`, in bytes.
 const MAX_MATHML: usize = 262_144;
 
@@ -52,20 +52,19 @@ pub(crate) fn params(value: Value) -> Result<Params, String> {
 }
 
 /// The result of a run of `text[start..]`'s `outputs`, and whether it was
-/// stopped: its byte ranges shifted by `start` and converted through an
-/// index of `text`.
+/// stopped: its byte ranges shifted by `start` and converted through
+/// `index`, the index of `text`.
 pub(crate) fn result(
     outputs: &[Output],
     session: &Session,
-    text: &str,
+    index: &LineIndex,
     start: usize,
     version: i32,
     encoding: Encoding,
 ) -> (Value, bool) {
-    let index = LineIndex::new(text);
     let range = |r: &Range<usize>| {
         json!(convert::range(
-            &index,
+            index,
             &(start + r.start..start + r.end),
             encoding
         ))
@@ -133,7 +132,7 @@ pub(crate) fn result(
 
 /// `text` cut to at most `max` bytes at a character boundary, and whether it
 /// was cut.
-fn cut(text: &str, max: usize) -> (&str, bool) {
+pub(crate) fn cut(text: &str, max: usize) -> (&str, bool) {
     if text.len() <= max {
         return (text, false);
     }
