@@ -4,6 +4,8 @@ Our answers are seen only on CI (R74), so expected printer shapes come from thes
 row for row against giac 2.0.0.21 through libgiac. Not compiled, not shipped. Cited by `src/markup*`,
 `src/mathml*` and `crates/cas-giac/tests/mathml.rs`; departure rows: C0068.
 
+The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours: an editor that colours them as our language (editors/vscode) is expected to be wrong in places.
+
 - `latex/` (1.6/T4.c1, CAS-615): `proto/markup.py` ports markup.cc gen2markup's LaTeX arms; `parse.py`
   reads giac's printed form into giac's internal shapes; `NOTES.md` the port's notes; `probe.cas` 301 inputs.
 - `mathml/` (1.6/T5.c1, CAS-616): `proto/markup.py` adds the MathML presentation and content arms;

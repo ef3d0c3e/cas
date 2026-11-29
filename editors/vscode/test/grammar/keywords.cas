@@ -1,0 +1,39 @@
+// SYNTAX TEST v1 "source.cas" "keywords"
+if a then b elif c else d end
+// <-- keyword.control.cas
+//   ^^^^ keyword.control.cas
+//          ^^^^ keyword.control.cas
+//                 ^^^^ keyword.control.cas
+//                        ^^^ keyword.control.cas
+for i in xs do i end
+// <--- keyword.control.cas
+//    ^^ keyword.control.cas
+//          ^^ keyword.control.cas
+while p do break end
+// <----- keyword.control.cas
+//         ^^^^^ keyword.control.cas
+begin local t; continue; return t end
+// <----- keyword.control.cas
+//    ^^^^^ keyword.control.cas
+//             ^^^^^^^^ keyword.control.cas
+//                       ^^^^^^ keyword.control.cas
+f(x) when x > 0 := x
+//   ^^^^ keyword.control.cas
+b := y ∈ s
+//     ^ keyword.control.cas
+b := a and b or not c
+//     ^^^ keyword.operator.logical.cas
+//           ^^ keyword.operator.logical.cas
+//              ^^^ keyword.operator.logical.cas
+s union t intersect u minus v
+//^^^^^ keyword.operator.set.cas
+//        ^^^^^^^^^ keyword.operator.set.cas
+//                    ^^^^^ keyword.operator.set.cas
+s ∪ t ∩ u ∖ v
+//^ keyword.operator.set.cas
+//    ^ keyword.operator.set.cas
+//        ^ keyword.operator.set.cas
+r := π + ℯ + ∞
+//   ^ constant.language.cas
+//       ^ constant.language.cas
+//           ^ constant.language.cas

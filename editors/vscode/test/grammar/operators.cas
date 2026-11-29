@@ -1,0 +1,55 @@
+// SYNTAX TEST v1 "source.cas" "operators"
+g := (a, b) -> a + b; h := t → t
+//^^ keyword.operator.assignment.cas
+//          ^^ keyword.operator.arrow.cas
+//                           ^ keyword.operator.arrow.cas
+n :: integer
+//^^ keyword.operator.type.cas
+//   ^^^^^^^ entity.name.type.cas
+p == q; p != q; p ≠ q; p <= q; p ≤ q; p >= q; p ≥ q; p < q; p > q
+//^^ keyword.operator.comparison.cas
+//        ^^ keyword.operator.comparison.cas
+//                ^ keyword.operator.comparison.cas
+//                       ^^ keyword.operator.comparison.cas
+//                               ^ keyword.operator.comparison.cas
+//                                      ^^ keyword.operator.comparison.cas
+//                                              ^ keyword.operator.comparison.cas
+//                                                     ^ keyword.operator.comparison.cas
+//                                                            ^ keyword.operator.comparison.cas
+eq = x^2 - 1
+// ^ keyword.operator.equation.cas
+[a .* b, a ./ b, a .^ b]
+// ^^ keyword.operator.arithmetic.cas
+//         ^^ keyword.operator.arithmetic.cas
+//                 ^^ keyword.operator.arithmetic.cas
+a + b - c − d * e × f · g ⋅ h / i ÷ j ^ k % l
+//^ keyword.operator.arithmetic.cas
+//    ^ keyword.operator.arithmetic.cas
+//        ^ keyword.operator.arithmetic.cas
+//            ^ keyword.operator.arithmetic.cas
+//                ^ keyword.operator.arithmetic.cas
+//                    ^ keyword.operator.arithmetic.cas
+//                        ^ keyword.operator.arithmetic.cas
+//                            ^ keyword.operator.arithmetic.cas
+//                                ^ keyword.operator.arithmetic.cas
+//                                    ^ keyword.operator.arithmetic.cas
+//                                        ^ keyword.operator.arithmetic.cas
+n! + √x + ∛y + ∜z
+// <~- keyword.operator.arithmetic.cas
+//   ^ keyword.operator.arithmetic.cas
+//        ^ keyword.operator.arithmetic.cas
+//             ^ keyword.operator.arithmetic.cas
+{1, 2}; v(xs...); 1..3
+// <- punctuation.section.braces.begin.cas
+//^ punctuation.separator.comma.cas
+//   ^ punctuation.section.braces.end.cas
+//    ^ punctuation.terminator.statement.cas
+//       ^ punctuation.section.parens.begin.cas
+//          ^^^ keyword.operator.spread.cas
+//             ^ punctuation.section.parens.end.cas
+//                 ^^ keyword.operator.range.cas
+[1] + (2)
+// <- punctuation.section.brackets.begin.cas
+//^ punctuation.section.brackets.end.cas
+//    ^ punctuation.section.parens.begin.cas
+//      ^ punctuation.section.parens.end.cas

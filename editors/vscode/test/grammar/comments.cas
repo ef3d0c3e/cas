@@ -1,0 +1,14 @@
+// SYNTAX TEST v1 "source.cas" "comments"
+x := 1 // a line comment
+//     ^^ comment.line.double-slash.cas punctuation.definition.comment.cas
+//        ^^^^^^^^^^^^^^ comment.line.double-slash.cas
+/* a block comment */ y
+// <-- comment.block.cas
+//                 ^^ comment.block.cas
+//                    ^ source.cas ! comment.block.cas
+/* outer /* inner */ still outer
+// <-- comment.block.cas
+//       ^^^^^^^^^^^^^^^^^^^^^^^ comment.block.cas
+   across lines */ z
+// ^^^^^^^^^^^^^^^ comment.block.cas
+//                 ^ source.cas ! comment.block.cas

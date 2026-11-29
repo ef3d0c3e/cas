@@ -1,0 +1,22 @@
+// SYNTAX TEST v1 "source.cas" "strings"
+s := "plain text"
+//   ^^^^^^^^^^^^ string.quoted.double.cas
+t := "q\" b\\ n\n t\t e\u{e9}"
+//    ^ string.quoted.double.cas ! constant.character.escape.cas
+//     ^^ string.quoted.double.cas constant.character.escape.cas
+//         ^^ string.quoted.double.cas constant.character.escape.cas
+//             ^^ string.quoted.double.cas constant.character.escape.cas
+//                 ^^ string.quoted.double.cas constant.character.escape.cas
+//                     ^^^^^^ string.quoted.double.cas constant.character.escape.cas
+u := "smile \u{1F600}, bad \q, empty \u{}, long \u{1234567}"
+//          ^^^^^^^^^ string.quoted.double.cas constant.character.escape.cas
+//                         ^^ string.quoted.double.cas invalid.illegal.escape.cas
+//                                   ^^^^ string.quoted.double.cas invalid.illegal.escape.cas
+//                                              ^^^^^^^^^^^ string.quoted.double.cas invalid.illegal.escape.cas
+m := "first line
+//   ^^^^^^^^^^^ string.quoted.double.cas
+second \n line" + 1
+// <------ string.quoted.double.cas
+//     ^^ string.quoted.double.cas constant.character.escape.cas
+//            ^ string.quoted.double.cas
+//              ^ keyword.operator.arithmetic.cas ! string.quoted.double.cas

@@ -1,0 +1,23 @@
+// SYNTAX TEST v1 "source.cas" "names"
+f(x) := x^2
+// <- entity.name.function.definition.cas
+g(a, b) when a > b := f(a) + b
+// <- entity.name.function.definition.cas
+//                    ^ entity.name.function.call.cas
+  h(k(1), 2) := 0
+//^ entity.name.function.definition.cas
+//  ^ entity.name.function.call.cas
+x := 5
+// <- variable.other.definition.cas
+  _tmp := x
+//^^^^ variable.other.definition.cas
+αβ := 1
+// <-- variable.other.definition.cas
+integrate(f(x), x) + cosx + résumé(x)
+// <--------- entity.name.function.call.cas
+//        ^ entity.name.function.call.cas
+//                   ^^^^ source.cas ! entity.name.function.call.cas keyword.control.cas
+//                          ^^^^^^ entity.name.function.call.cas
+g(1) + index
+// <- entity.name.function.call.cas ! entity.name.function.definition.cas
+//     ^^^^^ source.cas ! keyword.control.cas

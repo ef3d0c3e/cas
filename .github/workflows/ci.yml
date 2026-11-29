@@ -94,3 +94,21 @@ jobs:
         with:
           workspaces: fuzz
       - run: cargo check --all-targets
+
+  # The VS Code extension (CAS-DOC-61 §14): type check and the grammar tests.
+  editors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npm run test:grammar

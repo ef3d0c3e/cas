@@ -1,0 +1,17 @@
+// SYNTAX TEST v1 "source.cas" "numbers"
+a := 42 + 1_000
+//   ^^ constant.numeric.decimal.cas
+//        ^^^^^ constant.numeric.decimal.cas
+c := 3.25 + 1e-3 + 2.5E+10
+//   ^^^^ constant.numeric.decimal.cas
+//          ^^^^ constant.numeric.decimal.cas
+//                 ^^^^^^^ constant.numeric.decimal.cas
+h := 0xFF_ff + 0o17 + 0b1010_0101
+//   ^^^^^^^ constant.numeric.hex.cas
+//             ^^^^ constant.numeric.octal.cas
+//                    ^^^^^^^^^^^ constant.numeric.binary.cas
+p := x² + y⁻¹ + z⁺³ + w¹⁰
+//    ^ constant.numeric.superscript.cas
+//         ^^ constant.numeric.superscript.cas
+//               ^^ constant.numeric.superscript.cas
+//                     ^^ constant.numeric.superscript.cas

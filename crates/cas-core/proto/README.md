@@ -5,6 +5,8 @@ ports, each checked row for row against giac 2.0.0.21 through libgiac (`scripts/
 Not compiled, not shipped. Moved from phase scratch in 1.7/T12; the copies differ from the originals
 only in their paths and a line naming the task they came from.
 
+The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours: an editor that colours them as our language (editors/vscode) is expected to be wrong in places.
+
 - `giac/` (the planner's probes): `probe1.cas`..`probe15.cas`, giac's answers read by the prototypes
   below and cited by `crates/cas-giac/tests/*.rs`: probe1, probe10 markov; probe2, probe14 randvar;
   probe3 kernel_density, fitdistr; probe4, probe8 cluster, kmeans; probe5, probe9, probe10, probe11

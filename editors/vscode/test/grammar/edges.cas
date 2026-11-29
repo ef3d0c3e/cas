@@ -1,0 +1,53 @@
+// SYNTAX TEST v1 "source.cas" "edges"
+/* level one /* level two
+// <-- comment.block.cas
+   still two */ still one
+// ^^^^^^^^^^^^^^^^^^^^^^ comment.block.cas
+*/ after
+// <-- comment.block.cas
+// ^^^^^ source.cas ! comment.block.cas
+s := "quote \" slash \\ newline \n tab \t
+//          ^^ string.quoted.double.cas constant.character.escape.cas
+//                   ^^ string.quoted.double.cas constant.character.escape.cas
+//                              ^^ string.quoted.double.cas constant.character.escape.cas
+//                                     ^^ string.quoted.double.cas constant.character.escape.cas
+emoji \u{1F600} bad \x end"
+// <----- string.quoted.double.cas
+//    ^^^^^^^^^ string.quoted.double.cas constant.character.escape.cas
+//                  ^^ string.quoted.double.cas invalid.illegal.escape.cas
+//                        ^ string.quoted.double.cas
+0x + 1_000 + 1e-3
+// <- constant.numeric.decimal.cas
+// <~- source.cas ! constant.numeric.hex.cas constant.numeric.decimal.cas
+//   ^^^^^ constant.numeric.decimal.cas
+//           ^^^^ constant.numeric.decimal.cas
+w := 1.
+//   ^ constant.numeric.decimal.cas
+//    ^ source.cas ! constant.numeric.decimal.cas
+v := .5
+//   ^^ constant.numeric.decimal.cas
+q := x² + x⁻¹ + πr
+//   ^ source.cas ! constant.numeric.superscript.cas
+//    ^ constant.numeric.superscript.cas
+//         ^^ constant.numeric.superscript.cas
+//              ^ constant.language.cas
+//               ^ source.cas ! constant.language.cas
+a.*b + 1..3 + xs...
+// <~-- keyword.operator.arithmetic.cas
+//     ^ constant.numeric.decimal.cas
+//      ^^ keyword.operator.range.cas
+//        ^ constant.numeric.decimal.cas
+//              ^^^ keyword.operator.spread.cas
+t → t ∈ s and ifx
+//^ keyword.operator.arrow.cas
+//    ^ keyword.control.cas
+//            ^^^ source.cas ! keyword.control.cas
+x::integer
+// <~-- keyword.operator.type.cas
+// ^^^^^^^ entity.name.type.cas
+f(x) := x^2
+// <- entity.name.function.definition.cas
+//   ^^ keyword.operator.assignment.cas
+//       ^ keyword.operator.arithmetic.cas
+g(1)
+// <- entity.name.function.call.cas

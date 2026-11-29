@@ -1,0 +1,59 @@
+{
+  "name": "cas-vscode",
+  "displayName": "CAS",
+  "description": "The cas surface language: TextMate grammar and the cas-lsp client.",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "publisher": "cas",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "cas",
+        "aliases": ["CAS"],
+        "extensions": [".cas"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cas",
+        "scopeName": "source.cas",
+        "path": "./syntaxes/cas.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "CAS",
+      "properties": {
+        "cas.server.path": {
+          "type": "string",
+          "default": "cas-lsp",
+          "description": "Path of the cas-lsp binary; the default finds it on the PATH"
+        },
+        "cas.trace.server": {
+          "type": "string",
+          "enum": ["off", "messages", "verbose"],
+          "default": "off",
+          "description": "Traces the communication between VS Code and cas-lsp"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p .",
+    "build": "tsc -p .",
+    "test:grammar": "textmate-grammar-test \"test/grammar/*.cas\""
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.91.0",
+    "textmate-grammar-test": "0.7.1",
+    "typescript": "7.0.2"
+  }
+}

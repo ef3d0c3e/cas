@@ -52,4 +52,34 @@ hanging the job. Locally: `cargo build -p cas-lsp --all-targets`, clippy and fmt
 
 ## Editors
 
-The editor setup comes with the TextMate grammar and the VS Code client (2.3 T9).
+Build the server with `cargo install --path crates/cas-lsp` (repository root); the editors below
+find `cas-lsp` on the PATH. Files use the extension `.cas`.
+
+- VS Code: the extension in `editors/vscode/` (TextMate grammar and client); see
+  [editors/vscode/README.md](../../editors/vscode/README.md).
+- Neovim 0.11 or later (`init.lua`); semantic tokens give the colours:
+
+  ```lua
+  vim.filetype.add({ extension = { cas = 'cas' } })
+  vim.lsp.config('cas_lsp', { cmd = { 'cas-lsp' }, filetypes = { 'cas' }, root_markers = { '.git' } })
+  vim.lsp.enable('cas_lsp')
+  ```
+
+- Helix (`languages.toml`); diagnostics, completion and the rest work, but Helix has no semantic
+  tokens, and with no tree-sitter grammar it shows no colours:
+
+  ```toml
+  [language-server.cas-lsp]
+  command = "cas-lsp"
+
+  [[language]]
+  name = "cas"
+  scope = "source.cas"
+  file-types = ["cas"]
+  comment-tokens = "//"
+  block-comment-tokens = { start = "/*", end = "*/" }
+  language-servers = ["cas-lsp"]
+  ```
+
+- Zed: no snippet. A new language in Zed needs an extension that names a tree-sitter grammar, and
+  the language has none yet (Gen 2).
