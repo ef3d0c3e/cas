@@ -2,10 +2,11 @@
 //! output and message lies within the text on character boundaries, and
 //! every result it shows in input form parses and lowers without errors.
 //!
-//! Each input runs with small limits, and a watchdog interrupts it after a
-//! second and then every 10 ms: a program can branch without end, which no
+//! Each input runs with small limits, and a watchdog interrupts it after
+//! 100 ms and then every 10 ms: a program can branch without end, which no
 //! limit stops (CAS-DOC-4 R8), and the session goes on with the next
-//! statement after an interrupted one.
+//! statement after an interrupted one. The first wait was a second until
+//! CAS-690: inputs that ran into it kept the seed pass past FUZZ_TIME.
 #![no_main]
 
 use std::ops::Range;
@@ -35,7 +36,7 @@ fuzz_target!(|data: &[u8]| {
     let interrupt = session.interrupt();
     let (done, finished) = mpsc::channel::<()>();
     let watchdog = std::thread::spawn(move || {
-        let mut wait = Duration::from_secs(1);
+        let mut wait = Duration::from_millis(100); // was from_secs(1) (CAS-690)
         while finished.recv_timeout(wait) == Err(mpsc::RecvTimeoutError::Timeout) {
             interrupt.interrupt();
             wait = Duration::from_millis(10);
