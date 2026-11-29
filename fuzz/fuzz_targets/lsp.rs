@@ -4,12 +4,14 @@
 //! after it are a script read through `Unstructured`: whether `utf-8` is
 //! offered, then up to 8 steps, each a full-text edit or a request
 //! (codeAction, semanticTokens/full or /range, completion, signatureHelp,
-//! hover) at positions near the text (three in four) or anywhere. An empty
-//! script runs the default sweep: in both encodings, 16 evenly spaced offsets
-//! that cycle through the position-taking requests (offset k, by k mod 5:
-//! codeAction at k, semanticTokens/range over offsets k..k+1, completion at
-//! k, signatureHelp at k, hover at k), then codeAction over
-//! the whole document and semanticTokens/full, each whole-document request
+//! hover, documentSymbol, definition, references, prepareRename, rename) at
+//! positions near the text (three in four) or anywhere. An empty script runs
+//! the default sweep: in both encodings, 16 evenly spaced offsets that cycle
+//! through the position-taking requests (offset k, by k mod 9: codeAction at
+//! k, semanticTokens/range over offsets k..k+1, completion, signatureHelp,
+//! hover, definition, references, prepareRename at k, rename at k to a fixed
+//! name), then codeAction over the whole document, semanticTokens/full and
+//! documentSymbol, each whole-document request
 //! at most once per version and at most 32 requests per server. T4: no panic; exactly one
 //! response per request, with its id, a result or an error the page names;
 //! the negotiated encoding is the one §3 picks; every range the server sends
@@ -31,20 +33,28 @@
 //! p exactly when the argument n (the target's own `cursor`) is >= p and
 //! the last parameter is no spread (`...`), or is absent when p = 0. T7:
 //! every hover is null or markdown with a range in the text holding the
-//! position as the server clamps it (start <= p <= end). Lines
+//! position as the server clamps it (start <= p <= end). T8: every
+//! document symbol's range and selectionRange (children's too) lie in the
+//! text, the selectionRange inside the range and a child inside its parent;
+//! every definition and reference location, and the prepareRename range,
+//! lies in the text; references alternate includeDeclaration; only rename
+//! may answer RequestFailed (-32803), and its edits lie in the text, sorted
+//! and not overlapping, each with the new name as its text and over a name
+//! that `cas_lang::name` reads as the one at the position. Lines
 //! and lengths are recomputed from the target's own copy of the text.
 #![no_main]
 
 use arbitrary::{Result, Unstructured};
-use cas_lang::analysis::cursor::cursor;
+use cas_lang::analysis::cursor::{CursorKind, cursor};
 use cas_lang::analysis::lines::{Encoding, LineIndex, Position};
 use cas_lsp::Server;
 use libfuzzer_sys::fuzz_target;
 use lsp_server::{Message, Notification, Request, RequestId};
 use lsp_types::{
-    CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, Hover,
-    HoverContents, InitializeResult, MarkupKind, ParameterLabel, PositionEncodingKind,
-    PublishDiagnosticsParams, Range, SemanticTokens, SignatureHelp, TextEdit,
+    CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, DocumentSymbol,
+    DocumentSymbolResponse, GotoDefinitionResponse, Hover, HoverContents, InitializeResult,
+    Location, MarkupKind, ParameterLabel, PositionEncodingKind, PrepareRenameResponse,
+    PublishDiagnosticsParams, Range, SemanticTokens, SignatureHelp, TextEdit, WorkspaceEdit,
 };
 use serde_json::{Value, json};
 
@@ -76,9 +86,15 @@ const URI: &str = "file:///fuzz.cas";
 /// method not found, invalid params.
 const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
 
+/// RequestFailed, which only rename answers (a refusal, CAS-DOC-61 §9).
+const REQUEST_FAILED: i32 = -32803;
+
+/// The new name of the default sweep's renames.
+const RENAMED: &str = "renamed";
+
 /// A request the server answers so far: codeAction in T4, semantic tokens
-/// in T5, completion and signature help in T6, hover in T7, and each later
-/// task adds its own.
+/// in T5, completion and signature help in T6, hover in T7, document
+/// symbols, definition, references and rename in T8.
 #[derive(Clone, Copy, Debug)]
 enum Method {
     CodeAction,
@@ -87,26 +103,40 @@ enum Method {
     Completion,
     SignatureHelp,
     Hover,
+    DocumentSymbol,
+    Definition,
+    References,
+    PrepareRename,
+    Rename,
 }
 
 impl Method {
-    const ALL: [Method; 6] = [
+    const ALL: [Method; 11] = [
         Method::CodeAction,
         Method::SemanticTokensFull,
         Method::SemanticTokensRange,
         Method::Completion,
         Method::SignatureHelp,
         Method::Hover,
+        Method::DocumentSymbol,
+        Method::Definition,
+        Method::References,
+        Method::PrepareRename,
+        Method::Rename,
     ];
 
     /// The requests that take a position or a range, which the default
     /// sweep cycles through.
-    const RANGED: [Method; 5] = [
+    const RANGED: [Method; 9] = [
         Method::CodeAction,
         Method::SemanticTokensRange,
         Method::Completion,
         Method::SignatureHelp,
         Method::Hover,
+        Method::Definition,
+        Method::References,
+        Method::PrepareRename,
+        Method::Rename,
     ];
 }
 
@@ -122,7 +152,6 @@ enum Step {
         method: Method,
         pos: Position,
         end: Position,
-        #[expect(dead_code, reason = "read by the rename requests of later tasks")]
         new_name: String,
     },
 }
@@ -199,6 +228,10 @@ struct Session {
     full: Option<(i32, Vec<Token>)>,
     /// Whether a completion item was resolved.
     resolved: bool,
+    /// The version that got its documentSymbol request.
+    outlined: Option<i32>,
+    /// The includeDeclaration of the next references request.
+    include_declaration: bool,
 }
 
 impl Session {
@@ -217,6 +250,8 @@ impl Session {
             whole: None,
             full: None,
             resolved: false,
+            outlined: None,
+            include_declaration: true,
         };
         let capabilities = if utf8_offered {
             json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } })
@@ -343,7 +378,8 @@ impl Session {
         match response.response_result {
             Ok(result) => Some(result),
             Err(e) => {
-                assert!(ERRORS.contains(&e.code), "{method}: error {e:?}");
+                let refusal = method == "textDocument/rename" && e.code == REQUEST_FAILED;
+                assert!(ERRORS.contains(&e.code) || refusal, "{method}: error {e:?}");
                 None
             }
         }
@@ -581,6 +617,179 @@ impl Session {
         assert!(start <= p && p <= end, "hover: {range:?} does not touch {p:?}");
     }
 
+    /// `inner` lies inside `outer`.
+    fn check_inside(inner: Range, outer: Range, what: &str) {
+        let key = |p: lsp_types::Position| (p.line, p.character);
+        assert!(
+            key(outer.start) <= key(inner.start) && key(inner.end) <= key(outer.end),
+            "{what}: {inner:?} not inside {outer:?}"
+        );
+    }
+
+    /// One document symbol in the text, its selectionRange inside its range,
+    /// each child inside it.
+    fn check_symbol(&self, symbol: &DocumentSymbol) {
+        self.check_range(symbol.range, "documentSymbol range");
+        self.check_range(symbol.selection_range, "documentSymbol selectionRange");
+        Self::check_inside(symbol.selection_range, symbol.range, "documentSymbol selectionRange");
+        for child in symbol.children.iter().flatten() {
+            self.check_symbol(child);
+            Self::check_inside(child.range, symbol.range, "documentSymbol child");
+        }
+    }
+
+    /// documentSymbol, once per version: every entry checked.
+    fn document_symbol(&mut self) {
+        if self.requests >= REQUESTS || self.outlined == Some(self.version) {
+            return;
+        }
+        self.outlined = Some(self.version);
+        let params = json!({ "textDocument": { "uri": URI } });
+        let Some(result) = self.request("textDocument/documentSymbol", params) else {
+            return;
+        };
+        let answer: Option<DocumentSymbolResponse> =
+            serde_json::from_value(result).expect("documentSymbol");
+        match answer {
+            Some(DocumentSymbolResponse::Nested(symbols)) => {
+                for s in &symbols {
+                    self.check_symbol(s);
+                }
+            }
+            // An empty list reads as the flat form first.
+            Some(DocumentSymbolResponse::Flat(flat)) => {
+                assert!(flat.is_empty(), "documentSymbol: a flat answer");
+            }
+            None => {}
+        }
+    }
+
+    /// Locations in this document and in the text.
+    fn check_locations(&self, locations: &[Location], what: &str) {
+        for l in locations {
+            assert_eq!(l.uri.as_str(), URI, "{what}: {l:?}");
+            self.check_range(l.range, what);
+        }
+    }
+
+    /// A definition at `pos`: null or locations in the text.
+    fn definition(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "position": pos_json(pos) });
+        let Some(result) = self.request("textDocument/definition", params) else {
+            return;
+        };
+        let answer: Option<GotoDefinitionResponse> =
+            serde_json::from_value(result).expect("definition");
+        match answer {
+            Some(GotoDefinitionResponse::Array(locations)) => {
+                self.check_locations(&locations, "definition");
+            }
+            Some(GotoDefinitionResponse::Scalar(location)) => {
+                self.check_locations(&[location], "definition");
+            }
+            Some(GotoDefinitionResponse::Link(_)) => panic!("definition: links"),
+            None => {}
+        }
+    }
+
+    /// References at `pos`, includeDeclaration alternating: null or
+    /// locations in the text.
+    fn references(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let include = self.include_declaration;
+        self.include_declaration = !include;
+        let params = json!({
+            "textDocument": { "uri": URI },
+            "position": pos_json(pos),
+            "context": { "includeDeclaration": include },
+        });
+        let Some(result) = self.request("textDocument/references", params) else {
+            return;
+        };
+        let answer: Option<Vec<Location>> = serde_json::from_value(result).expect("references");
+        self.check_locations(&answer.unwrap_or_default(), "references");
+    }
+
+    /// A prepareRename at `pos`: null or a range in the text.
+    fn prepare_rename(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "position": pos_json(pos) });
+        let Some(result) = self.request("textDocument/prepareRename", params) else {
+            return;
+        };
+        let answer: Option<PrepareRenameResponse> =
+            serde_json::from_value(result).expect("prepareRename");
+        match answer {
+            Some(
+                PrepareRenameResponse::Range(range)
+                | PrepareRenameResponse::RangeWithPlaceholder { range, .. },
+            ) => self.check_range(range, "prepareRename"),
+            Some(PrepareRenameResponse::DefaultBehavior { .. }) => {
+                panic!("prepareRename: default behavior")
+            }
+            None => {}
+        }
+    }
+
+    /// A rename at `pos` to `new_name`: a refusal, null, or edits of this
+    /// document in the text, sorted, not overlapping, each writing
+    /// `new_name` over a name read as the one at the position.
+    fn rename(&mut self, pos: Position, new_name: &str) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({
+            "textDocument": { "uri": URI },
+            "position": pos_json(pos),
+            "newName": new_name,
+        });
+        let Some(result) = self.request("textDocument/rename", params) else {
+            return;
+        };
+        let answer: Option<WorkspaceEdit> = serde_json::from_value(result).expect("rename");
+        let Some(answer) = answer else {
+            return;
+        };
+        assert!(answer.document_changes.is_none(), "rename: documentChanges");
+        let changes = answer.changes.expect("rename: no changes");
+        let mut changes = changes.into_iter();
+        let (uri, edits) = changes.next().expect("rename: no document");
+        assert!(changes.next().is_none(), "rename: two documents");
+        assert_eq!(uri.as_str(), URI);
+        if edits.is_empty() {
+            return;
+        }
+        let offset = self.index.offset(pos, self.encoding);
+        let at = match cursor(&cas_lang::parse(&self.text), offset).kind {
+            CursorKind::Name { range } | CursorKind::Type { range } => range,
+            other => panic!("rename: edits with no name at {pos:?}: {other:?}"),
+        };
+        let old = cas_lang::name(&self.text[at]).into_owned();
+        let key = |p: lsp_types::Position| (p.line, p.character);
+        let mut previous: Option<lsp_types::Position> = None;
+        for edit in &edits {
+            self.check_range(edit.range, "rename edit");
+            assert_eq!(edit.new_text, new_name, "rename: {edit:?}");
+            let (s, e) = (edit.range.start, edit.range.end);
+            assert!(key(s) <= key(e), "rename: {edit:?}");
+            if let Some(p) = previous {
+                assert!(key(p) <= key(s), "rename: {edit:?} out of order or overlapping");
+            }
+            previous = Some(e);
+            let a = self.index.offset(ours(s), self.encoding);
+            let b = self.index.offset(ours(e), self.encoding);
+            let replaced = cas_lang::name(&self.text[a..b]);
+            assert_eq!(replaced, old.as_str(), "rename: {edit:?} is not over `{old}`");
+        }
+    }
+
     /// The position of the default sweep's offset `k` in the current text.
     fn sweep_position(&self, k: usize) -> Position {
         let offset = k * self.text.len() / (SWEEP - 1);
@@ -652,6 +861,15 @@ fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
                 session.signature_help(pos);
             }
             Step::Request { method: Method::Hover, pos, .. } => session.hover(pos),
+            Step::Request { method: Method::DocumentSymbol, .. } => session.document_symbol(),
+            Step::Request { method: Method::Definition, pos, .. } => session.definition(pos),
+            Step::Request { method: Method::References, pos, .. } => session.references(pos),
+            Step::Request { method: Method::PrepareRename, pos, .. } => {
+                session.prepare_rename(pos);
+            }
+            Step::Request { method: Method::Rename, pos, new_name, .. } => {
+                session.rename(pos, &new_name);
+            }
         }
     }
     Ok(())
@@ -682,12 +900,19 @@ fuzz_target!(|data: &[u8]| {
                     Method::Completion => session.completion(p),
                     Method::SignatureHelp => session.signature_help(p),
                     Method::Hover => session.hover(p),
-                    Method::SemanticTokensFull => unreachable!("not a range-taking request"),
+                    Method::Definition => session.definition(p),
+                    Method::References => session.references(p),
+                    Method::PrepareRename => session.prepare_rename(p),
+                    Method::Rename => session.rename(p, RENAMED),
+                    Method::SemanticTokensFull | Method::DocumentSymbol => {
+                        unreachable!("not a range-taking request")
+                    }
                 }
             }
             let edit = session.whole();
             session.apply_fixes(edit, &mut fixes);
             session.semantic_full();
+            session.document_symbol();
         }
     } else {
         let _ = script(&mut Unstructured::new(script_bytes), text, &mut fixes);

@@ -7,11 +7,14 @@ use lsp_types::{
     CodeActionKind, CodeActionOptions, CodeActionParams, CodeActionProviderCapability,
     CompletionItem, CompletionOptions, CompletionParams, CompletionResponse,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, PositionEncodingKind,
-    PublishDiagnosticsParams, SemanticTokensFullOptions, SemanticTokensOptions,
-    SemanticTokensParams, SemanticTokensRangeParams, SemanticTokensServerCapabilities,
-    ServerCapabilities, ServerInfo, SignatureHelpOptions, SignatureHelpParams,
+    DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams, HoverParams,
+    HoverProviderCapability, InitializeParams, InitializeResult, OneOf, PositionEncodingKind,
+    PublishDiagnosticsParams, ReferenceParams, RenameOptions, RenameParams,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
+    SemanticTokensRangeParams, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
+    SignatureHelpOptions, SignatureHelpParams, TextDocumentPositionParams,
     TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
+    WorkDoneProgressOptions,
 };
 use serde_json::Value;
 
@@ -20,6 +23,8 @@ use crate::completion;
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
 use crate::hover::hover;
+use crate::navigation;
+use crate::outline::document_symbols;
 use crate::semantic_tokens;
 use crate::signature_help::signature_help;
 
@@ -168,6 +173,25 @@ impl Server {
             },
             "textDocument/signatureHelp" => self.signature_help(id, request),
             "textDocument/hover" => self.hover(id, request),
+            "textDocument/documentSymbol" => {
+                match request.extract::<DocumentSymbolParams>(&method) {
+                    Ok((id, params)) => match self.documents.get(&params.text_document.uri) {
+                        Some(document) => Response::new_ok(
+                            id,
+                            DocumentSymbolResponse::Nested(document_symbols(
+                                document,
+                                self.encoding,
+                            )),
+                        ),
+                        None => Response::new_ok(id, Value::Null),
+                    },
+                    Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+                }
+            }
+            "textDocument/definition" => self.definition(id, request),
+            "textDocument/references" => self.references(id, request),
+            "textDocument/prepareRename" => self.prepare_rename(id, request),
+            "textDocument/rename" => self.rename(id, request),
             _ => error(
                 id,
                 ErrorCode::MethodNotFound,
@@ -230,6 +254,85 @@ impl Server {
         }
     }
 
+    /// `textDocument/definition` (CAS-DOC-61 §9); null for a document not
+    /// open.
+    fn definition(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<GotoDefinitionParams>("textDocument/definition") {
+            Ok((id, params)) => {
+                let at = params.text_document_position_params;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => Response::new_ok(
+                        id,
+                        navigation::definition(document, at.position, self.encoding),
+                    ),
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
+    /// `textDocument/references` (CAS-DOC-61 §9); null for a document not
+    /// open.
+    fn references(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<ReferenceParams>("textDocument/references") {
+            Ok((id, params)) => {
+                let at = params.text_document_position;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => Response::new_ok(
+                        id,
+                        navigation::references(
+                            document,
+                            at.position,
+                            params.context.include_declaration,
+                            self.encoding,
+                        ),
+                    ),
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
+    /// `textDocument/prepareRename` (CAS-DOC-61 §9); null for a document not
+    /// open.
+    fn prepare_rename(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<TextDocumentPositionParams>("textDocument/prepareRename") {
+            Ok((id, at)) => match self.documents.get(&at.text_document.uri) {
+                Some(document) => Response::new_ok(
+                    id,
+                    navigation::prepare_rename(document, at.position, self.encoding),
+                ),
+                None => Response::new_ok(id, Value::Null),
+            },
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
+    /// `textDocument/rename` (CAS-DOC-61 §9): a refusal is `RequestFailed`;
+    /// null for a document not open.
+    fn rename(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<RenameParams>("textDocument/rename") {
+            Ok((id, params)) => {
+                let at = params.text_document_position;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => match navigation::rename(
+                        document,
+                        at.position,
+                        &params.new_name,
+                        self.encoding,
+                    ) {
+                        Ok(edit) => Response::new_ok(id, edit),
+                        Err(refusal) => error(id, ErrorCode::RequestFailed, &refusal),
+                    },
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
     /// Picks the position encoding and gives the capabilities (CAS-DOC-61 §3).
     fn initialize(&mut self, params: &InitializeParams) -> InitializeResult {
         let utf8 = params
@@ -283,6 +386,13 @@ impl Server {
                     ..SignatureHelpOptions::default()
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
+                document_symbol_provider: Some(OneOf::Left(true)),
+                definition_provider: Some(OneOf::Left(true)),
+                references_provider: Some(OneOf::Left(true)),
+                rename_provider: Some(OneOf::Right(RenameOptions {
+                    prepare_provider: Some(true),
+                    work_done_progress_options: WorkDoneProgressOptions::default(),
+                })),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {

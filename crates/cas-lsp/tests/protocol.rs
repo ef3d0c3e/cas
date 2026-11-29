@@ -30,7 +30,11 @@ fn initialize_result(encoding: &str) -> Value {
                 },
                 "completionProvider": { "triggerCharacters": [":"], "resolveProvider": true },
                 "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
-                "hoverProvider": true
+                "hoverProvider": true,
+                "documentSymbolProvider": true,
+                "definitionProvider": true,
+                "referencesProvider": true,
+                "renameProvider": { "prepareProvider": true }
             },
             "serverInfo": { "name": "cas-lsp", "version": env!("CARGO_PKG_VERSION") }
         }

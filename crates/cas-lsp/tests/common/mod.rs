@@ -79,6 +79,15 @@ pub(crate) fn open(server: &mut Server, uri: &str, text: &str) -> Vec<Value> {
     )
 }
 
+/// An LSP range from `(line, character)` pairs, as JSON.
+#[allow(dead_code)] // Used by tests/outline.rs and tests/navigation.rs only.
+pub(crate) fn span(start: (u32, u32), end: (u32, u32)) -> Value {
+    json!({
+        "start": { "line": start.0, "character": start.1 },
+        "end": { "line": end.0, "character": end.1 }
+    })
+}
+
 /// The `data` of a semantic tokens answer, decoded from the relative
 /// encoding into `(line, start, length, type, modifiers)` tuples.
 #[allow(dead_code)] // Used by tests/semantic_tokens.rs only.
