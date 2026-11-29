@@ -1,5 +1,6 @@
-//! The built `cas-lsp` over stdio (CAS-DOC-61 §11): initialize, initialized,
-//! didOpen, codeAction, shutdown and exit, then exit status 0. Every wait is
+//! The built `cas-lsp` over stdio (CAS-DOC-61 §11, §21): initialize,
+//! initialized, didOpen, codeAction, a run, a cancelled spin, shutdown while a
+//! spin runs and exit, then exit status 0. Every wait is
 //! bounded: a stuck server is killed and the test fails in about 20 s
 //! instead of hanging the job (C0078).
 
@@ -68,6 +69,7 @@ fn receive(messages: &Receiver<Value>, child: &mut Child, waiting_for: &str) -> 
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One session, from initialize to exit.
 fn a_session_over_stdio() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_cas-lsp"))
         .stdin(Stdio::piped())
@@ -124,12 +126,66 @@ fn a_session_over_stdio() {
     assert_eq!(answer["id"], 2, "{answer}");
     assert_eq!(answer["result"][0]["title"], "Insert `0`", "{answer}");
 
+    // A run and its answer, then the spin (§23) in a second document,
+    // cancelled at once: its flag is per job, so it answers -32800 whether
+    // it had started or not (§18).
+    let run = "file:///run.cas";
+    let spin = "file:///spin.cas";
+    for (uri, text) in [
+        (run, "1/2"),
+        (spin, "begin k := 0; while true do k := k + 1 end; k end"),
+    ] {
+        send(
+            &mut stdin,
+            &json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+                "textDocument": { "uri": uri, "languageId": "cas", "version": 1, "text": text }
+            } }),
+        );
+        let published = receive(&messages, &mut child, "publishDiagnostics");
+        assert_eq!(published["params"]["uri"], uri, "{published}");
+    }
     send(
         &mut stdin,
-        &json!({ "jsonrpc": "2.0", "id": 3, "method": "shutdown" }),
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "cas/run",
+                 "params": { "textDocument": { "uri": run } } }),
+    );
+    let answer = receive(&messages, &mut child, "cas/run response");
+    assert_eq!(answer["id"], 3, "{answer}");
+    assert_eq!(answer["result"]["stopped"], Value::Null, "{answer}");
+    assert_eq!(
+        answer["result"]["statements"][0]["result"]["input"], "1/2",
+        "{answer}"
+    );
+    send(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "id": 4, "method": "cas/run",
+                 "params": { "textDocument": { "uri": spin } } }),
+    );
+    send(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "method": "$/cancelRequest", "params": { "id": 4 } }),
+    );
+    let answer = receive(&messages, &mut child, "cancelled cas/run response");
+    assert_eq!(answer["id"], 4, "{answer}");
+    assert_eq!(answer["error"]["code"], -32800, "{answer}");
+    assert_eq!(
+        answer["error"]["data"]["stopped"], "interrupted",
+        "{answer}"
+    );
+
+    // Shutdown while the spin runs again: answered at once, the spin
+    // stopped; exit then ends the process without waiting for the worker.
+    send(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "id": 5, "method": "cas/run",
+                 "params": { "textDocument": { "uri": spin } } }),
+    );
+    send(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "id": 6, "method": "shutdown" }),
     );
     let answer = receive(&messages, &mut child, "shutdown response");
-    assert_eq!(answer["id"], 3, "{answer}");
+    assert_eq!(answer["id"], 6, "{answer}");
     assert_eq!(answer["result"], Value::Null, "{answer}");
     send(&mut stdin, &json!({ "jsonrpc": "2.0", "method": "exit" }));
     drop(stdin);

@@ -68,7 +68,7 @@ pub(crate) fn request(server: &mut Server, method: &str, params: Value) -> Value
 
 /// Sends a request that `handle` does not answer (a run or a reset) and
 /// gives its id.
-#[allow(dead_code)] // Used by tests/run.rs only.
+#[allow(dead_code)] // Used by tests/run.rs and tests/threads.rs only.
 pub(crate) fn queue(server: &mut Server, method: &str, params: Value) -> i32 {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let out = server.handle(Message::Request(Request::new(
@@ -166,11 +166,13 @@ pub(crate) fn decode(data: &Value) -> Vec<(u64, u64, u64, u64, u64)> {
 }
 
 /// The mismatches of one test, reported together by [`Golden::finish`].
+#[allow(dead_code)] // Unused by tests/threads.rs.
 #[derive(Debug, Default)]
 pub(crate) struct Golden {
     wrong: Vec<String>,
 }
 
+#[allow(dead_code)] // Unused by tests/threads.rs.
 impl Golden {
     /// Records a mismatch of `case` when `got` is not `expected`.
     pub(crate) fn check(&mut self, case: &str, got: &Value, expected: &Value) {
