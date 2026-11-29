@@ -286,7 +286,7 @@ fn a_shown_value_prints_again() {
         .context()
         .eval(&lowered.statements[0].expr)
         .expect("a value");
-    let e = power_order(&e, false);
+    let e = power_order(&e, session.context().increasing_power());
     assert_eq!(
         crate::latex(&value.expr, names, value.balls, usize::MAX),
         crate::latex(&e, names, balls, usize::MAX)
