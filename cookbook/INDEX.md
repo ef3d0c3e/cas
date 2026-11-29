@@ -143,3 +143,4 @@ C0139 | Headless Neovim LSP: a cancelled request's answer is seen via client.req
 C0140 | Session interrupt tests: thread + recv_timeout, cfg(test) hook for between statements | interrupt,session,test,thread,timeout,cas-lang | 2026-11-29 | 2.4/T4 | T4.c1 3bbb5c8b, 9a31870f
 C0141 | Threaded server tests with no timing: stop right after queuing, accept interrupted or notRun | lsp,thread,test,cancel,interrupt,timing,cas-lsp | 2026-11-29 | 2.4/T5 | T5.c2 d1ec1602
 C0142 | Seeded fuzz target: costly work behind script bytes only, not the empty-script default | fuzz,libfuzzer,seed,inited,lsp,ci | 2026-11-29 | 2.4/T7 | Fuzz 46303481332, 46309118476
+C0143 | Headless Neovim LSP checks: 'eol' shifts end-of-source diagnostics, hints need a window, null is vim.NIL | neovim,lsp,headless,ci,inlay-hints,diagnostics | 2026-11-29 | 2.4/T8 | T8.c1 89e159e9, CI 46314508752
