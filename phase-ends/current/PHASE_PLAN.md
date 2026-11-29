@@ -125,3 +125,4 @@ Approved: 2026-11-29   Planner: claude-opus-5-5/xhigh   Plan-hash: fd73e16cd2ef2
 - 2026-11-30 router: T11 next -> done
 - 2026-11-30 partner: T9 next -> queued — the final gate waits for T12 (CAS-690), which has not run
 - 2026-11-30 partner: T12 queued -> next — T12 runs before the final gate T9 (R205)
+- 2026-11-30 partner: T9 back to queued a second time and T12 set next: the router promoted T9 over T12 because T12 is not in T9's deps; T9 runs only after T12 is done
