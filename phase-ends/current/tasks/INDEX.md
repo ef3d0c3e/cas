@@ -9,3 +9,4 @@ T6 | done | completion and signature help | - | tasks/T6.md | logs/T6.md | -
 T7 | done | hover over builtins and user names | - | tasks/T7.md | logs/T7.md | R2.3-001,R2.3-002
 T8 | done | document symbols, go to definition, references and rename | - | tasks/T8.md | logs/T8.md | -
 T9 | done | TextMate grammar and thin VS Code client, with their CI job | - | tasks/T9.md | logs/T9.md | -
+T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T10.md | logs/T10.md | -
