@@ -27,7 +27,9 @@ fn initialize_result(encoding: &str) -> Value {
                     },
                     "full": true,
                     "range": true
-                }
+                },
+                "completionProvider": { "triggerCharacters": [":"], "resolveProvider": true },
+                "signatureHelpProvider": { "triggerCharacters": ["(", ","] }
             },
             "serverInfo": { "name": "cas-lsp", "version": env!("CARGO_PKG_VERSION") }
         }

@@ -6,11 +6,13 @@
 //! is all the `cas-lsp` binary calls. Nothing is evaluated.
 
 mod code_action;
+mod completion;
 mod convert;
 mod diagnostics;
 mod documents;
 mod semantic_tokens;
 mod server;
+mod signature_help;
 
 use std::process::ExitCode;
 

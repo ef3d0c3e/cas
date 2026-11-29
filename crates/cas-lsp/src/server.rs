@@ -5,18 +5,22 @@ use cas_lang::analysis::lines::Encoding;
 use lsp_server::{ErrorCode, ExtractError, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     CodeActionKind, CodeActionOptions, CodeActionParams, CodeActionProviderCapability,
+    CompletionItem, CompletionOptions, CompletionParams, CompletionResponse,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     InitializeParams, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams,
     SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
     SemanticTokensRangeParams, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
+    SignatureHelpOptions, SignatureHelpParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextDocumentSyncOptions,
 };
 use serde_json::Value;
 
 use crate::code_action::code_actions;
+use crate::completion;
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
 use crate::semantic_tokens;
+use crate::signature_help::signature_help;
 
 /// Where the server is in the protocol's lifecycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -156,11 +160,55 @@ impl Server {
                     Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
                 }
             }
+            "textDocument/completion" => self.completion(id, request),
+            "completionItem/resolve" => match request.extract::<CompletionItem>(&method) {
+                Ok((id, item)) => Response::new_ok(id, completion::resolve(item)),
+                Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+            },
+            "textDocument/signatureHelp" => self.signature_help(id, request),
             _ => error(
                 id,
                 ErrorCode::MethodNotFound,
                 &format!("unknown method {method}"),
             ),
+        }
+    }
+
+    /// `textDocument/completion` (CAS-DOC-61 §6); null for a document not open.
+    fn completion(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<CompletionParams>("textDocument/completion") {
+            Ok((id, params)) => {
+                let at = params.text_document_position;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => Response::new_ok(
+                        id,
+                        CompletionResponse::List(completion::completion(
+                            document,
+                            at.position,
+                            self.encoding,
+                        )),
+                    ),
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+        }
+    }
+
+    /// `textDocument/signatureHelp` (CAS-DOC-61 §7); null for a document not
+    /// open.
+    fn signature_help(&self, id: RequestId, request: Request) -> Response {
+        match request.extract::<SignatureHelpParams>("textDocument/signatureHelp") {
+            Ok((id, params)) => {
+                let at = params.text_document_position_params;
+                match self.documents.get(&at.text_document.uri) {
+                    Some(document) => {
+                        Response::new_ok(id, signature_help(document, at.position, self.encoding))
+                    }
+                    None => Response::new_ok(id, Value::Null),
+                }
+            }
+            Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
         }
     }
 
@@ -207,6 +255,15 @@ impl Server {
                         },
                     ),
                 ),
+                completion_provider: Some(CompletionOptions {
+                    trigger_characters: Some(vec![":".to_owned()]),
+                    resolve_provider: Some(true),
+                    ..CompletionOptions::default()
+                }),
+                signature_help_provider: Some(SignatureHelpOptions {
+                    trigger_characters: Some(vec!["(".to_owned(), ",".to_owned()]),
+                    ..SignatureHelpOptions::default()
+                }),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {

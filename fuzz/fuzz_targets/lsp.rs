@@ -3,11 +3,12 @@
 //! the text before it (cut to 16 KiB, lossy UTF-8) is opened, and the bytes
 //! after it are a script read through `Unstructured`: whether `utf-8` is
 //! offered, then up to 8 steps, each a full-text edit or a request
-//! (codeAction, semanticTokens/full or /range) at positions near the text
-//! (three in four) or anywhere. An empty script runs the default sweep: in
-//! both encodings, 16 evenly spaced offsets that cycle through the
-//! range-taking requests (offset k: codeAction at k when k is even,
-//! semanticTokens/range over offsets k..k+1 when odd), then codeAction over
+//! (codeAction, semanticTokens/full or /range, completion, signatureHelp)
+//! at positions near the text (three in four) or anywhere. An empty script
+//! runs the default sweep: in both encodings, 16 evenly spaced offsets that
+//! cycle through the position-taking requests (offset k, by k mod 4:
+//! codeAction at k, semanticTokens/range over offsets k..k+1, completion at
+//! k, signatureHelp at k), then codeAction over
 //! the whole document and semanticTokens/full, each whole-document request
 //! at most once per version and at most 32 requests per server. T4: no panic; exactly one
 //! response per request, with its id, a result or an error the page names;
@@ -21,18 +22,27 @@
 //! of length > 0 within one line of the text (line below the line count,
 //! start + length at most the line's length), type < 9 and modifier bits
 //! < 8; a range answer's tokens are among the full answer's of the same
-//! version (fetched once per version if needed). Lines and lengths are
-//! recomputed from the target's own copy of the text.
+//! version (fetched once per version if needed). T6: every completion
+//! item's edit lies in the text, its range contains the position (as the
+//! server clamps it) and its new text is the label; the first item a
+//! session gets is resolved once and keeps its label; every signature's
+//! parameter offsets lie in its label, `activeSignature` is below the
+//! count, and each `activeParameter` is below the parameter count p, or is
+//! p exactly when the argument n (the target's own `cursor`) is >= p and
+//! the last parameter is no spread (`...`), or is absent when p = 0. Lines
+//! and lengths are recomputed from the target's own copy of the text.
 #![no_main]
 
 use arbitrary::{Result, Unstructured};
+use cas_lang::analysis::cursor::cursor;
 use cas_lang::analysis::lines::{Encoding, LineIndex, Position};
 use cas_lsp::Server;
 use libfuzzer_sys::fuzz_target;
 use lsp_server::{Message, Notification, Request, RequestId};
 use lsp_types::{
-    CodeActionOrCommand, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams, Range,
-    SemanticTokens, TextEdit,
+    CodeActionOrCommand, CompletionItem, CompletionResponse, CompletionTextEdit, InitializeResult,
+    ParameterLabel, PositionEncodingKind, PublishDiagnosticsParams, Range, SemanticTokens,
+    SignatureHelp, TextEdit,
 };
 use serde_json::{Value, json};
 
@@ -65,21 +75,34 @@ const URI: &str = "file:///fuzz.cas";
 const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
 
 /// A request the server answers so far: codeAction in T4, semantic tokens
-/// in T5, and each later task adds its own.
+/// in T5, completion and signature help in T6, and each later task adds its
+/// own.
 #[derive(Clone, Copy, Debug)]
 enum Method {
     CodeAction,
     SemanticTokensFull,
     SemanticTokensRange,
+    Completion,
+    SignatureHelp,
 }
 
 impl Method {
-    const ALL: [Method; 3] =
-        [Method::CodeAction, Method::SemanticTokensFull, Method::SemanticTokensRange];
+    const ALL: [Method; 5] = [
+        Method::CodeAction,
+        Method::SemanticTokensFull,
+        Method::SemanticTokensRange,
+        Method::Completion,
+        Method::SignatureHelp,
+    ];
 
     /// The requests that take a position or a range, which the default
     /// sweep cycles through.
-    const RANGED: [Method; 2] = [Method::CodeAction, Method::SemanticTokensRange];
+    const RANGED: [Method; 4] = [
+        Method::CodeAction,
+        Method::SemanticTokensRange,
+        Method::Completion,
+        Method::SignatureHelp,
+    ];
 }
 
 /// A decoded semantic token: line, start, length, type, modifier bits.
@@ -145,6 +168,11 @@ fn range_json(start: Position, end: Position) -> Value {
     })
 }
 
+/// An LSP position as JSON.
+fn pos_json(p: Position) -> Value {
+    json!({ "line": p.line, "character": p.character })
+}
+
 /// An LSP position as a line index one.
 fn ours(p: lsp_types::Position) -> Position {
     Position { line: p.line, character: p.character }
@@ -164,6 +192,8 @@ struct Session {
     whole: Option<i32>,
     /// The semanticTokens/full answer of a version.
     full: Option<(i32, Vec<Token>)>,
+    /// Whether a completion item was resolved.
+    resolved: bool,
 }
 
 impl Session {
@@ -181,6 +211,7 @@ impl Session {
             requests: 0,
             whole: None,
             full: None,
+            resolved: false,
         };
         let capabilities = if utf8_offered {
             json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } })
@@ -430,6 +461,96 @@ impl Session {
         }
     }
 
+    /// A completion at `pos`: each item's edit lies in the text, its range
+    /// contains the position as the server clamps it, its new text is the
+    /// label. The session's first item is resolved, once.
+    fn completion(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "position": pos_json(pos) });
+        let Some(result) = self.request("textDocument/completion", params) else {
+            return;
+        };
+        let answer: Option<CompletionResponse> =
+            serde_json::from_value(result).expect("completion");
+        let items = match answer {
+            Some(CompletionResponse::List(list)) => list.items,
+            Some(CompletionResponse::Array(items)) => items,
+            None => return,
+        };
+        let at = self.index.position(self.index.offset(pos, self.encoding), self.encoding);
+        let at = (at.line, at.character);
+        for item in &items {
+            let Some(CompletionTextEdit::Edit(edit)) = &item.text_edit else {
+                panic!("completion: {item:?} has no plain edit");
+            };
+            self.check_range(edit.range, "completion edit");
+            let (s, e) = (edit.range.start, edit.range.end);
+            let (s, e) = ((s.line, s.character), (e.line, e.character));
+            assert!(s <= at && at <= e, "completion: {edit:?} does not hold {pos:?}");
+            assert_eq!(edit.new_text, item.label, "completion: {item:?}");
+        }
+        if let Some(first) = items.into_iter().next() {
+            if !self.resolved && self.requests < REQUESTS {
+                self.resolved = true;
+                let label = first.label.clone();
+                let sent = serde_json::to_value(first).expect("completion item");
+                if let Some(result) = self.request("completionItem/resolve", sent) {
+                    let item: CompletionItem = serde_json::from_value(result).expect("resolve");
+                    assert_eq!(item.label, label, "resolve: the label");
+                }
+            }
+        }
+    }
+
+    /// A signatureHelp at `pos`: parameter offsets in the label, the active
+    /// signature below the count, each active parameter by §7's rule.
+    fn signature_help(&mut self, pos: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "position": pos_json(pos) });
+        let Some(result) = self.request("textDocument/signatureHelp", params) else {
+            return;
+        };
+        let help: Option<SignatureHelp> =
+            serde_json::from_value(result).expect("signatureHelp");
+        let Some(help) = help else {
+            return;
+        };
+        let offset = self.index.offset(pos, self.encoding);
+        let call = cursor(&cas_lang::parse(&self.text), offset).call;
+        let n = call.expect("signatureHelp: an answer with no call").argument;
+        assert!(!help.signatures.is_empty(), "signatureHelp: no signature");
+        let active = help.active_signature.expect("signatureHelp: no activeSignature");
+        assert!((active as usize) < help.signatures.len(), "signatureHelp: {active}");
+        for s in &help.signatures {
+            let label: Vec<u16> = s.label.encode_utf16().collect();
+            let parameters = s.parameters.as_deref().unwrap_or_default();
+            let mut last = None;
+            for p in parameters {
+                let ParameterLabel::LabelOffsets([a, b]) = p.label else {
+                    panic!("signatureHelp: {p:?} is not offsets");
+                };
+                assert!(a <= b && (b as usize) <= label.len(), "signatureHelp: {p:?} in {s:?}");
+                last = Some(String::from_utf16_lossy(&label[a as usize..b as usize]));
+            }
+            let p = parameters.len();
+            let spread = last.is_some_and(|l| l.ends_with("..."));
+            match s.active_parameter {
+                None => assert_eq!(p, 0, "signatureHelp: no activeParameter in {s:?}"),
+                Some(a) => {
+                    let a = a as usize;
+                    assert!(
+                        a < p || (a == p && n >= p && !spread),
+                        "signatureHelp: activeParameter {a} of {p} at argument {n}: {s:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// The position of the default sweep's offset `k` in the current text.
     fn sweep_position(&self, k: usize) -> Position {
         let offset = k * self.text.len() / (SWEEP - 1);
@@ -496,6 +617,10 @@ fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
             Step::Request { method: Method::SemanticTokensRange, pos, end, .. } => {
                 session.semantic_range(pos, end);
             }
+            Step::Request { method: Method::Completion, pos, .. } => session.completion(pos),
+            Step::Request { method: Method::SignatureHelp, pos, .. } => {
+                session.signature_help(pos);
+            }
         }
     }
     Ok(())
@@ -523,6 +648,8 @@ fuzz_target!(|data: &[u8]| {
                         let q = session.sweep_position(k + 1);
                         session.semantic_range(p, q);
                     }
+                    Method::Completion => session.completion(p),
+                    Method::SignatureHelp => session.signature_help(p),
                     Method::SemanticTokensFull => unreachable!("not a range-taking request"),
                 }
             }
