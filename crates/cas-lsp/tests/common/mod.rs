@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use cas_lsp::Server;
+use cas_lsp::{Runs, Server};
 use lsp_server::{Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
 
@@ -23,8 +23,23 @@ pub(crate) fn initialize_params(encodings: Option<&[&str]>) -> Value {
 }
 
 /// A server through `initialize` (offering `encodings`) and `initialized`.
+#[allow(dead_code)] // tests/run.rs uses `init_inline` instead.
 pub(crate) fn init(encodings: Option<&[&str]>) -> Server {
-    let mut server = Server::new();
+    initialized(Server::new(), encodings)
+}
+
+/// [`init`] of a server that runs documents inline, in `settle`.
+#[allow(dead_code)] // Used by tests/run.rs only.
+pub(crate) fn init_inline(encodings: Option<&[&str]>) -> Server {
+    let runs = Runs {
+        inline: true,
+        ..Runs::default()
+    };
+    initialized(Server::with_runs(runs), encodings)
+}
+
+/// `server` through `initialize` (offering `encodings`) and `initialized`.
+fn initialized(mut server: Server, encodings: Option<&[&str]>) -> Server {
     let answer = request(&mut server, "initialize", initialize_params(encodings));
     assert!(answer.get("result").is_some(), "initialize: {answer}");
     assert!(notify(&mut server, "initialized", json!({})).is_empty());
@@ -49,6 +64,43 @@ pub(crate) fn request(server: &mut Server, method: &str, params: Value) -> Value
     let mut value = serde_json::to_value(&response).unwrap();
     value.as_object_mut().unwrap().remove("id");
     value
+}
+
+/// Sends a request that `handle` does not answer (a run or a reset) and
+/// gives its id.
+#[allow(dead_code)] // Used by tests/run.rs only.
+pub(crate) fn queue(server: &mut Server, method: &str, params: Value) -> i32 {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let out = server.handle(Message::Request(Request::new(
+        RequestId::from(id),
+        method.to_owned(),
+        params,
+    )));
+    assert!(out.is_empty(), "{method}: answered in handle: {out:?}");
+    id
+}
+
+/// Settles an inline server and gives the response to `id` without the id,
+/// asserting that it is all `settle` gives.
+#[allow(dead_code)] // Used by tests/run.rs only.
+pub(crate) fn settled(server: &mut Server, id: i32) -> Value {
+    let out = server.settle();
+    assert_eq!(out.len(), 1, "settle: {out:?}");
+    let Some(Message::Response(response)) = out.into_iter().next() else {
+        panic!("settle: the answer is not a response");
+    };
+    assert_eq!(response.id, RequestId::from(id), "settle");
+    let mut value = serde_json::to_value(&response).unwrap();
+    value.as_object_mut().unwrap().remove("id");
+    value
+}
+
+/// A run or a reset: no answer from `handle`, then exactly one from
+/// `settle`, given without the id (CAS-DOC-61 §21).
+#[allow(dead_code)] // Used by tests/run.rs only.
+pub(crate) fn run(server: &mut Server, method: &str, params: Value) -> Value {
+    let id = queue(server, method, params);
+    settled(server, id)
 }
 
 /// Sends a notification and gives the parameters of the

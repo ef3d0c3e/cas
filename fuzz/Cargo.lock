@@ -47,6 +47,7 @@ name = "cas-lsp"
 version = "0.1.0"
 dependencies = [
  "cas-lang",
+ "crossbeam-channel",
  "lsp-server",
  "lsp-types",
  "serde_json",

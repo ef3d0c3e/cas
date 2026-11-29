@@ -34,7 +34,8 @@ fn initialize_result(encoding: &str) -> Value {
                 "documentSymbolProvider": true,
                 "definitionProvider": true,
                 "referencesProvider": true,
-                "renameProvider": { "prepareProvider": true }
+                "renameProvider": { "prepareProvider": true },
+                "experimental": { "cas": { "version": 1 } }
             },
             "serverInfo": { "name": "cas-lsp", "version": env!("CARGO_PKG_VERSION") }
         }

@@ -15,6 +15,7 @@ cas-num = { path = "crates/cas-num" }
 cas-core = { path = "crates/cas-core" }
 cas-lang = { path = "crates/cas-lang" }
 cas-poly = { path = "crates/cas-poly" }
+crossbeam-channel = "0.5.17"
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
 foldhash = { version = "0.2.0", default-features = false }
