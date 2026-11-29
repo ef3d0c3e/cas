@@ -192,6 +192,10 @@ fn departures() {
         // 2*(y+1)*(x^2*y-x^2-1), the sweep's shrunk input (2.1 T7): giac
         // misses a factor in y alone.
         ("is_irreducible((-2)+(-2)*y+(-2)*x^2+2*x^2*y^2)", "1", "0"),
+        // A power of a polynomial in x and y, the sweep's shrunk input
+        // (CAS-689): giac's 1 is wrong.
+        ("is_irreducible((x*y-2)^2)", "1", "0"),
+        ("is_irreducible((x+y)^2)", "1", "0"),
     ];
     let mut wrong = Vec::new();
     for (input, answer, decided) in cases {
@@ -324,6 +328,56 @@ fn gcd_y(a: Vec<i128>, b: Vec<i128>) -> Vec<i128> {
     a
 }
 
+/// Whether the polynomial in `x`, `y` is a constant times `q^2`, `q` with
+/// both `x` and `y` (CAS-689). Exponents below 3 make `q` of degree at most
+/// 1 in each, `q = a + b x + c y + d x y`, and the corners of `q^2` are
+/// `a^2`, `b^2`, `c^2`, `d^2`, so `|a|..|d| <= 2` once the content is out.
+fn square_in_x_and_y(p: &Terms) -> bool {
+    let mut grid = [[0i128; 3]; 3];
+    for (e, &c) in p {
+        grid[e[0] as usize][e[1] as usize] += i128::from(c);
+    }
+    let content = grid.iter().flatten().fold(0i128, |g, &c| {
+        let (mut g, mut c) = (g, c.abs());
+        while c != 0 {
+            (g, c) = (c, g % c);
+        }
+        g
+    });
+    if content == 0 {
+        return false;
+    }
+    let range = -2i128..=2;
+    for a in range.clone() {
+        for b in range.clone() {
+            for c in range.clone() {
+                for d in range.clone() {
+                    if d == 0 && (b == 0 || c == 0) {
+                        continue;
+                    }
+                    let q = [[a, c], [b, d]];
+                    let mut square = [[0i128; 3]; 3];
+                    for (i, j, k, l) in pairs() {
+                        square[i + k][j + l] += q[i][j] * q[k][l];
+                    }
+                    let same = |sign: i128| {
+                        (0..3).all(|i| (0..3).all(|j| square[i][j] * content == sign * grid[i][j]))
+                    };
+                    if same(1) || same(-1) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Every pair of positions `(i, j)`, `(k, l)` of a 2x2 grid.
+fn pairs() -> impl Iterator<Item = (usize, usize, usize, usize)> {
+    (0..16).map(|n| (n & 1, (n >> 1) & 1, (n >> 2) & 1, (n >> 3) & 1))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
@@ -373,9 +427,10 @@ proptest! {
         let Some(giac) = giac() else {
             return Ok(());
         };
-        // A factor in y alone, as in x*y, x*y+x and (y+1)*(x^2*y-x^2-1):
+        // A factor in y alone, as in x*y, x*y+x and (y+1)*(x^2*y-x^2-1),
+        // or a square of a polynomial in x and y, as (x*y-2)^2 (CAS-689):
         // giac's 1 there is wrong (README departure).
-        if y_content(&p) {
+        if y_content(&p) || square_in_x_and_y(&p) {
             return Ok(());
         }
         let input = format!("is_irreducible({})", text(&p));

@@ -116,6 +116,9 @@ fn agrees_with_lowering() {
         "f(x) := x^2 when x > 0",
         "f(n) := n*f(n - 1) when n > 0",
         "f(x, n = 1) := x^n",
+        // CAS-688: a lambda in a rule head is a value.
+        "f(x-> n = 1) := x^n",
+        "f(x -> x + c) := c",
         "f(x, xs...) := g(xs...) + h(xs)",
         "f(n :: integer) := n",
         "f(a)(b) := a b",

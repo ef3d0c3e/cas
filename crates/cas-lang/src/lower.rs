@@ -1373,9 +1373,16 @@ impl Lowerer<'_> {
         self.parameters
             .extend(parameters.iter().filter_map(|(p, _)| p.as_symbol()));
         let parameters = apply(Symbol::LIST, parameters, self::range(&params));
-        // A block in the body is a scope of its own.
+        // A block in the body is a scope of its own. In a rule's head the
+        // lambda is a value, matched as written: its body's names are not
+        // pattern variables (CAS-688, CAS-DOC-60 §4).
         let scope = self.scope.take();
-        let body = self.expr(&body);
+        let mode = if self.mode == Mode::Parameters {
+            Mode::Value
+        } else {
+            self.mode
+        };
+        let body = self.in_mode(mode, |l| l.expr(&body));
         self.scope = scope;
         self.parameters.truncate(outer);
         apply(Symbol::FUNCTION, vec![parameters, body], range)

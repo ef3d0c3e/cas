@@ -209,11 +209,16 @@ list and one not monic left (giac errs on both); `factor_xn`,
 `homogeneize` of a list stay (giac echoes them); `bezoutian` with a
 variable stays (giac errs); `is_irreducible(x*y)`, `(x*y+x)` and
 `(2*(y+1)*(x^2*y-x^2-1))` are 0, where giac's 1 is wrong (it misses a factor
-in `y` alone); and `is_irreducible(... mod 7)` is giac's 1, as the
+in `y` alone); `is_irreducible((x*y-2)^2)` and `((x+y)^2)` are 0, where giac's
+1 is wrong: it answers 1 on a constant times a power of a polynomial in two or
+more variables, `(x-2*y)^2`, `(x*y-2)^3`, `(x+y)^4`, `(x+y+z)^2`, and is right
+on univariate powers and on products of distinct factors (CAS-689); and `is_irreducible(... mod 7)` is giac's 1, as the
 language does not read `mod`. Random inputs, 128 cases a run, go to
 `fcoeff`, `total_degree`, `homogeneize` and `is_irreducible`; the last skips
 polynomials in `x` whose content is a polynomial in `y` of positive degree,
-such as `x*y+x`, where giac's 1 is the departure above.
+such as `x*y+x`, and constants times the square of a polynomial in both `x`
+and `y`, such as `(x*y-2)^2` (the only powers its exponents below 3 allow),
+where giac's 1 is the departure above.
 
 `tests/groebner_two.rs`, Gröbner tools II (CAS-541, CAS-542): giac's
 `in_ideal` and `gbasis_vars` compared exactly, `syzygy`'s generators as

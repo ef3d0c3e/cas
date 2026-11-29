@@ -179,6 +179,18 @@ fn lambda_parameters() {
         ]
     );
     assert_eq!(sites("h := t -> t", "t"), [(5, 6)]);
+    // CAS-688: a lambda in a rule head binds its own parameters only; the
+    // rule binds none, and `n` is a global.
+    assert_eq!(
+        describe("f(x-> n = 1) := x^n"),
+        [
+            "f= Function Document 0..19",
+            "x= Parameter Lambda 2..11",
+            "n Variable Document 0..19",
+            "x Variable Document 0..19",
+            "n Variable Document 0..19"
+        ]
+    );
 }
 
 #[test]

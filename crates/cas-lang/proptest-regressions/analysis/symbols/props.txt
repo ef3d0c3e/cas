@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 74263f245f22e55faa7cfdfff44b2672e82f9cfdb9b5eefd6ed252001ee7fcfb # shrinks to lines = ["x := 1", "f(a)(b) := a b"]
+cc 70357a7f21effdb874eb31ceb74e9d7d6302c81dc7921938d67ea44d28143f90 # shrinks to lines = ["f(x, n = 1) := x^n", "x := 1"], which = Index(0), at = Index(2912643801112034466), op = 2, cut = 1, piece = "->"
