@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use crate::analysis::cursor::token_at;
-use crate::lower::{arguments, assigned_names, has_statements, name_of, range};
+use crate::lower::{arguments, assigned_names, has_statements, is_value, name_of, range};
 use crate::names::{Names, SyntaxForm, Target, TypeName};
 use crate::parser::Parse;
 use crate::syntax::{SyntaxKind as K, SyntaxNode};
@@ -124,6 +124,19 @@ impl SymbolKind {
             self,
             SymbolKind::Function | SymbolKind::Variable | SymbolKind::Parameter | SymbolKind::Local
         )
+    }
+
+    /// Whether it is a value rather than a function: a builtin value
+    /// (lowering's `is_value`: the `CONSTANT` attribute, true, false, null,
+    /// undefined and the infinities) or the imaginary unit. Commands,
+    /// settings such as `Digits` and the rest are not.
+    #[must_use]
+    pub fn is_value(self) -> bool {
+        match self {
+            SymbolKind::Builtin(s) => is_value(s),
+            SymbolKind::Imaginary => true,
+            _ => false,
+        }
     }
 
     fn of(target: &Target) -> SymbolKind {

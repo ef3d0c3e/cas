@@ -349,6 +349,35 @@ fn reserved_targets() {
 }
 
 #[test]
+fn is_value() {
+    let text = "pi + inf + infinity + true + i + sin(x) + Digits; call(f); g(y :: real) := y";
+    let s = index(text);
+    for (word, value) in [
+        ("pi", true),
+        ("inf", true),
+        ("infinity", true),
+        ("true", true),
+        ("i", true),
+        ("sin", false),
+        ("Digits", false),
+        ("call", false),
+        ("real", false),
+        ("x", false),
+        ("y", false),
+    ] {
+        assert_eq!(symbol(&s, text, word).kind.is_value(), value, "{word}");
+    }
+    assert!(!SymbolKind::Planned.is_value());
+    for kind in [
+        SymbolKind::Function,
+        SymbolKind::Variable,
+        SymbolKind::Local,
+    ] {
+        assert!(!kind.is_value(), "{kind:?}");
+    }
+}
+
+#[test]
 fn types() {
     let text = "f(x :: real, y :: foo) := x";
     assert_eq!(
