@@ -40,3 +40,7 @@ T9 | an expert's coder brief names logs/T<n>.c<k>.progress.md as the coder's han
 M13 | main (mod/partner) never Reads a project source file over 20k chars whole; it outlines it and reads by range, or briefs a retriever | - | active | phase 2.1 plan (audit: whole reads over 20.0k by main)
 
 M14 | the phase audit prints a timestamp and session id beside each flagged row so a row repeated from the previous phase can be told from a recurrence | - | active | phase 2.1 plan (audit: whole reads over 20.0k by main)
+
+T5 | coders never `git stash` (or any whole-tree git op) while the tree holds uncommitted files outside their brief. | - | active | phase 2.4 plan
+
+T8 | the coder agent's push rule should yield to R16, or expert briefs should say the expert pushes. | - | active | phase 2.4 plan
