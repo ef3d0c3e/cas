@@ -6,3 +6,4 @@ T3 | question | lang_session fuzzes again: its seed pass within the budget | - |
 T4 | done | cas-lang session queries for the server: result values, a run-level interrupt, the definitions list | - | tasks/T4.md | logs/T4.md | R2.4-002,R2.3-006,R0-001
 T5 | done | the server runs documents on workers: cas/run, cancel, cas/interrupt, cas/reset | - | tasks/T5.md | logs/T5.md | R2.4-002,R2.4-003,R2.4-005
 T6 | done | what a run showed: cas/symbols, inlay hints with each result, workspace/executeCommand cas.run | - | tasks/T6.md | logs/T6.md | R2.4-002,R2.4-003,R2.4-005
+T7 | done | the lsp fuzz target runs code: run, cancel, interrupt, reset, symbols, hints | - | tasks/T7.md | logs/T7.md | R2.4-002,R2.4-003
