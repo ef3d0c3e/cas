@@ -120,3 +120,4 @@ Approved: 2026-11-29   Planner: claude-opus-5-5/xhigh   Plan-hash: fd73e16cd2ef2
 - 2026-11-29 router: T8 next -> done
 - 2026-11-29 partner: T9 next -> queued — the final gate waits for T11 (CAS-702) and T12 (CAS-690), which must land first
 - 2026-11-29 partner: T11 queued -> next — CAS-702 fix runs before the final gate (R199), then T12, then T9
+- 2026-11-29 partner: T9 set back to queued: its gate runs after T11 (CAS-702) and T12 (CAS-690); order T11, T12, T9
