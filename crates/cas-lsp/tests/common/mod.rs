@@ -79,6 +79,31 @@ pub(crate) fn open(server: &mut Server, uri: &str, text: &str) -> Vec<Value> {
     )
 }
 
+/// The `data` of a semantic tokens answer, decoded from the relative
+/// encoding into `(line, start, length, type, modifiers)` tuples.
+#[allow(dead_code)] // Used by tests/semantic_tokens.rs only.
+pub(crate) fn decode(data: &Value) -> Vec<(u64, u64, u64, u64, u64)> {
+    let numbers: Vec<u64> = data
+        .as_array()
+        .expect("data is an array")
+        .iter()
+        .map(|n| n.as_u64().expect("data holds unsigned integers"))
+        .collect();
+    assert_eq!(numbers.len() % 5, 0, "data's length is a multiple of 5");
+    let (mut line, mut start) = (0, 0);
+    numbers
+        .chunks(5)
+        .map(|t| {
+            if t[0] > 0 {
+                start = 0;
+            }
+            line += t[0];
+            start += t[1];
+            (line, start, t[2], t[3], t[4])
+        })
+        .collect()
+}
+
 /// The mismatches of one test, reported together by [`Golden::finish`].
 #[derive(Debug, Default)]
 pub(crate) struct Golden {

@@ -9,14 +9,25 @@ use common::{Golden, init, initialize_params, notify, open, request};
 use lsp_server::{Message, RequestId, Response};
 use serde_json::{Value, json};
 
-/// The capabilities of T3 with `encoding` as the position encoding.
+/// The capabilities of T3 and T5 with `encoding` as the position encoding.
 fn initialize_result(encoding: &str) -> Value {
     json!({
         "result": {
             "capabilities": {
                 "positionEncoding": encoding,
                 "textDocumentSync": { "openClose": true, "change": 1 },
-                "codeActionProvider": { "codeActionKinds": ["quickfix"] }
+                "codeActionProvider": { "codeActionKinds": ["quickfix"] },
+                "semanticTokensProvider": {
+                    "legend": {
+                        "tokenTypes": [
+                            "keyword", "number", "string", "comment", "operator",
+                            "function", "variable", "parameter", "type"
+                        ],
+                        "tokenModifiers": ["declaration", "readonly", "defaultLibrary"]
+                    },
+                    "full": true,
+                    "range": true
+                }
             },
             "serverInfo": { "name": "cas-lsp", "version": env!("CARGO_PKG_VERSION") }
         }

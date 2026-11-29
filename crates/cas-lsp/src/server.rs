@@ -7,14 +7,16 @@ use lsp_types::{
     CodeActionKind, CodeActionOptions, CodeActionParams, CodeActionProviderCapability,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     InitializeParams, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams,
-    ServerCapabilities, ServerInfo, TextDocumentSyncCapability, TextDocumentSyncKind,
-    TextDocumentSyncOptions,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
+    SemanticTokensRangeParams, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
 };
 use serde_json::Value;
 
 use crate::code_action::code_actions;
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
+use crate::semantic_tokens;
 
 /// Where the server is in the protocol's lifecycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -131,6 +133,29 @@ impl Server {
                 },
                 Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
             },
+            "textDocument/semanticTokens/full" => {
+                match request.extract::<SemanticTokensParams>(&method) {
+                    Ok((id, params)) => match self.documents.get(&params.text_document.uri) {
+                        Some(document) => {
+                            Response::new_ok(id, semantic_tokens::full(document, self.encoding))
+                        }
+                        None => Response::new_ok(id, Value::Null),
+                    },
+                    Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+                }
+            }
+            "textDocument/semanticTokens/range" => {
+                match request.extract::<SemanticTokensRangeParams>(&method) {
+                    Ok((id, params)) => match self.documents.get(&params.text_document.uri) {
+                        Some(document) => Response::new_ok(
+                            id,
+                            semantic_tokens::range(document, params.range, self.encoding),
+                        ),
+                        None => Response::new_ok(id, Value::Null),
+                    },
+                    Err(e) => error(id, ErrorCode::InvalidParams, &message(&e)),
+                }
+            }
             _ => error(
                 id,
                 ErrorCode::MethodNotFound,
@@ -172,6 +197,16 @@ impl Server {
                         ..CodeActionOptions::default()
                     },
                 )),
+                semantic_tokens_provider: Some(
+                    SemanticTokensServerCapabilities::SemanticTokensOptions(
+                        SemanticTokensOptions {
+                            legend: semantic_tokens::legend(),
+                            full: Some(SemanticTokensFullOptions::Bool(true)),
+                            range: Some(true),
+                            ..SemanticTokensOptions::default()
+                        },
+                    ),
+                ),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {

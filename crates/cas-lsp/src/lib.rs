@@ -9,6 +9,7 @@ mod code_action;
 mod convert;
 mod diagnostics;
 mod documents;
+mod semantic_tokens;
 mod server;
 
 use std::process::ExitCode;

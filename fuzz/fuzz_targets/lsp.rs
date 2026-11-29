@@ -2,18 +2,27 @@
 //! `cas_lsp::Server::handle`. The input is split at its first `0xFF` byte:
 //! the text before it (cut to 16 KiB, lossy UTF-8) is opened, and the bytes
 //! after it are a script read through `Unstructured`: whether `utf-8` is
-//! offered, then up to 8 steps, each a full-text edit or a request at
-//! positions near the text (three in four) or anywhere. An empty script
-//! runs the default sweep: in both encodings, codeAction at 16 evenly spaced
-//! offsets and once over the whole document. T4: no panic; exactly one
+//! offered, then up to 8 steps, each a full-text edit or a request
+//! (codeAction, semanticTokens/full or /range) at positions near the text
+//! (three in four) or anywhere. An empty script runs the default sweep: in
+//! both encodings, 16 evenly spaced offsets that cycle through the
+//! range-taking requests (offset k: codeAction at k when k is even,
+//! semanticTokens/range over offsets k..k+1 when odd), then codeAction over
+//! the whole document and semanticTokens/full, each whole-document request
+//! at most once per version and at most 32 requests per server. T4: no panic; exactly one
 //! response per request, with its id, a result or an error the page names;
 //! the negotiated encoding is the one §3 picks; every range the server sends
 //! (published diagnostics, a quick fix's diagnostics and its single edit)
 //! lies in the current text in that encoding: line below the line count,
 //! character at most the line's length, `position(offset(p)) == p`; up to 8
 //! quick fixes per input are applied through `didChange`, each followed by a
-//! whole-document codeAction that gets its one response. Lines and lengths
-//! are recomputed from the target's own copy of the text.
+//! whole-document codeAction that gets its one response. T5: every
+//! semantic tokens answer decodes to tokens in order, not overlapping, each
+//! of length > 0 within one line of the text (line below the line count,
+//! start + length at most the line's length), type < 9 and modifier bits
+//! < 8; a range answer's tokens are among the full answer's of the same
+//! version (fetched once per version if needed). Lines and lengths are
+//! recomputed from the target's own copy of the text.
 #![no_main]
 
 use arbitrary::{Result, Unstructured};
@@ -23,7 +32,7 @@ use libfuzzer_sys::fuzz_target;
 use lsp_server::{Message, Notification, Request, RequestId};
 use lsp_types::{
     CodeActionOrCommand, InitializeResult, PositionEncodingKind, PublishDiagnosticsParams, Range,
-    TextEdit,
+    SemanticTokens, TextEdit,
 };
 use serde_json::{Value, json};
 
@@ -55,16 +64,26 @@ const URI: &str = "file:///fuzz.cas";
 /// method not found, invalid params.
 const ERRORS: [i32; 4] = [-32002, -32600, -32601, -32602];
 
-/// A request the server answers so far: codeAction in T4, and each later
-/// task adds its own.
+/// A request the server answers so far: codeAction in T4, semantic tokens
+/// in T5, and each later task adds its own.
 #[derive(Clone, Copy, Debug)]
 enum Method {
     CodeAction,
+    SemanticTokensFull,
+    SemanticTokensRange,
 }
 
 impl Method {
-    const ALL: [Method; 1] = [Method::CodeAction];
+    const ALL: [Method; 3] =
+        [Method::CodeAction, Method::SemanticTokensFull, Method::SemanticTokensRange];
+
+    /// The requests that take a position or a range, which the default
+    /// sweep cycles through.
+    const RANGED: [Method; 2] = [Method::CodeAction, Method::SemanticTokensRange];
 }
+
+/// A decoded semantic token: line, start, length, type, modifier bits.
+type Token = (u32, u32, u32, u32, u32);
 
 /// One step of a script.
 enum Step {
@@ -118,6 +137,14 @@ fn saturate(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// An LSP range as JSON.
+fn range_json(start: Position, end: Position) -> Value {
+    json!({
+        "start": { "line": start.line, "character": start.character },
+        "end": { "line": end.line, "character": end.character },
+    })
+}
+
 /// An LSP position as a line index one.
 fn ours(p: lsp_types::Position) -> Position {
     Position { line: p.line, character: p.character }
@@ -135,6 +162,8 @@ struct Session {
     requests: usize,
     /// The version that got its whole-document request.
     whole: Option<i32>,
+    /// The semanticTokens/full answer of a version.
+    full: Option<(i32, Vec<Token>)>,
 }
 
 impl Session {
@@ -151,6 +180,7 @@ impl Session {
             next_id: 1,
             requests: 0,
             whole: None,
+            full: None,
         };
         let capabilities = if utf8_offered {
             json!({ "general": { "positionEncodings": ["utf-8", "utf-16"] } })
@@ -289,10 +319,7 @@ impl Session {
         if self.requests >= REQUESTS {
             return None;
         }
-        let range = json!({
-            "start": { "line": start.line, "character": start.character },
-            "end": { "line": end.line, "character": end.character },
-        });
+        let range = range_json(start, end);
         let params = json!({
             "textDocument": { "uri": URI },
             "range": range,
@@ -332,6 +359,81 @@ impl Session {
         self.whole = Some(self.version);
         let end = self.end();
         self.code_action(Position { line: 0, character: 0 }, end)
+    }
+
+    /// Decodes a semantic tokens answer and checks it: in order, not
+    /// overlapping, each of length > 0 within one line of the text, type
+    /// below 9 and modifier bits below 8.
+    fn check_tokens(&self, result: Value, what: &str) -> Vec<Token> {
+        let tokens: SemanticTokens =
+            serde_json::from_value(result).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let mut out = Vec::with_capacity(tokens.data.len());
+        let (mut line, mut start) = (0u32, 0u32);
+        let mut previous_end: Option<(u32, u32)> = None;
+        for t in &tokens.data {
+            line =
+                line.checked_add(t.delta_line).unwrap_or_else(|| panic!("{what}: line overflow"));
+            start = if t.delta_line == 0 {
+                start.checked_add(t.delta_start).unwrap_or_else(|| panic!("{what}: start overflow"))
+            } else {
+                t.delta_start
+            };
+            let token = (line, start, t.length, t.token_type, t.token_modifiers_bitset);
+            assert!(t.length > 0, "{what}: {token:?} is empty");
+            assert!((line as usize) < self.lines.len(), "{what}: {token:?} past the last line");
+            let end = start.checked_add(t.length);
+            assert!(
+                end.is_some_and(|end| end <= self.line_len(line)),
+                "{what}: {token:?} past the line's end"
+            );
+            assert!(t.token_type < 9, "{what}: {token:?} has no type of the legend");
+            assert!(t.token_modifiers_bitset < 8, "{what}: {token:?}: modifiers past the legend");
+            if let Some(previous) = previous_end {
+                assert!(previous <= (line, start), "{what}: {token:?} out of order or overlapping");
+            }
+            previous_end = Some((line, start + t.length));
+            out.push(token);
+        }
+        out
+    }
+
+    /// semanticTokens/full, once per version; keeps its tokens.
+    fn semantic_full(&mut self) {
+        if self.requests >= REQUESTS || self.full.as_ref().is_some_and(|f| f.0 == self.version) {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI } });
+        if let Some(result) = self.request("textDocument/semanticTokens/full", params) {
+            let tokens = self.check_tokens(result, "semanticTokens/full");
+            self.full = Some((self.version, tokens));
+        }
+    }
+
+    /// semanticTokens/range over `start..end`; its tokens are among the full
+    /// answer's of the same version, fetched first if the caps allow.
+    fn semantic_range(&mut self, start: Position, end: Position) {
+        if self.requests >= REQUESTS {
+            return;
+        }
+        let params = json!({ "textDocument": { "uri": URI }, "range": range_json(start, end) });
+        let Some(result) = self.request("textDocument/semanticTokens/range", params) else {
+            return;
+        };
+        let tokens = self.check_tokens(result, "semanticTokens/range");
+        self.semantic_full();
+        if let Some((version, full)) = &self.full {
+            if *version == self.version {
+                for t in &tokens {
+                    assert!(full.binary_search(t).is_ok(), "range: {t:?} not in the full answer");
+                }
+            }
+        }
+    }
+
+    /// The position of the default sweep's offset `k` in the current text.
+    fn sweep_position(&self, k: usize) -> Position {
+        let offset = k * self.text.len() / (SWEEP - 1);
+        self.index.position(offset, self.encoding)
     }
 
     /// Replaces the text, sent as a full-text `didChange`.
@@ -390,6 +492,10 @@ fn script(u: &mut Unstructured, text: String, fixes: &mut usize) -> Result<()> {
                 let edit = session.code_action(pos, end);
                 session.apply_fixes(edit, fixes);
             }
+            Step::Request { method: Method::SemanticTokensFull, .. } => session.semantic_full(),
+            Step::Request { method: Method::SemanticTokensRange, pos, end, .. } => {
+                session.semantic_range(pos, end);
+            }
         }
     }
     Ok(())
@@ -407,13 +513,22 @@ fuzz_target!(|data: &[u8]| {
         for utf8_offered in [false, true] {
             let mut session = Session::start(utf8_offered, text.clone());
             for k in 0..SWEEP {
-                let offset = k * session.text.len() / (SWEEP - 1);
-                let p = session.index.position(offset, session.encoding);
-                let edit = session.code_action(p, p);
-                session.apply_fixes(edit, &mut fixes);
+                let p = session.sweep_position(k);
+                match Method::RANGED[k % Method::RANGED.len()] {
+                    Method::CodeAction => {
+                        let edit = session.code_action(p, p);
+                        session.apply_fixes(edit, &mut fixes);
+                    }
+                    Method::SemanticTokensRange => {
+                        let q = session.sweep_position(k + 1);
+                        session.semantic_range(p, q);
+                    }
+                    Method::SemanticTokensFull => unreachable!("not a range-taking request"),
+                }
             }
             let edit = session.whole();
             session.apply_fixes(edit, &mut fixes);
+            session.semantic_full();
         }
     } else {
         let _ = script(&mut Unstructured::new(script_bytes), text, &mut fixes);
