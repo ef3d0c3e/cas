@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-29T08:42:00.293Z
+# filed through: 2026-11-29T11:03:38.112Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -193,5 +193,9 @@ R189 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | see
 R190 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | lang_session never fuzzes: INITED at 792 s, longer than FUZZ_TIME 600 s, and no ticket yet -> phase… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R191 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | 3 moderate npm audit advisories in editors/vscode, left alone because nothing is published -> none… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
 R192 | 2026-11-29 | open | in force | Phase 2.3 Language server I: editing | CAS-DOC-61 is still a draft in Lific, like CAS-DOC-57 to 60 -> Claude or the developer publishes it | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
-R193 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | The phase 2.4 plan (.run/plans/phase-2.4.md) is presented for approval. | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
-R194 | 2026-11-29 | open | in force | Phase 2.4 Language server II: running code | rule candidates at 2.4's approval: coders never git stash or run other whole-tree git commands whil… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
+R193 | 2026-11-29 | decision | superseded by R195 | Phase 2.4 Language server II: running code | The phase 2.4 plan (.run/plans/phase-2.4.md) is presented for approval. | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
+R194 | 2026-11-29 | open | superseded by R196 | Phase 2.4 Language server II: running code | rule candidates at 2.4's approval: coders never git stash or run other whole-tree git commands whil… | .claude-state/journal/2026-11-29/095724-229r-claude-record.md
+R195 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Phase 2.4's plan (from .run/plans/phase-2.4.md) is installed and runs. | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
+R196 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T5 is active: coders never `git stash`, or run any other whole-tree git operation, while the t… | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
+R197 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T8 is active. | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
+R198 | 2026-11-29 | open | in force | Phase 2.4 Language server II: running code | rule T8's wording still holds both alternatives, so it does not settle who pushes -> narrow it to "… | .claude-state/journal/2026-11-29/121852-240r-claude-record.md
