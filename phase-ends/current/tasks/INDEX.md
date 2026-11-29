@@ -4,3 +4,4 @@ T1 | done | Lific module Language server, its design page and the phase's ticket
 T2 | done | documentation table back to CAS-DOC-60 §6's departure rule: a candidate list and hand-written notes | - | tasks/T2.md | logs/T2.md | R2.3-001,R2.2-001
 T3 | done | crates/cas-lsp: the message loop, documents, diagnostics and quick fixes, in-process and stdio tests | - | tasks/T3.md | logs/T3.md | -
 T4 | done | the server fuzz target, and the lang_analysis seed pass cut to minutes | - | tasks/T4.md | logs/T4.md | R2.3-003,R2.3-005
+T5 | done | semantic tokens, full and range | - | tasks/T5.md | logs/T5.md | -
