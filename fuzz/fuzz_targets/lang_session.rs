@@ -131,5 +131,17 @@ fuzz_target!(|data: &[u8]| {
     drop(done);
     watchdog.join().unwrap();
     let f = *first.lock().unwrap();
+    let total = start.elapsed().as_micros() as u64;
+    if total >= 300_000 {
+        let head = &data[..data.len().min(240)];
+        eprintln!(
+            "LSLOW {}ms after-first {}ms outputs {} len {} {:?}",
+            total / 1000,
+            f.map_or(0, |f| total.saturating_sub(f) / 1000),
+            outputs.len(),
+            data.len(),
+            String::from_utf8_lossy(head)
+        );
+    }
     stat(start.elapsed().as_micros() as u64, data.len(), f, outputs.len(), run_us, check_us);
 });
