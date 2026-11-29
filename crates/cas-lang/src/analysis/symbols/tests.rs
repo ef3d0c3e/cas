@@ -1,6 +1,6 @@
 use cas_core::Symbol;
 
-use super::{Occurrence, ScopeKind, SymbolInfo, SymbolKind, Symbols, symbols};
+use super::{Occurrence, Rule, ScopeKind, SymbolInfo, SymbolKind, Symbols, symbols};
 use crate::names::{Names, SyntaxForm, TypeName};
 use crate::parser::parse;
 
@@ -459,4 +459,73 @@ fn at_boundaries() {
     assert_eq!(index("x").at(1).map(|o| o.range.clone()), Some(0..1));
     assert_eq!(index("").at(0), None);
     assert_eq!(index("a + b").at(2), None);
+}
+
+/// The rules of the symbol of the first occurrence spelled `word`.
+fn rules(text: &str, word: &str) -> Vec<Rule> {
+    let s = index(text);
+    let o = s
+        .occurrences()
+        .iter()
+        .find(|o| &text[o.range.clone()] == word);
+    s.rules(o.expect(word).symbol)
+}
+
+/// A [`Rule`] from `(start, end)` pairs.
+fn rule(definition: (usize, usize), head: (usize, usize), parameters: &[(usize, usize)]) -> Rule {
+    let r = |(start, end): (usize, usize)| start..end;
+    Rule {
+        definition: r(definition),
+        head: r(head),
+        parameters: parameters.iter().copied().map(r).collect(),
+    }
+}
+
+#[test]
+fn rules_of_a_function() {
+    assert_eq!(
+        rules("f(x, y) := x + y", "f"),
+        [rule((0, 16), (0, 7), &[(2, 3), (5, 6)])]
+    );
+    // A pattern that binds nothing is a parameter too.
+    assert_eq!(rules("f(0) := 1", "f"), [rule((0, 9), (0, 4), &[(2, 3)])]);
+    // A typed name, a default and a spread, each whole.
+    assert_eq!(
+        rules("f(n :: integer, m = 1, xs...) := n", "f"),
+        [rule((0, 34), (0, 29), &[(2, 14), (16, 21), (23, 28)])]
+    );
+    // A sub-rule: the parameters of `f(a)`.
+    assert_eq!(
+        rules("f(a)(b) := a + b", "f"),
+        [rule((0, 16), (0, 7), &[(2, 3)])]
+    );
+    // Two rules, in text order.
+    assert_eq!(
+        rules("f(0) := 1\nf(n) := n * f(n - 1)", "f"),
+        [
+            rule((0, 9), (0, 4), &[(2, 3)]),
+            rule((10, 30), (10, 14), &[(12, 13)])
+        ]
+    );
+}
+
+#[test]
+fn rules_of_half_typed_text() {
+    // No body: the statement holds the trailing space (C0129), the head not.
+    assert_eq!(rules("f(x) := ", "f"), [rule((0, 8), (0, 4), &[(2, 3)])]);
+    // A missing argument: the parser keeps `y` alone in the arguments.
+    assert_eq!(
+        rules("f(, y) := y", "f"),
+        [rule((0, 11), (0, 6), &[(4, 5)])]
+    );
+    // No `:=` reached: a call, not a rule.
+    assert_eq!(rules("f(x, ", "f"), []);
+}
+
+#[test]
+fn rules_of_other_symbols() {
+    let text = "y := 1; f(x) := x + y";
+    assert_eq!(rules(text, "y"), []);
+    assert_eq!(rules(text, "x"), []);
+    assert_eq!(rules(text, "f"), [rule((8, 21), (8, 12), &[(10, 11)])]);
 }

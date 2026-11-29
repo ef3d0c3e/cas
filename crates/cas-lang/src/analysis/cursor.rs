@@ -64,6 +64,32 @@ pub struct Call {
     pub argument: usize,
 }
 
+/// The keywords' spellings, in [`SyntaxKind`] order from `if` to `minus`:
+/// each is the text [`SyntaxKind::keyword`] maps to its keyword kind.
+pub const KEYWORDS: [&str; 21] = [
+    "if",
+    "then",
+    "elif",
+    "else",
+    "end",
+    "for",
+    "in",
+    "do",
+    "while",
+    "begin",
+    "return",
+    "break",
+    "continue",
+    "local",
+    "when",
+    "and",
+    "or",
+    "not",
+    "union",
+    "intersect",
+    "minus",
+];
+
 /// The token at `offset`: the one it is strictly inside, else at a boundary
 /// the left token when typing extends it (a name, a keyword, a number, a
 /// superscript, a line comment), else the right one. `None` for the empty

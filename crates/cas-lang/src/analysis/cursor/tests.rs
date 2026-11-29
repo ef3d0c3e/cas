@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 
-use super::{Call, Cursor, CursorKind, cursor, token_at};
+use super::{Call, Cursor, CursorKind, KEYWORDS, cursor, token_at};
 use crate::parser::parse;
+use crate::syntax::SyntaxKind;
 
 /// The cursor as `Kind range`, then `call callee arguments argument` when
 /// there is a call, the callee as its text.
@@ -374,5 +375,21 @@ fn offsets() {
                 argument: 0
             }),
         }
+    );
+}
+
+#[test]
+fn keywords() {
+    // Each spelling is the keyword of the kind at its place, so the 21 of
+    // them are distinct and cover `IfKw ..= MinusKw`.
+    let raw = |kind: SyntaxKind| rowan::SyntaxKind::from(kind).0;
+    for (i, word) in KEYWORDS.iter().enumerate() {
+        let kind = SyntaxKind::keyword(word).expect(word);
+        assert!(kind.is_keyword(), "{word}");
+        assert_eq!(usize::from(raw(kind) - raw(SyntaxKind::IfKw)), i, "{word}");
+    }
+    assert_eq!(
+        SyntaxKind::keyword(KEYWORDS[KEYWORDS.len() - 1]),
+        Some(SyntaxKind::MinusKw)
     );
 }

@@ -14,6 +14,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use rowan::NodeOrToken;
+
 use crate::analysis::cursor::token_at;
 use crate::lower::{arguments, assigned_names, has_statements, is_value, name_of, range};
 use crate::names::{Names, SyntaxForm, Target, TypeName};
@@ -53,6 +55,19 @@ pub struct Definition {
     /// The construct's bytes: the `Definition` statement, the `LocalItem`,
     /// the `ForStmt`, the parameter, or the `Fill` call.
     pub node: Range<usize>,
+}
+
+/// One rule of a [`Function`](SymbolKind::Function): `f(params) := body`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rule {
+    /// The `Definition` statement's bytes, as its [`Definition::node`].
+    pub definition: Range<usize>,
+    /// The left-hand side's bytes, before `:=`, without trivia at its ends.
+    pub head: Range<usize>,
+    /// Each argument of the innermost callee's `ArgList` (those of `f(a)`
+    /// in `f(a)(b)`), in order, without trivia at its ends; patterns that
+    /// bind nothing included.
+    pub parameters: Vec<Range<usize>>,
 }
 
 /// A `Name` node that stands for a symbol.
@@ -156,6 +171,8 @@ pub struct Symbols {
     infos: Vec<SymbolInfo>,
     occurrences: Vec<Occurrence>,
     scopes: Vec<Scope>,
+    /// Each user rule with its head's symbol, in text order.
+    rules: Vec<(SymbolId, Rule)>,
 }
 
 impl Symbols {
@@ -189,6 +206,17 @@ impl Symbols {
         let o = &self.occurrences[after.checked_sub(1)?];
         (end <= o.range.end).then_some(o)
     }
+
+    /// The rules of `symbol` in text order, one per rule definition: empty
+    /// unless it is a [`Function`](SymbolKind::Function).
+    #[must_use]
+    pub fn rules(&self, symbol: SymbolId) -> Vec<Rule> {
+        self.rules
+            .iter()
+            .filter(|(s, _)| *s == symbol)
+            .map(|(_, r)| r.clone())
+            .collect()
+    }
 }
 
 /// The names of the text `parse` holds, with `names` for what is reserved.
@@ -205,6 +233,7 @@ pub fn symbols(parse: &Parse, names: &Names) -> Symbols {
         globals: HashMap::new(),
         reserved: HashMap::new(),
         types: HashMap::new(),
+        rules: Vec::new(),
     };
     index.open(ScopeKind::Document, range(&root), &[], SymbolKind::Variable);
     index.walk(&root);
@@ -215,6 +244,7 @@ pub fn symbols(parse: &Parse, names: &Names) -> Symbols {
         infos: index.infos,
         occurrences,
         scopes: index.scopes,
+        rules: index.rules,
     }
 }
 
@@ -246,6 +276,7 @@ struct Index<'a> {
     globals: HashMap<String, SymbolId>,
     reserved: HashMap<Target, SymbolId>,
     types: HashMap<TypeName, SymbolId>,
+    rules: Vec<(SymbolId, Rule)>,
 }
 
 impl Index<'_> {
@@ -367,6 +398,7 @@ impl Index<'_> {
                     let id = self.global(name_of(&n));
                     self.infos[id.0].kind = SymbolKind::Function;
                     self.add(&n, id, Some(site.clone()));
+                    self.rules.push((id, rule_of(site, lhs)));
                 }
                 Part::Parameter(n, node) => self.name(&n, Some(node)),
                 Part::Use(n) => self.name(&n, None),
@@ -656,6 +688,42 @@ fn push_new(keys: &mut Vec<String>, key: String) {
     if !keys.contains(&key) {
         keys.push(key);
     }
+}
+
+/// The [`Rule`] of the user rule at `site` with left-hand side `lhs`, an
+/// application whose innermost callee is a name.
+fn rule_of(site: &Range<usize>, lhs: &SyntaxNode) -> Rule {
+    let mut inner = lhs.clone();
+    while let Some(c) = inner.first_child().filter(|c| c.kind() == K::Application) {
+        inner = c;
+    }
+    let parameters = inner
+        .children()
+        .find(|c| c.kind() == K::ArgList)
+        .map_or_else(Vec::new, |args| {
+            args.children().map(|a| trimmed(&a)).collect()
+        });
+    Rule {
+        definition: site.clone(),
+        head: trimmed(lhs),
+        parameters,
+    }
+}
+
+/// `node`'s bytes from its first token that is neither trivia nor a line
+/// break to its last; empty at its start when it has none.
+fn trimmed(node: &SyntaxNode) -> Range<usize> {
+    let mut tokens = node
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .filter(|t| !t.kind().is_trivia() && t.kind() != K::Newline)
+        .map(|t| t.text_range());
+    let Some(first) = tokens.next() else {
+        let start = range(node).start;
+        return start..start;
+    };
+    let last = tokens.last().unwrap_or(first);
+    usize::from(first.start())..usize::from(last.end())
 }
 
 #[cfg(test)]
