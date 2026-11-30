@@ -27,12 +27,18 @@ Never run `cargo test`, `cargo fuzz` or the benchmarks on this machine. They run
 on GitHub Actions: `.github/workflows/ci.yml` (format, clippy, tests, the giac `oracle`
 tests, a nightly check of the fuzz crate, and `editors`: node 24, `npm ci`,
 `tsc --noEmit` and the TextMate grammar tests of `editors/vscode/`; `neovim`: a pinned
-headless Neovim runs `editors/nvim/check.lua` against the built `cas-lsp`) and `.github/workflows/fuzz.yml` (every libFuzzer
+headless Neovim runs `editors/nvim/check.lua` against the built `cas-lsp`; `app`, on
+ubuntu-24.04: `app/`'s type checks and vitest, `cargo fmt --check`, clippy and `cargo test` on
+`app/src-tauri`, then WebdriverIO through tauri-driver inside `xvfb-run`, with the screenshots in the
+`app-e2e` artifact) and `.github/workflows/fuzz.yml` (every libFuzzer
 target, one job per target, ten minutes each), both on every push; a longer or
 narrower fuzz run is
 `gh workflow run fuzz.yml -f time_per_target=<seconds> [-f targets="<names>"]`.
 Local `cargo check` and `cargo build` are fine, and so are `npm ci` and
 `npx tsc --noEmit -p .` in `editors/vscode/` (its `package-lock.json` is
-generated, never hand-edited); the grammar tests run on CI only. A fuzz finding's crash artifact
+generated, never hand-edited); the grammar tests run on CI only. In `app/`, only `npm ci`,
+`npx tsc --noEmit -p .` and `-p e2e`, and `cargo fmt --check` / `cargo generate-lockfile` on
+`app/src-tauri/Cargo.toml` run locally: the machine has no WebKitGTK, so no cargo build, check, clippy
+or test there (docs/ops/app.md). A fuzz finding's crash artifact
 is in the failed run's uploaded artifacts; fix it and add a regression test to
 the owning crate's test suite, which CI then runs.

@@ -15,6 +15,8 @@ user-facing syntaxes are frontends built on top of it.
 `editors/vscode/` (package `cas-vscode`) is the VS Code extension for `.cas` files: a TextMate grammar
 (`source.cas`) and a thin client that starts `cas-lsp`, with `CAS: Run` and `CAS: Stop` commands; see its README.
 `editors/nvim/` holds the headless Neovim check CI runs against `cas-lsp`.
+`app/` (package `cas-app`) is the desktop app: a Tauri 2 shell with a TypeScript page that is an LSP client of
+`cas-lsp` over stdio, with its own Cargo workspace and lockfiles; see its README.
 
 ## Development
 
@@ -24,7 +26,9 @@ Actions only — never on the development machine (CAS-158):
 - `.github/workflows/ci.yml` — format, clippy, the test suite, the giac oracle tests,
   a nightly check of the fuzz crate, the `editors` job (node 24: `npm ci`, `tsc --noEmit`
   and the TextMate grammar tests of `editors/vscode/`) and the `neovim` job (a pinned
-  headless Neovim runs `editors/nvim/check.lua` against `cas-lsp`), on every push and pull request.
+  headless Neovim runs `editors/nvim/check.lua` against `cas-lsp`) and the `app` job (ubuntu-24.04:
+  the desktop app's type checks, vitest, its Rust fmt, clippy and tests, then WebdriverIO through
+  tauri-driver under xvfb, screenshots uploaded as the `app-e2e` artifact), on every push and pull request.
 - `.github/workflows/fuzz.yml` — every libFuzzer target on every push, one job
   per target in parallel, ten minutes each; a manual dispatch
   (`gh workflow run fuzz.yml -f time_per_target=3600 -f targets="ball eval"`)
