@@ -164,8 +164,14 @@ jobs:
           esac
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           # A seeded target's cache holds its corpus merged once with the
-          # seed (CAS-DOC-61 §12); bump m1 by hand to merge again.
-          echo "corpus=corpus-${{ matrix.target }}${seed:+-m1}" >> "$GITHUB_OUTPUT"
+          # seed (CAS-DOC-61 §12); bump its generation by hand to merge again.
+          # lang_session: m2 re-merges under the 100 ms watchdog and CAS-703's
+          # Gamma guards (2.4 T13, CAS-690); was m1, like the others.
+          case '${{ matrix.target }}' in
+            lang_session) gen=m2 ;;
+            *) gen=m1 ;;
+          esac
+          echo "corpus=corpus-${{ matrix.target }}${seed:+-$gen}" >> "$GITHUB_OUTPUT"
       - name: Install build dependencies
         if: steps.want.outputs.run == 'true'
         run: sudo apt-get update && sudo apt-get install -y m4
