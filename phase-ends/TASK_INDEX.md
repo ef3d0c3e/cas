@@ -120,3 +120,16 @@
 2.3 | T9 | done | TextMate grammar and thin VS Code client, with their CI job | - | phase-2.3/tasks/T9.md | phase-2.3/logs/T9.md | -
 2.3 | T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.3/tasks/T10.md | phase-2.3/logs/T10.md | -
 2.3 | T11 | done | phase cleanup | - | phase-2.3/tasks/T11.md | phase-2.3/logs/T11.md | -
+2.4 | T1 | done | design page sections for running code, and the phase's tickets | - | phase-2.4/tasks/T1.md | phase-2.4/logs/T1.md | R2.4-002,R2.4-003,R2.4-004,R2.4-005,R2.4-006
+2.4 | T2 | question | the two seed-dependent CI reds: the symbols property's lambda in a rule head and is_irreducible on squares (CAS-688, CAS-689) | - | phase-2.4/tasks/T2.md | phase-2.4/logs/T2.md | R2.4-001
+2.4 | T3 | question | lang_session fuzzes again: its seed pass within the budget | - | phase-2.4/tasks/T3.md | phase-2.4/logs/T3.md | R2.4-003,R2.3-003
+2.4 | T4 | done | cas-lang session queries for the server: result values, a run-level interrupt, the definitions list | - | phase-2.4/tasks/T4.md | phase-2.4/logs/T4.md | R2.4-002,R2.3-006,R0-001
+2.4 | T5 | done | the server runs documents on workers: cas/run, cancel, cas/interrupt, cas/reset | - | phase-2.4/tasks/T5.md | phase-2.4/logs/T5.md | R2.4-002,R2.4-003,R2.4-005
+2.4 | T6 | done | what a run showed: cas/symbols, inlay hints with each result, workspace/executeCommand cas.run | - | phase-2.4/tasks/T6.md | phase-2.4/logs/T6.md | R2.4-002,R2.4-003,R2.4-005
+2.4 | T7 | done | the lsp fuzz target runs code: run, cancel, interrupt, reset, symbols, hints | - | phase-2.4/tasks/T7.md | phase-2.4/logs/T7.md | R2.4-002,R2.4-003
+2.4 | T8 | done | editors: the VS Code Run command and a headless Neovim CI job | - | phase-2.4/tasks/T8.md | phase-2.4/logs/T8.md | R2.4-005,R2.4-003
+2.4 | T11 | done | complex_fns fuzz out of memory in cas-num (CAS-702) | - | phase-2.4/tasks/T11.md | phase-2.4/logs/T11.md | -
+2.4 | T12 | question | large float factorials: Ball::gamma bounded and interruptible (cas-num) | - | phase-2.4/tasks/T12.md | phase-2.4/logs/T12.md | -
+2.4 | T13 | done | lang_session: re-merge its corpus, then settle CAS-690 and CAS-703 on measured numbers | - | phase-2.4/tasks/T13.md | phase-2.4/logs/T13.md | -
+2.4 | T9 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.4/tasks/T9.md | phase-2.4/logs/T9.md | -
+2.4 | T10 | done | phase cleanup | - | phase-2.4/tasks/T10.md | phase-2.4/logs/T10.md | -
