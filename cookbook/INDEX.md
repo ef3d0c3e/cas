@@ -147,3 +147,4 @@ C0143 | Headless Neovim LSP checks: 'eol' shifts end-of-source diagnostics, hint
 C0144 | Fuzz OOM with an external oracle: time ours and the oracle apart; skip its exact hang predicate | fuzz,oom,oracle,mpc,mpfr,complex,debugging | 2026-11-29 | 2.4/T11 | CAS-702 Fuzz job 141328495948
 C0145 | Time engine steps on CI with a test that fails on purpose (R74) | ci,timing,profile,diagnosis,fuzz,test | 2026-11-30 | 2.4/T12 | T12 0390ce9d/23c88ca6
 C0146 | Re-merge one seeded fuzz target via a per-target generation tag in its cache key | fuzz,libfuzzer,seed,corpus,merge,actions-cache,ci | 2026-11-30 | 2.4/T13 | T13 1efa2f4c, Fuzz 46341515936/46347321637
+C0147 | giac's form is path-dependent: probe every path before calling ours a defect | giac,oracle,normal,departure,caseval,proptest | 2026-11-30 | 2.5/T2 | CI 46279649203 random_normal, CAS-709
