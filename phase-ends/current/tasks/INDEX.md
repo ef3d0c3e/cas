@@ -9,3 +9,4 @@ T6 | done | the results pane: Run and Stop, each result as rendered math, messag
 T7 | done | the symbols view: cas/symbols as a table, a click goes to the definition | - | tasks/T7.md | logs/T7.md | R2.5-002,R2.5-001
 T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T8.md | logs/T8.md | -
 T9 | review | the developer reviews the app's screenshots | - | tasks/T9.md | logs/T9.md | -
+T10 | done | phase cleanup | - | tasks/T10.md | logs/T10.md | -
