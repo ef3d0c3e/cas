@@ -312,6 +312,13 @@ fn departures() {
         ("numer((x-y)/(y-x+1))", "-x+y", "x-y"),
         ("denom((x-y)/(y-x+1))", "x-y-1", "-x+y+1"),
         ("normal(1/(pi-x))", "1/(pi-x)", "-1/(x-pi)"),
+        // CAS-709: a constant reduced denominator written distributed,
+        // where giac's sum-of-fractions path keeps the fraction.
+        (
+            "normal((1+1*x)/(3*x)+((-1)+(-1)*x^2)/(3*x))",
+            "(-x+1)/3",
+            "1/3-x/3",
+        ),
         // Over ℤ[i] the leading coefficient is in the first quadrant, where
         // giac leaves one that is neither real nor imaginary.
         (
@@ -450,6 +457,74 @@ fn in_x(terms: Terms) -> Terms {
     only
 }
 
+/// Whether `a/c+b/d`, all four in `x` alone (exponent index 0 its degree),
+/// is a polynomial while `c*d` has positive degree: `c*d` divides `a*d+b*c`
+/// over ℚ, by an `i128` pseudo-remainder divided by its content each step.
+fn polynomial_sum(a: &Terms, b: &Terms, c: &Terms, d: &Terms) -> bool {
+    fn gcd(mut a: i128, mut b: i128) -> i128 {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a.abs()
+    }
+    fn trim(p: &mut Vec<i128>) {
+        while p.last() == Some(&0) {
+            p.pop();
+        }
+    }
+    let dense = |terms: &Terms| {
+        let len = terms.keys().map(|exps| exps[0] as usize + 1).max();
+        let mut poly = vec![0i128; len.unwrap_or(0)];
+        for (exps, &coef) in terms {
+            poly[exps[0] as usize] += i128::from(coef);
+        }
+        poly
+    };
+    let times = |lhs: &[i128], rhs: &[i128]| {
+        let mut out = vec![0i128; (lhs.len() + rhs.len()).saturating_sub(1)];
+        for (at, &left) in lhs.iter().enumerate() {
+            for (slot, &right) in out[at..].iter_mut().zip(rhs) {
+                *slot += left * right;
+            }
+        }
+        out
+    };
+    let (a, b, c, d) = (dense(a), dense(b), dense(c), dense(d));
+    let mut den = times(&c, &d);
+    trim(&mut den);
+    if den.len() < 2 {
+        return false;
+    }
+    let (ad, bc) = (times(&a, &d), times(&b, &c));
+    let mut rem = vec![0i128; ad.len().max(bc.len())];
+    for (slot, &coef) in rem.iter_mut().zip(&ad) {
+        *slot += coef;
+    }
+    for (slot, &coef) in rem.iter_mut().zip(&bc) {
+        *slot += coef;
+    }
+    let lead = den[den.len() - 1];
+    loop {
+        trim(&mut rem);
+        if rem.len() < den.len() {
+            return rem.is_empty();
+        }
+        let (top, shift) = (rem[rem.len() - 1], rem.len() - den.len());
+        for coef in &mut rem {
+            *coef *= lead;
+        }
+        for (slot, &coef) in rem[shift..].iter_mut().zip(&den) {
+            *slot -= top * coef;
+        }
+        let content = rem.iter().fold(0, |acc, &coef| gcd(acc, coef));
+        if content > 1 {
+            for coef in &mut rem {
+                *coef /= content;
+            }
+        }
+    }
+}
+
 /// `f` of giac's answer to `input`, read back, in a new context.
 fn of_giac(giac: &Giac, input: &str, f: Symbol) -> Expr {
     let value = giac.value(input).unwrap_or_else(|e| panic!("{e}"));
@@ -500,19 +575,25 @@ proptest! {
             return Ok(());
         };
         let strip = |t: Terms| if univariate { in_x(t) } else { t };
-        let (c, d) = (strip(c), strip(d));
+        let (a, b, c, d) = (strip(a), strip(b), strip(c), strip(d));
         // Coefficients that cancel to a zero denominator.
         if c.values().all(|&k| k == 0) || d.values().all(|&k| k == 0) {
             return Ok(());
         }
         let input = format!(
             "normal({}/{}+{}/{})",
-            text(&strip(a)),
+            text(&a),
             text(&c),
-            text(&strip(b)),
+            text(&b),
             text(&d),
         );
         if univariate {
+            // CAS-709: a sum that is a polynomial while c*d keeps x; giac
+            // keeps (-x+1)/3 on some sum paths and distributes on others,
+            // ours always distributes (a departure row pins one).
+            if polynomial_sum(&a, &b, &c, &d) {
+                return Ok(());
+            }
             giac.agrees(&input).map_err(|e| TestCaseError::fail(e.to_string()))?;
         } else {
             let ours = ours(&input).map_err(|e| TestCaseError::fail(e.to_string()))?;

@@ -96,7 +96,8 @@ and `set[…]` is `{…}`.
 - the departures of CAS-DOC-8 §15, each with giac's answer and this CAS's as
   decided: gcds normalised, `resultant(c, b) = c^(deg b)`, `degree(0)`, the
   inferred variable, the degree in `sin(x)`, an expanded `lcm`, one
-  expanded denominator a term in `expand`, and the main variable; and giac's
+  expanded denominator a term in `expand`, the main variable, and a constant
+  reduced denominator written distributed in `normal` (CAS-709); and giac's
   inert capitalised forms (`Gcd`, `Quo`, `Rem`, `Resultant`, `Factor`),
   which stay unevaluated user calls here (CAS-527);
 - a few hundred random inputs a run (128 cases each) to `expand` (products,
@@ -104,7 +105,10 @@ and `set[…]` is `{…}`.
   fractions) and `gcd` (two products with a common factor). In one variable
   giac's answer is this CAS's; in two, `normal` is compared once this CAS's
   `normal` gives giac's answer the sign of §15 detail 5, and `gcd` up to the
-  sign, which giac takes from its inputs. 2000 cases each agree.
+  sign, which giac takes from its inputs. 2000 cases each agree. One-variable
+  `normal` draws whose sum is a polynomial while `c*d` keeps x are skipped
+  (CAS-709, 2.5 T2): the shrunk input of the regression file, where giac
+  prints `(-x+1)/3` and ours is `1/3 - x/3`.
 
 `tests/gcd_methods.rs`, the gcd algorithms by name (CAS-526): giac's
 `heugcd`, `modgcd`, `psrgcd`, `ezgcd` and `icontent` read back, and the

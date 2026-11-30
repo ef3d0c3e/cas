@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 710d5601a630f34e1c7b78be94b91a15824c8caa8148e96d19f8b48a3a641cbf # shrinks to univariate = true, a = {[1, 0]: 3}, b = {[1, 0]: 3, [2, 0]: 5, [2, 1]: -5}, g = {[0, 0]: -2}
+cc de679cae8dfa905e50be7f6c2beb86a2dcd2a6f5c5fadad2744cff6037861b59 # shrinks to univariate = true, a = {[0, 0]: 1, [1, 0]: 1}, b = {[0, 0]: -1, [2, 0]: -1}, c = {[1, 0]: 3}, d = {[1, 0]: 3}
