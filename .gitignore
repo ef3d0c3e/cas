@@ -11,3 +11,8 @@ __pycache__/
 
 node_modules/
 editors/vscode/out/
+app/src-tauri/target/
+app/dist/
+app/src-tauri/binaries/
+app/src-tauri/gen/
+app/e2e/out/

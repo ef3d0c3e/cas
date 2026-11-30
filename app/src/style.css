@@ -1,0 +1,35 @@
+/* The page's styles (CAS-DOC-62 §3): a few panes, no framework. */
+
+:root {
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #1d1f21;
+  background: #fafafa;
+}
+
+body {
+  margin: 0;
+}
+
+#toolbar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #d0d0d0;
+}
+
+#status {
+  margin-left: auto;
+  color: #555;
+}
+
+#server-exited {
+  padding: 0.5rem 0.75rem;
+  background: #fde8e8;
+  border-bottom: 1px solid #e0a0a0;
+}
+
+#server-exited[hidden] {
+  display: none;
+}
