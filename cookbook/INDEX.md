@@ -148,3 +148,6 @@ C0144 | Fuzz OOM with an external oracle: time ours and the oracle apart; skip i
 C0145 | Time engine steps on CI with a test that fails on purpose (R74) | ci,timing,profile,diagnosis,fuzz,test | 2026-11-30 | 2.4/T12 | T12 0390ce9d/23c88ca6
 C0146 | Re-merge one seeded fuzz target via a per-target generation tag in its cache key | fuzz,libfuzzer,seed,corpus,merge,actions-cache,ci | 2026-11-30 | 2.4/T13 | T13 1efa2f4c, Fuzz 46341515936/46347321637
 C0147 | giac's form is path-dependent: probe every path before calling ours a defect | giac,oracle,normal,departure,caseval,proptest | 2026-11-30 | 2.5/T2 | CI 46279649203 random_normal, CAS-709
+C0148 | Tauri 2: build the frontend and sidecar before cargo clippy/test | tauri,ci,build | 2026-11-30 | 2.5/T3 | -
+C0149 | WebKitGTK WebDriver screenshot lags the DOM: wait two animation frames | webdriver,webkit,tauri,e2e,screenshot | 2026-11-30 | 2.5/T3 | -
+C0150 | Tauri mockIPC passes the Channel object: stream test messages through onmessage | tauri,vitest,mock | 2026-11-30 | 2.5/T3 | -
