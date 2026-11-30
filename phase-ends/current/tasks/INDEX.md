@@ -11,3 +11,4 @@ T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - |
 T9 | review | the developer reviews the app's screenshots | - | tasks/T9.md | logs/T9.md | -
 T10 | done | phase cleanup | - | tasks/T10.md | logs/T10.md | -
 T11 | done | poly_integrate fuzz timeout: fix the latent cas-poly slowdown under a new ticket | - | tasks/T11.md | logs/T11.md | -
+T14 | done | T9 review fixes: colouring in shots, left-aligned and wrapped results; 2.8 tickets for the rest | - | tasks/T14.md | logs/T14.md | -
