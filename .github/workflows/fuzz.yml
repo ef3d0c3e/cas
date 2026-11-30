@@ -165,10 +165,10 @@ jobs:
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           # A seeded target's cache holds its corpus merged once with the
           # seed (CAS-DOC-61 §12); bump its generation by hand to merge again.
-          # lang_session: m2 re-merges under the 100 ms watchdog and CAS-703's
-          # Gamma guards (2.4 T13, CAS-690); was m1, like the others.
+          # lang_session: m3 re-merges because INITED neared 300 s again (2.5
+          # T8 measured ~518 s; R211); was m2 (2.4 T13, CAS-690), m1 before.
           case '${{ matrix.target }}' in
-            lang_session) gen=m2 ;;
+            lang_session) gen=m3 ;;
             *) gen=m1 ;;
           esac
           echo "corpus=corpus-${{ matrix.target }}${seed:+-$gen}" >> "$GITHUB_OUTPUT"
