@@ -35,7 +35,8 @@ tauri-codegen 2.8.0 panics in `generate_context!` when `frontendDist` (`../dist`
 - Rust: tauri 2.13.0, tauri-build 2.8.0 (Cargo.lock); toolchain stable, rust-version 1.92; tool tauri-driver 2.2.0
   (`cargo install --version 2.2.0 --locked`).
 - npm (package-lock.json): @tauri-apps/api and @tauri-apps/cli 2.13.0, vite 8.4.0, typescript 7.0.2, vitest 5.1.2,
-  jsdom 31.0.1, webdriverio and @wdio/* 9.33.1, @types/node 24.19.4. Node 24 on setup-node (WebdriverIO needs
+  jsdom 31.0.1, webdriverio and @wdio/* 9.33.1, @types/node 24.19.4; the editor (T4, CAS-DOC-62 §11): @codemirror/lsp-client
+  6.3.1, state 6.7.6, view 6.44.2, commands 6.11.2, autocomplete 6.20.4, lint 6.9.8 (traps: C0151, C0152). Node 24 on setup-node (WebdriverIO needs
   `>=24.22.1 <25`).
 - Actions: checkout@v7, setup-node@v7, dtolnay/rust-toolchain@stable, Swatinem/rust-cache@v2, upload-artifact@v7.
 

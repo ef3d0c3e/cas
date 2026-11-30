@@ -151,3 +151,5 @@ C0147 | giac's form is path-dependent: probe every path before calling ours a de
 C0148 | Tauri 2: build the frontend and sidecar before cargo clippy/test | tauri,ci,build | 2026-11-30 | 2.5/T3 | -
 C0149 | WebKitGTK WebDriver screenshot lags the DOM: wait two animation frames | webdriver,webkit,tauri,e2e,screenshot | 2026-11-30 | 2.5/T3 | -
 C0150 | Tauri mockIPC passes the Channel object: stream test messages through onmessage | tauri,vitest,mock | 2026-11-30 | 2.5/T3 | -
+C0151 | WebdriverIO 9 browser.keys is a chord: type one character per call | webdriver,wdio,e2e,typing,codemirror | 2026-11-30 | 2.5/T4 | CI 46406213501, T4.c1 34682208
+C0152 | @codemirror/lsp-client 6.3 traps: 3 s timeout on all requests, no sync, serverInfo dropped | codemirror,lsp,lsp-client,timeout,semantic-tokens,app | 2026-11-30 | 2.5/T4 | CI 46406213501, T4.c1 34682208
