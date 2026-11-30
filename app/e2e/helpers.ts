@@ -90,7 +90,7 @@ export async function mathBoxes(): Promise<MathBox[]> {
       const value = item.querySelector(".value");
       const math = item.querySelector(".value .math");
       if (value == null || math == null) continue;
-      const drawn = math.querySelector(":scope > math") ?? math.querySelector(".katex-html .base");
+      const drawn = math.querySelector(":scope > math") ?? math.querySelector(".katex-html .katex-base");
       const style = getComputedStyle(value);
       const size = parseFloat(style.fontSize);
       boxes.push({
