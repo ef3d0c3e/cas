@@ -108,3 +108,4 @@ Approved: 2026-11-30   Planner: claude-opus-5-5/xhigh   Plan-hash: dfe0a66e0f7ca
 - 2026-11-30 router: T4 next -> done
 - 2026-11-30 router: T5 next -> done
 - 2026-11-30 router: T6 next -> done — expert reported done: CI 46440247147 and Fuzz 46440247022 green on 2fcabbfd, CAS-707 done
+- 2026-11-30 router: run order: T7, then T11, then T8; T8 waits for T11 (poly_integrate fuzz fix) even though its deps do not list it
