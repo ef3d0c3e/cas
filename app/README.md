@@ -14,7 +14,9 @@ app/
   src/types.ts                      cas-lsp's wire shapes (CAS-DOC-61 §17)
   src/transport.ts                  IpcTransport: the editor client's Transport over Tauri's IPC
   src/cas.ts                        the methods-version check and the cas/* requests
-  src/main.ts, src/style.css        the page: #status and the #server-exited banner (T3's shell)
+  src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport
+  src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
+  src/main.ts, src/style.css        the page: #run, #status, the #server-exited banner, #editor and #results
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
@@ -49,7 +51,7 @@ root jobs and the local gate need no GUI libraries.
 ## Tests
 
 1. Rust units (`cargo test --locked` in src-tauri/): the framing and `server_path`.
-2. vitest (`npx vitest run`, jsdom): transport and cas. Every IPC call is mocked
+2. vitest (`npx vitest run`, jsdom): transport, cas and semantic (decodeTokens). Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
    server messages by calling its `onmessage`. The transport needs no
@@ -59,6 +61,12 @@ root jobs and the local gate need no GUI libraries.
    Scenario `shell` waits until `#status` carries `data-cas-version` and then
    checks that it is `1` and that the text is `cas-lsp <version>`. It saves
    e2e/out/shell.png.
+   Scenario `editor` types the fixture (editors/nvim/fixture.cas without its
+   final newline) through WebDriver keys, pressing Escape before each Enter,
+   and checks the error mark on line 4 (text and gutter), the `cas-tok-function`
+   and `cas-tok-number` colours on line 1, a hover containing `f(x)` on line
+   3's `f`, `sin` offered after `si`, and Run's `100` for line 3 in `#results`.
+   It saves e2e/out/editor.png.
 
 ## CI
 

@@ -33,3 +33,73 @@ body {
 #server-exited[hidden] {
   display: none;
 }
+
+#run:disabled {
+  opacity: 0.5;
+}
+
+/* Two panes: the editor left, the results right. */
+#panes {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  height: calc(100vh - 2.6rem);
+}
+
+#editor {
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid #d0d0d0;
+}
+
+#editor .cm-editor {
+  height: 100%;
+  font-size: 15px;
+}
+
+#editor .cm-scroller {
+  font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+}
+
+#results {
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+}
+
+#results li.statement[data-status="skipped"],
+#results li.statement[data-status="notRun"] {
+  color: #888;
+}
+
+/* Semantic tokens (src/semantic.ts): cas-lsp's legend, one colour per type. */
+.cas-tok-keyword {
+  color: #8959a8;
+}
+.cas-tok-number {
+  color: #c76b29;
+}
+.cas-tok-string {
+  color: #718c00;
+}
+.cas-tok-comment {
+  color: #8e908c;
+  font-style: italic;
+}
+.cas-tok-operator {
+  color: #3e999f;
+}
+.cas-tok-function {
+  color: #4271ae;
+}
+.cas-tok-variable {
+  color: #1d1f21;
+}
+.cas-tok-parameter {
+  color: #c82829;
+}
+.cas-tok-type {
+  color: #b58900;
+}
+.cas-mod-declaration {
+  font-weight: 600;
+}

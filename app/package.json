@@ -9,6 +9,12 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/lsp-client": "6.3.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
     "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
