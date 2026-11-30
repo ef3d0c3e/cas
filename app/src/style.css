@@ -99,6 +99,11 @@ body {
   white-space: pre-wrap;
 }
 
+/* MathML Core has no line breaking: a long result scrolls instead of overflowing the pane. */
+#results .math {
+  overflow-x: auto;
+}
+
 #results .math math {
   font-size: 1.15em;
 }

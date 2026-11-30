@@ -8,4 +8,5 @@ alpha + beta*theta + Omega
 expand((x + y)^12)
 ball(0.1, 0.01)
 "a string"
+(x + 1)^2*(y - 1)
 expand((x + y + z)^80)

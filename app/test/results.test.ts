@@ -69,6 +69,32 @@ describe("results", () => {
     expect(pane.querySelector("code.input")?.textContent).toBe("x + 1");
   });
 
+  it("renders latex through KaTeX for mfenced and a script's bare-text mrow, else MathML", () => {
+    const wrap = (body: string): string => `<math xmlns='http://www.w3.org/1998/Math/MathML'>${body}</math>`;
+    const fenced = wrap("<mfenced><mi>x</mi><mo>+</mo><mn>1</mn></mfenced>");
+    const script = wrap("<msub><mi>x</mi><mrow>1</mrow></msub>");
+    const fraction = wrap("<mfrac><mi>x</mi><mrow> <mn>2</mn> </mrow></mfrac>");
+    results.show(
+      answer([
+        statement(0, { result: shownResult({ mathml: fenced, latex: "\\left(x+1\\right)" }) }),
+        statement(1, { result: shownResult({ mathml: script, latex: "x_{1}" }) }),
+        statement(2, { result: shownResult({ mathml: fraction, latex: "\\frac{x}{2}" }) }),
+        statement(3, { result: shownResult({ mathml: fenced, latex: null }) }),
+      ]),
+    );
+    const [paren, sub, frac, bare] = items();
+    for (const item of [paren, sub]) {
+      expect(item.querySelector(".math .katex")).not.toBeNull();
+      expect(item.querySelector(".math > math")).toBeNull();
+    }
+    for (const item of [frac, bare]) {
+      expect(item.querySelector(".math .katex")).toBeNull();
+      expect(item.querySelector(".math > math")?.getAttribute("display")).toBe("block");
+    }
+    expect(frac.querySelector(".math > math mfrac")).not.toBeNull();
+    expect(bare.querySelector(".math > math mfenced")).not.toBeNull();
+  });
+
   it("shows the input for null mathml, (cut) when truncated, and the input for evaluator results", () => {
     const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>r</mi></math>";
     results.show(

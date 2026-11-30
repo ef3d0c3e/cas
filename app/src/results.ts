@@ -1,8 +1,11 @@
 // The results pane (CAS-DOC-62 §4-§6): one `li.statement` per statement of a
 // cas/run answer, its value as MathML (parsed as XML and imported, never
 // innerHTML) or as input text, its messages, and the stale display after an
-// edit (§5). A stale or null range never moves the cursor.
+// edit (§5). A stale or null range never moves the cursor. MathML of a kind
+// WebKitGTK draws wrong (FALLBACK_KINDS) shows the `latex` through KaTeX.
 
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import type { Message, Range, RunResult, ShownResult, Statement } from "./types";
 
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -51,6 +54,26 @@ const ENTITIES: Record<string, number> = {
   Omega: 0x3a9,
 };
 
+/**
+ * The MathML kinds WebKitGTK's MathML Core draws wrong (the T6 gallery, CAS-DOC-62 §6):
+ * `mfenced` (not in MathML Core: parentheses and matrix brackets vanish) and a
+ * script's `mrow` holding bare text (`<msub><mi>x</mi><mrow>1</mrow></msub>`,
+ * the text is not drawn). A matched `mrow` counts only with a non-whitespace text
+ * node as a direct child.
+ */
+export const FALLBACK_KINDS = "mfenced, msub > mrow, msup > mrow, msubsup > mrow";
+
+/** Whether `math` holds an element of a FALLBACK_KINDS kind. */
+export function failsMathml(math: Element): boolean {
+  for (const node of math.querySelectorAll(FALLBACK_KINDS)) {
+    if (node.localName !== "mrow") return true;
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").trim() !== "") return true;
+    }
+  }
+  return false;
+}
+
 /** The `<math>` element of `mathml` imported into this document, or `null` when it does not parse. */
 export function parseMathml(mathml: string): Element | null {
   const xml = mathml.replace(/&([A-Za-z]+);/g, (whole, name: string) => {
@@ -71,7 +94,13 @@ function value(result: ShownResult): HTMLElement {
   if (math != null) {
     const container = document.createElement("div");
     container.className = "math";
-    container.append(math);
+    if (result.latex != null && failsMathml(math)) {
+      katex.render(result.latex, container, { throwOnError: false, displayMode: true });
+    } else {
+      // The server's Display kind: without it WebKit draws ∑ and ∫ at inline size.
+      math.setAttribute("display", "block");
+      container.append(math);
+    }
     box.append(container);
     return box;
   }

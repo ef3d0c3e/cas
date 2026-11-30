@@ -19,7 +19,9 @@ app/
                                     setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select,
                                     onChange (every text change)
   src/results.ts                    the results pane: statements, MathML (XML-parsed, entities mapped, imported) or input
-                                    text, messages, clicks that select only while fresh, the stale class and label
+                                    text, messages, clicks that select only while fresh, the stale class and label;
+                                    KaTeX 0.19.1 renders `latex` instead only when the MathML holds a FALLBACK_KINDS
+                                    element (`mfenced`, a script's bare-text `mrow`) and `latex` is not null
   src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
                                     #editor and #results
