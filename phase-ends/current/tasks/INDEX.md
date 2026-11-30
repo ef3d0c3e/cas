@@ -10,3 +10,4 @@ T7 | done | the symbols view: cas/symbols as a table, a click goes to the defini
 T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T8.md | logs/T8.md | -
 T9 | review | the developer reviews the app's screenshots | - | tasks/T9.md | logs/T9.md | -
 T10 | done | phase cleanup | - | tasks/T10.md | logs/T10.md | -
+T11 | done | poly_integrate fuzz timeout: fix the latent cas-poly slowdown under a new ticket | - | tasks/T11.md | logs/T11.md | -
