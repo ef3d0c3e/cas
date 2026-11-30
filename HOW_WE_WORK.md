@@ -20,7 +20,7 @@ They ratify rules at the next plan approval.
 - Area order: when an area (Lific `CAS-PLAN-n`) closes, Claude plans the next one in its own recommended order, no
   which-area question; a brand new Lific module needs their word (existing: Algebra, Balls, Calculus, Evaluator,
   Expressions, Infrastructure, Integers, Language, Polynomials, Statistics, Numerical analysis,
-  Signal processing, Language server). The plan gate still applies.
+  Signal processing, Language server, Desktop app). The plan gate still applies.
 - Keep the dev machine free of test/fuzz load; be careful with CI's memory limits.
 
 ## Tools <!-- roles: expert coder planner review auditor curator -->
