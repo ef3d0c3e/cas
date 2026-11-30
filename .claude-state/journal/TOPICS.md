@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-30T14:59:36.920Z
+# filed through: 2026-11-30T17:30:06.720Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -225,4 +225,9 @@ R221 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, resul
 R222 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The app's editor is CodeMirror 6 with @codemirror/lsp-client 6.3.1, connected through the existing… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
 R223 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The poly_integrate red is a latent cas-poly slowdown that the fuzzer found by chance: `libFuzzer: t… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
 R224 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T11 was added after T4, but the router ran T5 first (T5 is next, T11 queued). | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
-R225 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | make sure T11 runs before T8, the final gate -> plan_edit Changes line or reorder at the next bound… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R225 | 2026-11-30 | open | superseded by R228 | Phase 2.5 Desktop app I: editor, results and symbols | make sure T11 runs before T8, the final gate -> plan_edit Changes line or reorder at the next bound… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R226 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T6 built the results pane: cas/run per statement as MathML, with KaTeX 0.19.1 only where WebKitGTK… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R227 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T8's gate is green on f35e4b10: CI 46463808522 (8 jobs) and Fuzz 46463808172 (58 jobs, poly_integra… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R228 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | New task T12, after T11 with deps T9 and T11, is the final gate again. | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R229 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Two T6 findings are routed to the inbox as "later" (commit 9df9c7b2): `z := 1 +` comes back from ca… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R230 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | T9's screenshot review (13 shots in .run/2.5/screenshots/, remarks a to h in tasks/T9.md). | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
