@@ -16,7 +16,9 @@
 use cas_num::algebra::{EuclideanDomain, Field, Rationals, Ring};
 use cas_num::{Integer, Natural, Rational};
 
+use crate::cancel::{Never, uncancelled};
 use crate::dense::{Coefficients, Dense, DenseRing};
+use crate::gcd::subres::gcd_over;
 
 /// A number `a + b √d` of ℚ(√d), `d` known from where it is.
 pub type Surd = (Rational, Rational);
@@ -159,7 +161,30 @@ pub(super) fn pair(
     let (u, v) = (-&(beta * &half), half);
     let alpha: Surd = (u.clone(), v.clone());
     let second = kx.sub(&lift(p), &kx.scale(&lift(&ring.derivative(e)), &alpha));
-    let s = EuclideanDomain::gcd(&kx, &lift(e), &second);
+    // Fraction-free: Euclid's remainders over ℚ(√d) grow big rationals
+    // (fuzz poly_integrate, 46406213471: 2.5 s, CAS-710). Over a field the
+    // contents are 1, so this is the last subresultant made monic, the gcd.
+    let base = kx.base();
+    // Integer components keep the fractions out of the pseudo-divisions.
+    let integral = |q: &Dense<Surd>| {
+        let l = q
+            .coeffs()
+            .iter()
+            .fold(Integer::ONE, |l, (a, b)| l.lcm(a.denom()).lcm(b.denom()));
+        kx.scale(q, &(Rational::from(l), Rational::ZERO))
+    };
+    let s = if second.is_zero() {
+        lift(e)
+    } else {
+        uncancelled(gcd_over(
+            &kx,
+            &integral(&lift(e)),
+            &integral(&second),
+            &|x, y| Ok(base.gcd(x, y)),
+            &Never,
+        ))
+    };
+    let s = kx.normal_form(&s).0;
     if s.degree().unwrap_or(0) == 0 {
         return None;
     }

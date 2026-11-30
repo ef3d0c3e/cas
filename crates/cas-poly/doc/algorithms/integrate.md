@@ -93,9 +93,13 @@ argument of the residue `α`, and its conjugate `S̄` that of `ᾱ`. With
   steps keep one of the pair rational and the other such a multiple.
 
 Lazard, Rioboo and Trager's subresultants give the `S` of every residue
-without an extension; with factors of degree 2 at most, one Euclidean
-algorithm over ℚ(√Δ), a field of degree 2, gives `S` monic, and the real
-form needs `√Δ` anyway. Bronstein's example,
+without an extension; with factors of degree 2 at most, one gcd over
+ℚ(√Δ), a field of degree 2, gives `S`, and the real form needs `√Δ`
+anyway. Ours (CAS-710): that gcd is the subresultant one over ℚ(√Δ), on
+`E` and `P − α E′` with their integer denominators cleared, the last
+subresultant made monic (over a field the contents are 1, and the monic
+gcd is unique). Euclid's remainders there grow big rationals: fuzz
+46406213471 took 2.5 s in it, 0.5 s with subresultants. Bronstein's example,
 `(x⁴ − 3x² + 6)/(x⁶ − 5x⁴ + 5x² + 4)`, has `R = 45796 (4t² + 1)³` and
 `S = x³ + i x² − 3x − 2i`: `atan((x⁵ − 3x³ + x)/2) + atan(x³) + atan(x)`.
 

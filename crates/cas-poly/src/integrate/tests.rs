@@ -279,6 +279,26 @@ fn examples() {
     assert!(r.rest.is_some());
 }
 
+/// Fuzz 46406213471, `poly_integrate` (CAS-710): `S = gcd(E, P − αE′)` of
+/// a pair, by Euclid over ℚ(√d), grew big rationals for 2.5 s.
+#[test]
+fn pair_gcd_growth() {
+    let ring = qx();
+    let big = |n: u128| Rational::from(Integer::from(n));
+    let factors = [
+        ring.poly(vec![q(7, 1), big((1 << 127) + 1), q(-3, 1)]),
+        ring.poly(vec![q(2, 1), q(-5, 2), q(2, 1), big(u128::MAX)]),
+        ring.poly(vec![q(16, 9), q(16, 9), q(-8, 9), q(16, 9)]),
+    ];
+    let mut d = poly(&[-8]);
+    for f in &factors {
+        d = ring.mul(&d, &ring.pow(f, 3));
+    }
+    let mut a = vec![q(-20, 1); 12];
+    a[0] = big(1 << 63);
+    check(&ring.poly(a), &d).unwrap();
+}
+
 /// A product of `(x − r)^e` times at most one quadratic `x² + b x + c` with
 /// a discriminant that is not a square, times a constant.
 type Denominator = (Vec<(i64, u32)>, Option<(i64, i64)>, i64);

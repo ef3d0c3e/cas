@@ -21,7 +21,7 @@ mod gaussian;
 mod heuristic;
 mod modular;
 mod resultant;
-mod subres;
+pub(crate) mod subres;
 mod vandermonde;
 mod zippel;
 

@@ -92,7 +92,7 @@ fn last_remainder<C: Exact>(
 }
 
 /// A gcd of coefficients, which may be cancelled.
-type GcdOf<'a, E> = dyn Fn(&E, &E) -> Result<E, Cancelled> + 'a;
+pub(crate) type GcdOf<'a, E> = dyn Fn(&E, &E) -> Result<E, Cancelled> + 'a;
 
 /// The gcd of the coefficients of `p`, by `gcd`.
 fn content<C: Ring>(
@@ -114,7 +114,7 @@ fn content<C: Ring>(
 /// gcd, in normal form, is `gcd` \[Coh93, §3.3.1\]: the gcd of the
 /// contents times the primitive part of the last remainder of the
 /// primitive parts.
-fn gcd_over<C: Exact>(
+pub(crate) fn gcd_over<C: Exact>(
     ring: &DenseRing<C>,
     a: &Dense<C::Elem>,
     b: &Dense<C::Elem>,
