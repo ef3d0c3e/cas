@@ -1,6 +1,6 @@
-// Shared by the e2e scenarios (CAS-DOC-62 §8): the fixture, the editor's text,
-// key and token helpers, the two-frame wait before a screenshot, and Open of the
-// fixture through CAS_APP_PICK_PATH (§7).
+// Shared by the e2e scenarios (CAS-DOC-62 §8): the fixture and the gallery, the
+// editor's text, key and token helpers, the two-frame wait before a screenshot,
+// Open of a text through CAS_APP_PICK_PATH (§7), the cursor's line and a run.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -49,24 +49,59 @@ export async function twoFrames(): Promise<void> {
   });
 }
 
+/** The gallery document (§6), without its final newline. */
+export const GALLERY = readFileSync(path.resolve(here, "gallery.cas"), "utf8").replace(/\n$/, "");
+
 /**
  * Writes FIXTURE to CAS_APP_PICK_PATH (the job sets it, §7), waits for the
  * version check, clicks `#open` and waits for the editor to show it. Returns the path.
  */
 export async function openFixture(): Promise<string> {
+  return openText(FIXTURE);
+}
+
+/** As openFixture, for any `text`. */
+export async function openText(text: string): Promise<string> {
   const target = process.env.CAS_APP_PICK_PATH;
   if (target == null || target === "") throw new Error("CAS_APP_PICK_PATH is not set");
   mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, FIXTURE);
+  writeFileSync(target, text);
   const status = await $("#status");
   await browser.waitUntil(async () => (await status.getAttribute("data-cas-version")) === "1", {
     timeout: WAIT,
     timeoutMsg: "#status never got data-cas-version=1",
   });
   await $("#open").click();
-  await browser.waitUntil(async () => (await editorText()) === FIXTURE, {
+  await browser.waitUntil(async () => (await editorText()) === text, {
     timeout: WAIT,
-    timeoutMsg: "Open never showed the fixture",
+    timeoutMsg: "Open never showed the text",
   });
   return target;
+}
+
+/** The line (1-based) holding the primary cursor, by its drawn position; 0 when none holds it. */
+export async function cursorLine(): Promise<number> {
+  const cursor = await $(".cm-cursor-primary");
+  if (!(await cursor.isExisting())) return 0;
+  const { y } = await cursor.getLocation();
+  const { height } = await cursor.getSize();
+  const middle = y + height / 2;
+  const lines = await $$(".cm-line").getElements();
+  for (let i = 0; i < lines.length; i++) {
+    const top = (await lines[i]!.getLocation()).y;
+    const size = await lines[i]!.getSize();
+    if (middle >= top && middle <= top + size.height) return i + 1;
+  }
+  return 0;
+}
+
+/** Clicks `#run` and waits until the pane is no longer busy and shows statements. */
+export async function runAndWait(): Promise<void> {
+  await $("#run").click();
+  const results = await $("#results");
+  await browser.waitUntil(
+    async () =>
+      (await results.getAttribute("aria-busy")) !== "true" && (await $$("#results li.statement").length) > 0,
+    { timeout: WAIT, timeoutMsg: "the run never answered" },
+  );
 }

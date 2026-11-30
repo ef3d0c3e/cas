@@ -16,13 +16,19 @@ app/
   src/files.ts                      Open and Save: fileUri, openDocument, saveDocument (the only other IPC caller)
   src/cas.ts                        the methods-version check and the cas/* requests
   src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport;
-                                    setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select
+                                    setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select,
+                                    onChange (every text change)
+  src/results.ts                    the results pane: statements, MathML (XML-parsed, entities mapped, imported) or input
+                                    text, messages, clicks that select only while fresh, the stale class and label
   src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
-  src/main.ts, src/style.css        the page: #open, #save, #run, #status, the #server-exited banner, #editor and #results
+  src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
+                                    #editor and #results
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
-  e2e/helpers.ts                    the fixture, editorText, enter, type, token, twoFrames, openFixture
+  e2e/helpers.ts                    the fixture, the gallery, editorText, enter, type, token, twoFrames, openFixture,
+                                    openText, cursorLine, runAndWait
+  e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
   e2e/specs/<scenario>.e2e.ts       one file per scenario
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
@@ -71,9 +77,11 @@ root jobs and the local gate need no GUI libraries.
 ## Tests
 
 1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path` and `pick_override`.
-2. vitest (`npx vitest run`, jsdom): transport, cas, semantic (decodeTokens) and files (a cancelled pick
+2. vitest (`npx vitest run`, jsdom): transport, cas, semantic (decodeTokens), files (a cancelled pick
    does nothing, Save writes the editor's text, an untitled Save picks then switches URI, fileUri with spaces
-   and `#`). Every IPC call is mocked
+   and `#`) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
+   to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
+   as absent). Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
    server messages by calling its `onmessage`. The transport needs no
@@ -101,6 +109,12 @@ root jobs and the local gate need no GUI libraries.
    `.cm-lintRange-error`/`.cm-lintPoint-error`; hovering the marker shows a
    non-empty `.cm-tooltip-lint .cm-diagnosticText`) and `colouring` (line 1's `f`
    `cas-tok-function`, `2` `cas-tok-number`, different computed colours).
+   T6 adds `run` (line 3 ran with math `100`; one severity-1 message on line 4,
+   whose click puts the cursor on line 4), `stop` (the spin statement, Run, busy
+   pane, `Running…`, Stop; status `interrupted` or `notRun`; then `1 + 1` shows
+   `2`), `gallery` (e2e/gallery.cas: one `math` per statement, the last input
+   text) and `stale` (an edit after a run adds `stale` and the label; clicking
+   line 3 leaves the cursor on line 1).
 
 ## CI
 

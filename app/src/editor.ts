@@ -27,6 +27,8 @@ export interface Editor {
   setDocument(uri: string, text: string): void;
   /** Selects an LSP range (UTF-16 positions), scrolls it into view and focuses the editor. */
   select(range: LspRange): void;
+  /** Calls `listener` after every change of the text (edits and setDocument). */
+  onChange(listener: () => void): void;
 }
 
 /** An LSP range; `character` counts UTF-16 code units, as JavaScript strings do. */
@@ -53,6 +55,7 @@ export function createEditor(parent: HTMLElement, client: LSPClient, uri: string
   // the document as it is after the transaction).
   const lsp = new Compartment();
   let current = uri;
+  const listeners: (() => void)[] = [];
   const view = new EditorView({
     parent,
     extensions: [
@@ -62,6 +65,9 @@ export function createEditor(parent: HTMLElement, client: LSPClient, uri: string
       lintGutter(),
       keymap.of([...defaultKeymap, ...historyKeymap, ...completionKeymap]),
       lsp.of(client.plugin(uri, LANGUAGE_ID)),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) for (const listener of listeners) listener();
+      }),
     ],
   });
   return {
@@ -89,6 +95,9 @@ export function createEditor(parent: HTMLElement, client: LSPClient, uri: string
       const selection = EditorSelection.range(offset(range.start), offset(range.end));
       view.dispatch({ selection, effects: EditorView.scrollIntoView(selection, { y: "center" }) });
       view.focus();
+    },
+    onChange(listener) {
+      listeners.push(listener);
     },
   };
 }

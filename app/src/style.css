@@ -34,7 +34,7 @@ body {
   display: none;
 }
 
-#run:disabled {
+#toolbar button:disabled {
   opacity: 0.5;
 }
 
@@ -69,6 +69,74 @@ body {
 #results li.statement[data-status="skipped"],
 #results li.statement[data-status="notRun"] {
   color: #888;
+}
+
+/* The results pane (src/results.ts, §4-§6). */
+#results ol.statements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#results li.statement {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid #eee;
+  cursor: pointer;
+}
+
+#results li.statement .line {
+  color: #888;
+  margin-right: 0.5rem;
+}
+
+#results li.statement .status {
+  font-style: italic;
+  margin-right: 0.5rem;
+}
+
+#results .value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#results .math math {
+  font-size: 1.15em;
+}
+
+#results .message {
+  padding-left: 1rem;
+  cursor: pointer;
+}
+#results .message[data-severity="1"] {
+  color: #c82829;
+}
+#results .message[data-severity="2"] {
+  color: #b58900;
+}
+#results .message[data-severity="3"] {
+  color: #4271ae;
+}
+
+#results .run-error {
+  margin: 0 0 0.5rem;
+  color: #c82829;
+}
+
+#results .stale-label {
+  margin: 0 0 0.5rem;
+  color: #b58900;
+  font-style: italic;
+}
+#results .stale-label[hidden] {
+  display: none;
+}
+
+#results.stale ol.statements {
+  opacity: 0.6;
+}
+#results.stale li.statement,
+#results.stale .message {
+  cursor: default;
 }
 
 /* Semantic tokens (src/semantic.ts): cas-lsp's legend, one colour per type. */

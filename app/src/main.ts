@@ -1,21 +1,27 @@
-// The page (CAS-DOC-62 §3-§4): `#open`, `#save`, `#run`, `#status`, the
-// `#server-exited` banner, `#editor` on the left and `#results` on the right. On
+// The page (CAS-DOC-62 §3-§4): `#open`, `#save`, `#run`, `#stop`, `#reset`,
+// `#status`, the `#server-exited` banner, `#editor` on the left and `#results`
+// (results.ts) on the right. On
 // load it starts cas-lsp, connects the editor's LSP client, checks the cas methods
 // version and opens the editor on one untitled document; Open and Save (files.ts)
 // switch it to a file.
 
 import "./style.css";
-import { checkCapabilities, casVersion, run } from "./cas";
+import { checkCapabilities, casVersion, interrupt, reset, run } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
 import { openDocument, saveDocument } from "./files";
+import { createResults } from "./results";
 import { IpcTransport } from "./transport";
-import type { InitializeResult, RunResult } from "./types";
+import type { InitializeResult } from "./types";
 
 const URI = "untitled:Untitled-1";
 
 const transport = new IpcTransport();
 const client = createClient();
 let editor: Editor | null = null;
+/** A cas/run is pending: Run is disabled and Stop enabled. */
+let pending = false;
+/** The version check passed: Run, Stop and Reset may be enabled. */
+let usable = false;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -35,18 +41,32 @@ openButton.disabled = true;
 saveButton.disabled = true;
 const runButton = element("button", { id: "run", type: "button" }, "Run");
 runButton.disabled = true;
+const stopButton = element("button", { id: "stop", type: "button" }, "Stop");
+stopButton.disabled = true;
+const resetButton = element("button", { id: "reset", type: "button" }, "Reset");
+resetButton.disabled = true;
 const exitedText = element("span", {});
 const restart = element("button", { id: "restart", type: "button" }, "Restart");
 const exited = element("div", { id: "server-exited", role: "alert" });
 exited.append(exitedText, " ", restart);
 exited.hidden = true;
 const toolbar = element("header", { id: "toolbar" });
-toolbar.append(openButton, saveButton, runButton, status);
+toolbar.append(openButton, saveButton, runButton, stopButton, resetButton, status);
 const editorPane = element("div", { id: "editor" });
 const results = element("section", { id: "results" });
 const panes = element("main", { id: "panes" });
 panes.append(editorPane, results);
 document.body.append(toolbar, exited, panes);
+const shown = createResults(results, {
+  version: () => editor?.version() ?? null,
+  select: (range) => editor?.select(range),
+});
+
+function updateButtons(): void {
+  runButton.disabled = !usable || pending;
+  stopButton.disabled = !usable || !pending;
+  resetButton.disabled = !usable || pending;
+}
 
 /**
  * The initialize result, read off the transport: lsp-client keeps only its
@@ -71,8 +91,11 @@ function captureInitialize(): { result: Promise<InitializeResult>; cancel: () =>
 async function connect(): Promise<void> {
   status.removeAttribute("data-cas-version");
   status.textContent = "Starting cas-lsp…";
-  runButton.disabled = true;
+  usable = false;
+  updateButtons();
   exited.hidden = true;
+  // A restarted server has none of the shown run's session (§5).
+  shown.edited();
   if (client.connected) client.disconnect();
   let capture: { result: Promise<InitializeResult>; cancel: () => void } | null = null;
   try {
@@ -89,42 +112,54 @@ async function connect(): Promise<void> {
     // The view's plugin sends didOpen, so it is made once the client is connected;
     // on a restart the client's workspace opens the current document again (its
     // URI and text, whatever Open or Save made them).
-    editor ??= createEditor(editorPane, client, URI);
+    if (editor == null) {
+      editor = createEditor(editorPane, client, URI);
+      editor.onChange(() => shown.edited());
+    }
     openButton.disabled = false;
     saveButton.disabled = false;
-    runButton.disabled = problem != null;
+    usable = problem == null;
+    updateButtons();
   } catch (error) {
     capture?.cancel();
     status.textContent = `cas-lsp did not start: ${String(error)}`;
   }
 }
 
-// T6's precursor: results.ts replaces this rendering (CAS-DOC-62 §4-§6).
-function showRun(answer: RunResult): void {
-  const list = element("ol", {});
-  for (const statement of answer.statements) {
-    list.append(
-      element(
-        "li",
-        {
-          class: "statement",
-          "data-line": String(statement.range.start.line + 1),
-          "data-status": statement.status,
-        },
-        statement.result?.input ?? "",
-      ),
-    );
+async function runDocument(): Promise<void> {
+  if (editor == null || pending) return;
+  editor.flush();
+  pending = true;
+  updateButtons();
+  shown.busy(true);
+  const before = status.textContent;
+  status.textContent = "Running…";
+  try {
+    shown.show(await run(client, editor.uri()));
+  } catch (error) {
+    shown.failed(error instanceof Error ? error.message : String(error));
+  } finally {
+    pending = false;
+    shown.busy(false);
+    if (status.textContent === "Running…") status.textContent = before;
+    updateButtons();
   }
-  results.replaceChildren(list);
 }
 
-async function runDocument(): Promise<void> {
+/** cas/interrupt: the pending cas/run answers with `stopped: "interrupted"` (§4). */
+function stopRun(): void {
+  if (editor == null || !pending) return;
+  interrupt(client, editor.uri());
+}
+
+/** cas/reset; its null answer clears the pane (§4). */
+async function resetSession(): Promise<void> {
   if (editor == null) return;
-  editor.flush();
   try {
-    showRun(await run(client, editor.uri()));
+    await reset(client, editor.uri());
+    shown.clear();
   } catch (error) {
-    results.textContent = `The run failed: ${error instanceof Error ? error.message : String(error)}`;
+    status.textContent = `Reset failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
@@ -146,5 +181,7 @@ restart.addEventListener("click", () => void connect());
 openButton.addEventListener("click", () => void fileAction(openDocument, "Open"));
 saveButton.addEventListener("click", () => void fileAction(saveDocument, "Save"));
 runButton.addEventListener("click", () => void runDocument());
+stopButton.addEventListener("click", () => stopRun());
+resetButton.addEventListener("click", () => void resetSession());
 
 void connect();

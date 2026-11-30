@@ -1,0 +1,11 @@
+(x + 1)/(y - 2)
+x_1^2 + y^n
+sqrt(x + 1) + root(3, x)
+[[1, 2], [3, 4]]
+hold(sum(1/n^2, n, 1, 17))
+hold(int(exp(-x^2), x, 0, 1))
+alpha + beta*theta + Omega
+expand((x + y)^12)
+ball(0.1, 0.01)
+"a string"
+expand((x + y + z)^80)
