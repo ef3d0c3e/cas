@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-30T17:30:06.720Z
+# filed through: 2026-11-30T22:02:22.236Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -228,6 +228,12 @@ R224 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, result
 R225 | 2026-11-30 | open | superseded by R228 | Phase 2.5 Desktop app I: editor, results and symbols | make sure T11 runs before T8, the final gate -> plan_edit Changes line or reorder at the next bound… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
 R226 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T6 built the results pane: cas/run per statement as MathML, with KaTeX 0.19.1 only where WebKitGTK… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
 R227 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T8's gate is green on f35e4b10: CI 46463808522 (8 jobs) and Fuzz 46463808172 (58 jobs, poly_integra… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
-R228 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | New task T12, after T11 with deps T9 and T11, is the final gate again. | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R228 | 2026-11-30 | decision | superseded by R232 | Phase 2.5 Desktop app I: editor, results and symbols | New task T12, after T11 with deps T9 and T11, is the final gate again. | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
 R229 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Two T6 findings are routed to the inbox as "later" (commit 9df9c7b2): `z := 1 +` comes back from ca… | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
-R230 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | T9's screenshot review (13 shots in .run/2.5/screenshots/, remarks a to h in tasks/T9.md). | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R230 | 2026-11-30 | open | superseded by R231 | Phase 2.5 Desktop app I: editor, results and symbols | T9's screenshot review (13 shots in .run/2.5/screenshots/, remarks a to h in tasks/T9.md). | .claude-state/journal/2026-11-30/184529-306r-claude-record.md
+R231 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | T9's review: remarks a (colouring missing in shots), b (left-align results) and c (wrap long result… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R232 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15 is the phase's final gate. | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R233 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T11 fixed the poly_integrate fuzz timeout under CAS-710 (e43e974e). | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R234 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T14: the missing colours were a timing artefact (300 ms recolour debounce). | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R235 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15 pushed the m3 bump as c26244eb, then returned blocked because Claude Code's low-memory guard ki… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R236 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15's question hold stays until both runs finish -> when Claude's watcher reports, release the ques… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md

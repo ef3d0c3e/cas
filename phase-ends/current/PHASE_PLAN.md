@@ -126,3 +126,4 @@ Approved: 2026-11-30   Planner: claude-opus-5-5/xhigh   Plan-hash: dfe0a66e0f7ca
 - 2026-11-30 router: T10 next -> done
 - 2026-11-30 router: T11 next -> done
 - 2026-11-30 router: T14 next -> done
+- 2026-11-30 router: T15 done-when clarified: lang_session INITED 372 s with 38% of FUZZ_TIME left and Done 3.0x INITED is accepted (Fuzz 46521895410 green, the target fuzzes); the miss is recorded in tasks/T15.md and a Language backlog ticket covers cutting lang_session's replay cost (ball-power size guard per R209, or a tighter -max_len)
