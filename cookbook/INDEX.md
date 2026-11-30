@@ -154,3 +154,4 @@ C0150 | Tauri mockIPC passes the Channel object: stream test messages through on
 C0151 | WebdriverIO 9 browser.keys is a chord: type one character per call | webdriver,wdio,e2e,typing,codemirror | 2026-11-30 | 2.5/T4 | CI 46406213501, T4.c1 34682208
 C0152 | @codemirror/lsp-client 6.3 traps: 3 s timeout on all requests, no sync, serverInfo dropped | codemirror,lsp,lsp-client,timeout,semantic-tokens,app | 2026-11-30 | 2.5/T4 | CI 46406213501, T4.c1 34682208
 C0153 | tauri-plugin-dialog on tauri 2.13: gtk3 links conflict, use xdg-portal | tauri,dialog,cargo,gtk,links,app | 2026-11-30 | 2.5/T5 | T5.c1 09aa45e6
+C0154 | cas-lsp MathML has HTML named entities; XML DOMParser needs them as numeric refs | app,mathml,domparser,xml,entities,cas-lsp | 2026-11-30 | 2.5/T6 | T6.c1 CAS-707

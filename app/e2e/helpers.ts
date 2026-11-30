@@ -81,18 +81,22 @@ export async function openText(text: string): Promise<string> {
 
 /** The line (1-based) holding the primary cursor, by its drawn position; 0 when none holds it. */
 export async function cursorLine(): Promise<number> {
-  const cursor = await $(".cm-cursor-primary");
-  if (!(await cursor.isExisting())) return 0;
-  const { y } = await cursor.getLocation();
-  const { height } = await cursor.getSize();
-  const middle = y + height / 2;
-  const lines = await $$(".cm-line").getElements();
-  for (let i = 0; i < lines.length; i++) {
-    const top = (await lines[i]!.getLocation()).y;
-    const size = await lines[i]!.getSize();
-    if (middle >= top && middle <= top + size.height) return i + 1;
-  }
-  return 0;
+  // Measured in the page: the cursor is a zero-width div, which WebKitWebDriver
+  // refuses to measure ("element not interactable") through getLocation/getSize.
+  // A string script: e2e's tsconfig has no DOM lib.
+  const line: unknown = await browser.execute(`
+    const cursor = document.querySelector(".cm-cursor-primary");
+    if (cursor == null) return 0;
+    const box = cursor.getBoundingClientRect();
+    const middle = box.top + box.height / 2;
+    const lines = Array.from(document.querySelectorAll(".cm-line"));
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].getBoundingClientRect();
+      if (middle >= line.top && middle <= line.bottom) return i + 1;
+    }
+    return 0;
+  `);
+  return Number(line);
 }
 
 /** Clicks `#run` and waits until the pane is no longer busy and shows statements. */
