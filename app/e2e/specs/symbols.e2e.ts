@@ -5,6 +5,14 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { WAIT, cursorLine, openFixture, runAndWait, twoFrames } from "../helpers";
 
+// WebKitWebDriver refuses a click on a `tr` (element not interactable, CI 46450797500):
+// click the row's name cell, scrolled into view; the click bubbles to the row's listener.
+async function clickRow(name: string): Promise<void> {
+  const cell = await $(`#symbols tr[data-name="${name}"] td`);
+  await cell.scrollIntoView();
+  await cell.click();
+}
+
 describe("symbols", () => {
   it("lists the definitions, jumps to them and goes stale after an edit", async () => {
     await openFixture();
@@ -26,10 +34,10 @@ describe("symbols", () => {
     const symbols = await $("#symbols");
     expect(await symbols.getAttribute("class")).not.toContain("stale");
 
-    await $('#symbols tr[data-name="y"]').click();
+    await clickRow("y");
     await twoFrames();
     expect(await cursorLine()).toBe(2);
-    await $('#symbols tr[data-name="f"]').click();
+    await clickRow("f");
     await twoFrames();
     expect(await cursorLine()).toBe(1);
 
