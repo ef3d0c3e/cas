@@ -15,6 +15,13 @@ describe("shell", () => {
     });
     await expect(status).toHaveAttribute("data-cas-version", "1");
     expect(await status.getText()).toMatch(/^cas-lsp \d+\.\d+\.\d+$/);
+    // WebKitGTK under xvfb can capture the last painted frame, not the DOM just read:
+    // wait two animation frames so the status text is on screen before the shot.
+    // The callback runs in the page; e2e/ has no DOM lib, so the frame call is typed here.
+    await browser.executeAsync((done: () => void) => {
+      const w = globalThis as unknown as { requestAnimationFrame(cb: () => void): number };
+      w.requestAnimationFrame(() => w.requestAnimationFrame(() => done()));
+    });
     await browser.saveScreenshot("e2e/out/shell.png");
   });
 });
