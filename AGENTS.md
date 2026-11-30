@@ -24,8 +24,8 @@ Rules:
 ## Tests and fuzzing run on GitHub Actions only
 
 Never run `cargo test`, `cargo fuzz` or the benchmarks on this machine. They run
-on GitHub Actions: `.github/workflows/ci.yml` (format, clippy, tests, a nightly
-check of the fuzz crate, and `editors`: node 24, `npm ci`,
+on GitHub Actions: `.github/workflows/ci.yml` (format, clippy, tests, the giac `oracle`
+tests, a nightly check of the fuzz crate, and `editors`: node 24, `npm ci`,
 `tsc --noEmit` and the TextMate grammar tests of `editors/vscode/`; `neovim`: a pinned
 headless Neovim runs `editors/nvim/check.lua` against the built `cas-lsp`) and `.github/workflows/fuzz.yml` (every libFuzzer
 target, one job per target, ten minutes each), both on every push; a longer or

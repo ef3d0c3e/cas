@@ -9,11 +9,12 @@ user-facing syntaxes are frontends built on top of it.
 |---|---|
 | `cas-num` | Arbitrary-precision integers, rationals, modular arithmetic, ball arithmetic |
 | `cas-core` | Hash-consed symbolic expressions, symbols and attributes; printing and reading full form; the evaluation loop |
-| `cas-lang` | The surface language: lexer, parser, name table, lowering to expressions and the input-form printer (the session to come) |
-| `cas-lsp` | The language server over LSP 3.17 (stdio): diagnostics and quick fixes, semantic tokens, completion, signature help, hover, document symbols, definition, references and rename, from cas-lang's analysis; nothing is evaluated |
+| `cas-lang` | The surface language: lexer, parser, name table, lowering to expressions, the input-form, LaTeX and MathML printers, the session that runs a program statement by statement (shown values, interrupt, definitions) and the analysis queries editors use |
+| `cas-lsp` | The language server over LSP 3.17 (stdio): diagnostics and quick fixes, semantic tokens, completion, signature help, hover, document symbols, definition, references and rename, from cas-lang's analysis; each document's session runs on a worker thread (`cas/run`, `cas/symbols`, `cas/reset`, `cas/interrupt`, `$/cancelRequest`, `workspace/executeCommand` `cas.run`) with each statement's result as an inlay hint |
 
 `editors/vscode/` (package `cas-vscode`) is the VS Code extension for `.cas` files: a TextMate grammar
-(`source.cas`) and a thin client that starts `cas-lsp`; see its README.
+(`source.cas`) and a thin client that starts `cas-lsp`, with `CAS: Run` and `CAS: Stop` commands; see its README.
+`editors/nvim/` holds the headless Neovim check CI runs against `cas-lsp`.
 
 ## Development
 
@@ -21,8 +22,9 @@ user-facing syntaxes are frontends built on top of it.
 Actions only — never on the development machine (CAS-158):
 
 - `.github/workflows/ci.yml` — format, clippy, the test suite, the giac oracle tests,
-  a nightly check of the fuzz crate and the `editors` job (node 24: `npm ci`, `tsc --noEmit`
-  and the TextMate grammar tests of `editors/vscode/`), on every push and pull request.
+  a nightly check of the fuzz crate, the `editors` job (node 24: `npm ci`, `tsc --noEmit`
+  and the TextMate grammar tests of `editors/vscode/`) and the `neovim` job (a pinned
+  headless Neovim runs `editors/nvim/check.lua` against `cas-lsp`), on every push and pull request.
 - `.github/workflows/fuzz.yml` — every libFuzzer target on every push, one job
   per target in parallel, ten minutes each; a manual dispatch
   (`gh workflow run fuzz.yml -f time_per_target=3600 -f targets="ball eval"`)
