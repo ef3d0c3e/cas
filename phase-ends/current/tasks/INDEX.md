@@ -5,3 +5,4 @@ T2 | done | random_normal can't turn CI red: its drawn input pinned, its class s
 T3 | done | the app's shell and its CI job | - | tasks/T3.md | logs/T3.md | R2.5-005,R2.5-006
 T4 | done | editor spike: CodeMirror 6 or Monaco against cas-lsp, settled on CI | - | tasks/T4.md | logs/T4.md | R2.5-005,R2.5-004,R0-005,R2.5-002
 T5 | done | the editor in full: open and save, completion, hover, signature help, diagnostics, semantic colouring | - | tasks/T5.md | logs/T5.md | R2.5-002,R2.5-005
+T6 | done | the results pane: Run and Stop, each result as rendered math, messages linked to their ranges | - | tasks/T6.md | logs/T6.md | R2.5-001,R2.5-002
