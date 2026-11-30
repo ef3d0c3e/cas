@@ -38,7 +38,7 @@ body {
   opacity: 0.5;
 }
 
-/* Two panes: the editor left, the results right. */
+/* Two panes: the editor left, the results above the symbols right. */
 #panes {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -60,7 +60,17 @@ body {
   font-family: ui-monospace, "DejaVu Sans Mono", monospace;
 }
 
+/* The right column: results scroll in the free space, symbols below with their own scroll. */
+#side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 #results {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 0.5rem 0.75rem;
   font-family: ui-monospace, "DejaVu Sans Mono", monospace;
@@ -175,4 +185,50 @@ body {
 }
 .cas-mod-declaration {
   font-weight: 600;
+}
+
+/* The symbols view (src/symbols.ts, §4-§5). */
+#symbols {
+  flex: 0 1 auto;
+  max-height: 40%;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid #d0d0d0;
+  font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+}
+
+#symbols table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#symbols td {
+  padding: 0.2rem 0.5rem 0.2rem 0;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+}
+
+#symbols tr {
+  cursor: pointer;
+}
+
+#symbols .no-document {
+  margin: 0 0 0.5rem;
+  color: #888;
+}
+
+#symbols .stale-label {
+  margin: 0 0 0.5rem;
+  color: #b58900;
+  font-style: italic;
+}
+#symbols .stale-label[hidden] {
+  display: none;
+}
+
+#symbols.stale table {
+  opacity: 0.6;
+}
+#symbols.stale tr {
+  cursor: default;
 }

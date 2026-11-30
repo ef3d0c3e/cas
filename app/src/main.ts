@@ -1,15 +1,16 @@
 // The page (CAS-DOC-62 §3-§4): `#open`, `#save`, `#run`, `#stop`, `#reset`,
-// `#status`, the `#server-exited` banner, `#editor` on the left and `#results`
-// (results.ts) on the right. On
+// `#status`, the `#server-exited` banner, `#editor` on the left and, on the right,
+// `#results` (results.ts) above `#symbols` (symbols.ts). On
 // load it starts cas-lsp, connects the editor's LSP client, checks the cas methods
 // version and opens the editor on one untitled document; Open and Save (files.ts)
 // switch it to a file.
 
 import "./style.css";
-import { checkCapabilities, casVersion, interrupt, reset, run } from "./cas";
+import { checkCapabilities, casVersion, interrupt, reset, run, symbols } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
 import { openDocument, saveDocument } from "./files";
 import { createResults } from "./results";
+import { createSymbols } from "./symbols";
 import { IpcTransport } from "./transport";
 import type { InitializeResult } from "./types";
 
@@ -54,10 +55,17 @@ const toolbar = element("header", { id: "toolbar" });
 toolbar.append(openButton, saveButton, runButton, stopButton, resetButton, status);
 const editorPane = element("div", { id: "editor" });
 const results = element("section", { id: "results" });
+const symbolsPane = element("section", { id: "symbols" });
+const side = element("div", { id: "side" });
+side.append(results, symbolsPane);
 const panes = element("main", { id: "panes" });
-panes.append(editorPane, results);
+panes.append(editorPane, side);
 document.body.append(toolbar, exited, panes);
 const shown = createResults(results, {
+  version: () => editor?.version() ?? null,
+  select: (range) => editor?.select(range),
+});
+const symbolsView = createSymbols(symbolsPane, {
   version: () => editor?.version() ?? null,
   select: (range) => editor?.select(range),
 });
@@ -96,6 +104,7 @@ async function connect(): Promise<void> {
   exited.hidden = true;
   // A restarted server has none of the shown run's session (§5).
   shown.edited();
+  symbolsView.edited();
   if (client.connected) client.disconnect();
   let capture: { result: Promise<InitializeResult>; cancel: () => void } | null = null;
   try {
@@ -114,7 +123,10 @@ async function connect(): Promise<void> {
     // URI and text, whatever Open or Save made them).
     if (editor == null) {
       editor = createEditor(editorPane, client, URI);
-      editor.onChange(() => shown.edited());
+      editor.onChange(() => {
+        shown.edited();
+        symbolsView.edited();
+      });
     }
     openButton.disabled = false;
     saveButton.disabled = false;
@@ -136,6 +148,7 @@ async function runDocument(): Promise<void> {
   status.textContent = "Running…";
   try {
     shown.show(await run(client, editor.uri()));
+    await showSymbols(editor.uri());
   } catch (error) {
     shown.failed(error instanceof Error ? error.message : String(error));
   } finally {
@@ -143,6 +156,16 @@ async function runDocument(): Promise<void> {
     shown.busy(false);
     if (status.textContent === "Running…") status.textContent = before;
     updateButtons();
+  }
+}
+
+/** cas/symbols after a run or reset answer (§4); a failure shows in `#status`. */
+async function showSymbols(uri: string): Promise<void> {
+  symbolsView.asking();
+  try {
+    symbolsView.show(await symbols(client, uri));
+  } catch (error) {
+    status.textContent = `Symbols failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
@@ -158,6 +181,7 @@ async function resetSession(): Promise<void> {
   try {
     await reset(client, editor.uri());
     shown.clear();
+    await showSymbols(editor.uri());
   } catch (error) {
     status.textContent = `Reset failed: ${error instanceof Error ? error.message : String(error)}`;
   }

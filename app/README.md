@@ -22,9 +22,12 @@ app/
                                     text, messages, clicks that select only while fresh, the stale class and label;
                                     KaTeX 0.19.1 renders `latex` instead only when the MathML holds a FALLBACK_KINDS
                                     element (`mfenced`, a script's bare-text `mrow`) and `latex` is not null
+  src/symbols.ts                    the symbols view: one row per cas/symbols definition in the server's order
+                                    (data-name, data-kind; name, kind, text), clicks that select only while fresh,
+                                    "No document" for a null answer, the stale class and label (test/symbols.test.ts)
   src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
-                                    #editor and #results
+                                    #editor, and #results above #symbols in #side
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
@@ -117,6 +120,9 @@ root jobs and the local gate need no GUI libraries.
    `2`), `gallery` (e2e/gallery.cas: one `math` per statement, the last input
    text) and `stale` (an edit after a run adds `stale` and the label; clicking
    line 3 leaves the cursor on line 1).
+   T7 adds `symbols` (after a run `#symbols` rows are exactly f, rule,
+   `f(x) := x^2 + 1` then y, value, `10`; clicking y's row puts the cursor on
+   line 2, f's on line 1; an edit adds `stale` and the label).
 
 ## CI
 
