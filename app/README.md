@@ -81,12 +81,14 @@ root jobs and the local gate need no GUI libraries.
 
 ## Tests
 
-1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path` and `pick_override`.
+1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path`, the write and escape helpers
+   and `pick_override`.
 2. vitest (`npx vitest run`, jsdom): transport, cas, semantic (decodeTokens), files (a cancelled pick
    does nothing, Save writes the editor's text, an untitled Save picks then switches URI, fileUri with spaces
    and `#`) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
    to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
-   as absent). Every IPC call is mocked
+   as absent) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
+   an edit during the request, a null answer, no definitions). Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
    server messages by calling its `onmessage`. The transport needs no

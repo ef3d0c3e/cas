@@ -58,7 +58,7 @@ PY = /usr/bin/python3
   the close deletes it; a tool deletes its own temp folders when it finishes.
 
 ## Build / run / test <!-- roles: claude expert coder planner review auditor curator -->
-- Build: `cargo build`, `cargo check`; in `editors/vscode/` `npm ci`, `npx tsc --noEmit -p .` (local is fine); in `app/` `npm ci`, `npx tsc --noEmit -p .` and `-p e2e`, `cargo fmt --check`/`cargo generate-lockfile` on app/src-tauri only (no WebKitGTK here: no cargo build/check/clippy/test in app/)
+- Build: `cargo build`, `cargo check`; in `editors/vscode/` `npm ci`, `npx tsc --noEmit -p .` (local is fine); in `app/` `npm ci`, `npx tsc --noEmit -p .` and `-p e2e`, `cargo fmt --check`/`cargo update --workspace` (resolution only) on app/src-tauri only (no WebKitGTK here: no cargo build/check/clippy/test in app/)
 - Run: library crates; `cargo run -p cas-tune` writes cas-num's tuning configuration
 - Our answers are seen only on CI: no local scratch/example programs or binaries that print them (developer, 1.4
   close); Python prototypes and giac probes (`scripts/caseval.py`) are fine.
