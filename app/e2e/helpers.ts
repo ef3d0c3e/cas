@@ -1,5 +1,5 @@
 // Shared by the e2e scenarios (CAS-DOC-62 §8): the fixture and the gallery, the
-// editor's text, key and token helpers, the two-frame wait before a screenshot,
+// editor's text, key and token helpers, the screenshot (fresh tokens, two frames),
 // Open of a text through CAS_APP_PICK_PATH (§7), the cursor's line and a run.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -47,6 +47,66 @@ export async function twoFrames(): Promise<void> {
     const w = globalThis as unknown as { requestAnimationFrame(cb: () => void): number };
     w.requestAnimationFrame(() => w.requestAnimationFrame(() => done()));
   });
+}
+
+/**
+ * The screenshot `e2e/out/<name>.png`, once the colouring is on screen: waits for
+ * `.cm-content[data-cas-tokens="fresh"]` (semantic.ts), asserts a `cas-tok-` span
+ * when the editor has text (shell's editor is empty), then two frames.
+ */
+export async function shoot(name: string): Promise<void> {
+  // Queried each time: shell's shot may come before the editor exists.
+  await browser.waitUntil(async () => (await $(".cm-content").getAttribute("data-cas-tokens")) === "fresh", {
+    timeout: WAIT,
+    timeoutMsg: `${name}: the editor's tokens never became fresh`,
+  });
+  if ((await editorText()) !== "" && (await $$('.cm-content span[class*="cas-tok-"]').length) === 0) {
+    throw new Error(`${name}: fresh tokens but no cas-tok- span in the editor`);
+  }
+  await twoFrames();
+  await browser.saveScreenshot(`e2e/out/${name}.png`);
+}
+
+/** A `.value .math` as drawn: its first drawn box's left against `.value`'s, its widths, its height. */
+export interface MathBox {
+  line: number;
+  wrapped: boolean;
+  /** The `math` (MathML) or the first `.katex-html .base` (KaTeX); null when neither is there. */
+  left: number | null;
+  valueLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
+  height: number;
+  /** `.value`'s text line height (1.2 font sizes for `normal`). */
+  lineHeight: number;
+}
+
+/** One MathBox per `#results li.statement` that shows a `.math`, in order. */
+export async function mathBoxes(): Promise<MathBox[]> {
+  // Measured in the page; a string script: e2e's tsconfig has no DOM lib.
+  const boxes: unknown = await browser.execute(`
+    const boxes = [];
+    for (const item of document.querySelectorAll("#results li.statement")) {
+      const value = item.querySelector(".value");
+      const math = item.querySelector(".value .math");
+      if (value == null || math == null) continue;
+      const drawn = math.querySelector(":scope > math") ?? math.querySelector(".katex-html .base");
+      const style = getComputedStyle(value);
+      const size = parseFloat(style.fontSize);
+      boxes.push({
+        line: Number(item.getAttribute("data-line")),
+        wrapped: math.classList.contains("wrapped"),
+        left: drawn == null ? null : drawn.getBoundingClientRect().left,
+        valueLeft: value.getBoundingClientRect().left,
+        scrollWidth: math.scrollWidth,
+        clientWidth: math.clientWidth,
+        height: math.getBoundingClientRect().height,
+        lineHeight: style.lineHeight === "normal" ? 1.2 * size : parseFloat(style.lineHeight),
+      });
+    }
+    return boxes;
+  `);
+  return boxes as MathBox[];
 }
 
 /** The gallery document (§6), without its final newline. */

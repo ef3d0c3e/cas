@@ -7,7 +7,7 @@
 // holding error spans.
 
 import { $, $$, browser, expect } from "@wdio/globals";
-import { WAIT, openFixture, twoFrames } from "../helpers";
+import { WAIT, openFixture, shoot } from "../helpers";
 
 /** The 1-based lines that hold an error mark. */
 async function errorLines(): Promise<number[]> {
@@ -40,7 +40,6 @@ describe("diagnostics", () => {
     );
     expect(message).not.toBe("");
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/diagnostics.png");
+    await shoot("diagnostics");
   });
 });

@@ -4,7 +4,7 @@
 // `.cm-lsp-signature`.
 
 import { $$, browser } from "@wdio/globals";
-import { WAIT, editorText, enter, openFixture, twoFrames, type } from "../helpers";
+import { WAIT, editorText, enter, openFixture, shoot, type } from "../helpers";
 
 async function signatureShows(what: string): Promise<void> {
   await browser.waitUntil(
@@ -34,7 +34,6 @@ describe("signature", () => {
     });
     await signatureShows("after 1,");
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/signature.png");
+    await shoot("signature");
   });
 });

@@ -21,18 +21,24 @@ app/
   src/results.ts                    the results pane: statements, MathML (XML-parsed, entities mapped, imported) or input
                                     text, messages, clicks that select only while fresh, the stale class and label;
                                     KaTeX 0.19.1 renders `latex` instead only when the MathML holds a FALLBACK_KINDS
-                                    element (`mfenced`, a script's bare-text `mrow`) and `latex` is not null
+                                    element (`mfenced`, a script's bare-text `mrow`) and `latex` is not null; results
+                                    start at the pane's left edge (MathML keeps display="block", laid out inline-block);
+                                    once in the page, a `.math` wider than the pane with `latex` is re-rendered as inline
+                                    KaTeX (it breaks at top-level operators) and gets class `wrapped`; without `latex`
+                                    it scrolls
   src/symbols.ts                    the symbols view: one row per cas/symbols definition in the server's order
                                     (data-name, data-kind; name, kind, text), clicks that select only while fresh,
                                     "No document" for a null answer, the stale class and label (test/symbols.test.ts)
-  src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
+  src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks;
+                                    `.cm-content[data-cas-tokens]` is "fresh" once the marks come from the current
+                                    doc's tokens, "pending" from creation and after each change
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
                                     #editor, and #results above #symbols in #side
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
-  e2e/helpers.ts                    the fixture, the gallery, editorText, enter, type, token, twoFrames, openFixture,
-                                    openText, cursorLine, runAndWait
+  e2e/helpers.ts                    the fixture, the gallery, editorText, enter, type, token, twoFrames, shoot,
+                                    mathBoxes, openFixture, openText, cursorLine, runAndWait
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
   e2e/specs/<scenario>.e2e.ts       one file per scenario
   e2e/out/                          screenshots written by a run (gitignored)
@@ -87,7 +93,7 @@ root jobs and the local gate need no GUI libraries.
    does nothing, Save writes the editor's text, an untitled Save picks then switches URI, fileUri with spaces
    and `#`) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
    to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
-   as absent) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
+   as absent, a too-wide `.math` re-rendered as inline KaTeX only when it has latex) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
    an edit during the request, a null answer, no definitions). Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
@@ -122,6 +128,12 @@ root jobs and the local gate need no GUI libraries.
    `2`), `gallery` (e2e/gallery.cas: one `math` per statement, the last input
    text) and `stale` (an edit after a run adds `stale` and the label; clicking
    line 3 leaves the cursor on line 1).
+   Every scenario's screenshot goes through `shoot(name)` (helpers.ts): it waits
+   for `.cm-content[data-cas-tokens="fresh"]`, asserts a `cas-tok-` span when
+   the editor has text, then two animation frames and e2e/out/<name>.png. `run`
+   and `gallery` check each result starts within 4 px of its `.value`'s left;
+   `gallery` checks `expand((x + y)^12)` is KaTeX `.math.wrapped`, no wider than
+   its box and over two text lines tall.
    T7 adds `symbols` (after a run `#symbols` rows are exactly f, rule,
    `f(x) := x^2 + 1` then y, value, `10`; clicking y's row puts the cursor on
    line 2, f's on line 1; an edit adds `stale` and the label).

@@ -3,7 +3,7 @@
 // moves the cursor to its line; an edit marks the view stale and shows its label.
 
 import { $, $$, browser, expect } from "@wdio/globals";
-import { WAIT, cursorLine, openFixture, runAndWait, twoFrames } from "../helpers";
+import { WAIT, cursorLine, openFixture, runAndWait, shoot, twoFrames } from "../helpers";
 
 // WebKitWebDriver refuses a click on a `tr` (element not interactable, CI 46450797500):
 // click the row's name cell, scrolled into view; the click bubbles to the row's listener.
@@ -52,6 +52,6 @@ describe("symbols", () => {
     expect(await label.isDisplayed()).toBe(true);
     expect(await label.getText()).toBe("Edited since this run");
 
-    await browser.saveScreenshot("e2e/out/symbols.png");
+    await shoot("symbols");
   });
 });

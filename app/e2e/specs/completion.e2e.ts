@@ -2,7 +2,7 @@
 // `sin` in the completion list.
 
 import { $$, browser } from "@wdio/globals";
-import { WAIT, enter, openFixture, twoFrames, type } from "../helpers";
+import { WAIT, enter, openFixture, shoot, type } from "../helpers";
 
 describe("completion", () => {
   it("offers sin for si", async () => {
@@ -19,7 +19,6 @@ describe("completion", () => {
       { timeout: WAIT, timeoutMsg: "completion never offered sin" },
     );
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/completion.png");
+    await shoot("completion");
   });
 });

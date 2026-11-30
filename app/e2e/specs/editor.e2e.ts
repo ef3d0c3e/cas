@@ -3,7 +3,7 @@
 // a hover, `sin` offered, and a cas/run answer through the editor's client.
 
 import { $, $$, browser, expect } from "@wdio/globals";
-import { FIXTURE, WAIT, editorText, enter, token, twoFrames } from "../helpers";
+import { FIXTURE, WAIT, editorText, enter, shoot, token } from "../helpers";
 
 describe("editor", () => {
   it("shows the server's marks, colours, hover, completion and run answer", async () => {
@@ -104,7 +104,6 @@ describe("editor", () => {
     );
 
     // Two animation frames so the shot shows the state just asserted (C0149).
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/editor.png");
+    await shoot("editor");
   });
 });

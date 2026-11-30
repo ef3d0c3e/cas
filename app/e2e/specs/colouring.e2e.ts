@@ -2,7 +2,7 @@
 // cas-tok-function and `2` cas-tok-number, and their computed colours differ.
 
 import { browser, expect } from "@wdio/globals";
-import { WAIT, openFixture, token, twoFrames } from "../helpers";
+import { WAIT, openFixture, shoot, token } from "../helpers";
 
 describe("colouring", () => {
   it("colours line 1's function and number differently", async () => {
@@ -21,7 +21,6 @@ describe("colouring", () => {
     const numColour = (await num!.getCSSProperty("color")).value;
     expect(fnColour).not.toBe(numColour);
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/colouring.png");
+    await shoot("colouring");
   });
 });

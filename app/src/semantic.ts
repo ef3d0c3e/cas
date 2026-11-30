@@ -2,14 +2,16 @@
 // 6.3.1 has no semantic tokens, so this is ours: after initialize and after each
 // change it syncs, asks textDocument/semanticTokens/full, decodes the relative
 // 5-tuples by the server's legend and marks each token with `cas-tok-<type>`
-// and one `cas-mod-<modifier>` per modifier bit.
+// and one `cas-mod-<modifier>` per modifier bit. `.cm-content` carries
+// `data-cas-tokens`: "fresh" once the marks come from the current doc's tokens,
+// "pending" from construction and after each change until then.
 
 import { LSPPlugin, type LSPClientExtension } from "@codemirror/lsp-client";
 import { StateEffect, type Range, type Text } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
-  type EditorView,
+  EditorView,
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
@@ -74,6 +76,8 @@ function decorations(tokens: Token[], plugin: LSPPlugin, doc: Text): DecorationS
 const semanticPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet = Decoration.none;
+    /** The decorations come from tokens of the current doc (`data-cas-tokens`, the e2e screenshot wait). */
+    fresh = false;
     private pending = -1;
 
     constructor(readonly view: EditorView) {
@@ -83,10 +87,15 @@ const semanticPlugin = ViewPlugin.fromClass(
     update(update: ViewUpdate): void {
       if (update.docChanged) {
         this.decorations = this.decorations.map(update.changes);
+        this.fresh = false;
         this.schedule();
       }
       for (const transaction of update.transactions)
-        for (const effect of transaction.effects) if (effect.is(setTokens)) this.decorations = effect.value;
+        for (const effect of transaction.effects)
+          if (effect.is(setTokens)) {
+            this.decorations = effect.value;
+            this.fresh = true;
+          }
     }
 
     destroy(): void {
@@ -126,7 +135,14 @@ const semanticPlugin = ViewPlugin.fromClass(
       this.view.dispatch({ effects: setTokens.of(set) });
     }
   },
-  { decorations: (value) => value.decorations },
+  {
+    decorations: (value) => value.decorations,
+    // Read after the plugins update, so it follows `fresh` on every transaction.
+    provide: (plugin) =>
+      EditorView.contentAttributes.of((view) => ({
+        "data-cas-tokens": view.plugin(plugin)?.fresh === true ? "fresh" : "pending",
+      })),
+  },
 );
 
 /** The client extension: the capability cas-lsp reads, and the plugin that colours. */

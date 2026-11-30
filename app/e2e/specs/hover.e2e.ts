@@ -4,7 +4,7 @@
 // `.cm-tooltip-hover` holding lsp-client's `.cm-lsp-hover-tooltip`.
 
 import { $, $$, browser } from "@wdio/globals";
-import { WAIT, editorText, enter, openFixture, token, twoFrames, type } from "../helpers";
+import { WAIT, editorText, enter, openFixture, shoot, token, type } from "../helpers";
 
 /** Hovers `span` and waits for a hover tooltip whose text satisfies `ok`. */
 async function hoverShows(span: WebdriverIO.Element, ok: (text: string) => boolean, what: string): Promise<void> {
@@ -58,7 +58,6 @@ describe("hover", () => {
     const call = await waitToken(3, "cas-tok-function", "f");
     await hoverShows(call, (text) => text.includes("f(x)"), "for f containing f(x)");
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/hover.png");
+    await shoot("hover");
   });
 });

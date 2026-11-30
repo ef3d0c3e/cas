@@ -2,7 +2,8 @@
 // cas/run answer, its value as MathML (parsed as XML and imported, never
 // innerHTML) or as input text, its messages, and the stale display after an
 // edit (§5). A stale or null range never moves the cursor. MathML of a kind
-// WebKitGTK draws wrong (FALLBACK_KINDS) shows the `latex` through KaTeX.
+// WebKitGTK draws wrong (FALLBACK_KINDS) shows the `latex` through KaTeX; a
+// result wider than the pane is re-rendered as inline KaTeX, which wraps (wrap).
 
 import katex from "katex";
 import "katex/dist/katex.min.css";
@@ -87,6 +88,9 @@ export function parseMathml(mathml: string): Element | null {
   return document.importNode(root, true);
 }
 
+/** Each `.math` container's latex, for the inline re-render of one too wide for the pane (wrap). */
+const latexOf = new WeakMap<HTMLElement, string>();
+
 function value(result: ShownResult): HTMLElement {
   const box = document.createElement("div");
   box.className = "value";
@@ -94,6 +98,7 @@ function value(result: ShownResult): HTMLElement {
   if (math != null) {
     const container = document.createElement("div");
     container.className = "math";
+    if (result.latex != null) latexOf.set(container, result.latex);
     if (result.latex != null && failsMathml(math)) {
       katex.render(result.latex, container, { throwOnError: false, displayMode: true });
     } else {
@@ -115,6 +120,21 @@ function value(result: ShownResult): HTMLElement {
     box.append(cut);
   }
   return box;
+}
+
+/**
+ * Measured once the list is in the page: a `.math` wider than the pane is
+ * re-rendered as inline KaTeX, which breaks at top-level operators and relations
+ * (display mode never breaks; `\displaystyle` would keep it from breaking), and
+ * gets class `wrapped`. One without latex keeps its scroll.
+ */
+function wrap(list: HTMLElement): void {
+  for (const container of list.querySelectorAll<HTMLElement>(".math:not(.wrapped)")) {
+    const latex = latexOf.get(container);
+    if (latex == null || container.scrollWidth <= container.clientWidth) continue;
+    katex.render(latex, container, { throwOnError: false, displayMode: false });
+    container.classList.add("wrapped");
+  }
 }
 
 export function createResults(pane: HTMLElement, target: ResultsTarget): Results {
@@ -150,6 +170,7 @@ export function createResults(pane: HTMLElement, target: ResultsTarget): Results
     if (error.textContent !== "") children.push(error);
     if (shown != null) children.push(label, list);
     pane.replaceChildren(...children);
+    if (shown != null) wrap(list);
   }
 
   function clickable(node: HTMLElement, range: Range | null): void {

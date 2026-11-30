@@ -2,11 +2,13 @@
 // statement shows a `math` element, except the KaTeX ones (results.ts
 // FALLBACK_KINDS: the subscript, the matrix and the parentheses lines) and the
 // last (a polynomial whose MathML is over the server's 262144-byte cap), which
-// shows the input-text fallback.
+// shows the input-text fallback. `expand((x + y)^12)` is wider than the pane:
+// results.ts re-renders it as inline KaTeX, which wraps (`.math.wrapped`, CAS-713).
+// Every other result starts at its `.value`'s left edge (CAS-712).
 // The screenshot is the input of the per-construct verdict.
 
-import { $$, browser, expect } from "@wdio/globals";
-import { GALLERY, openText, runAndWait, twoFrames } from "../helpers";
+import { $$, expect } from "@wdio/globals";
+import { GALLERY, mathBoxes, openText, runAndWait, shoot } from "../helpers";
 
 // The lines results.ts renders through KaTeX (mfenced, or a script's bare-text mrow).
 // mfenced (matrix brackets, parentheses, hold's call parentheses) or a bare-text
@@ -18,6 +20,8 @@ const KATEX = new Set([
   "hold(int(exp(-x^2), x, 0, 1))",
   "(x + 1)^2*(y - 1)",
 ]);
+// The lines too wide for the pane, re-rendered as inline KaTeX (results.ts wrap).
+const WRAPPED = new Set(["expand((x + y)^12)"]);
 
 describe("gallery", () => {
   it("renders each construct as MathML or KaTeX, the last as input text", async () => {
@@ -37,14 +41,25 @@ describe("gallery", () => {
       const input = await item.$$(".value code.input").length;
       if (i === lines.length - 1) {
         expect([lines[i], katex, math, input]).toEqual([lines[i], 0, 0, 1]);
-      } else if (KATEX.has(lines[i]!)) {
+      } else if (KATEX.has(lines[i]!) || WRAPPED.has(lines[i]!)) {
         expect([lines[i], katex, math, input]).toEqual([lines[i], 1, 0, 0]);
       } else {
         expect([lines[i], katex, math, input]).toEqual([lines[i], 0, 1, 0]);
       }
     }
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/gallery.png");
+    for (const box of await mathBoxes()) {
+      const line = lines[box.line - 1]!;
+      if (WRAPPED.has(line)) {
+        expect([line, box.wrapped, box.scrollWidth <= box.clientWidth]).toEqual([line, true, true]);
+        expect([line, box.height > 2 * box.lineHeight]).toEqual([line, true]);
+      } else {
+        // Left-aligned (CAS-712): the drawn math within 4 px of its `.value`'s left.
+        const offset = box.left == null ? null : Math.abs(box.left - box.valueLeft) <= 4;
+        expect([line, box.wrapped, offset]).toEqual([line, false, true]);
+      }
+    }
+
+    await shoot("gallery");
   });
 });

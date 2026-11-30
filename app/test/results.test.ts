@@ -95,6 +95,27 @@ describe("results", () => {
     expect(bare.querySelector(".math > math mfenced")).not.toBeNull();
   });
 
+  it("re-renders a .math wider than the pane as inline KaTeX when it has latex, else keeps it", () => {
+    // jsdom lays nothing out: every `.math` reads 500 px of content in 100 px.
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(100);
+    const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>x</mi><mo>+</mo><mn>1</mn></math>";
+    results.show(
+      answer([
+        statement(0, { result: shownResult({ mathml, latex: "x+1" }) }),
+        statement(1, { result: shownResult({ mathml, latex: null }) }),
+      ]),
+    );
+    const [long, bare] = items();
+    const wrapped = long.querySelector(".math");
+    expect(wrapped?.classList.contains("wrapped")).toBe(true);
+    expect(wrapped?.querySelector(".katex")).not.toBeNull();
+    expect(wrapped?.querySelector(".katex-display")).toBeNull();
+    expect(long.querySelector(".math > math")).toBeNull();
+    expect(bare.querySelector(".math")?.classList.contains("wrapped")).toBe(false);
+    expect(bare.querySelector(".math > math")).not.toBeNull();
+  });
+
   it("shows the input for null mathml, (cut) when truncated, and the input for evaluator results", () => {
     const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>r</mi></math>";
     results.show(

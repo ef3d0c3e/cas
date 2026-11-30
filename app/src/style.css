@@ -118,6 +118,16 @@ body {
   font-size: 1.15em;
 }
 
+/* Results start at the pane's left edge. The math keeps display="block" (displaystyle:
+   large ∑ and ∫) but lays out inline-block, which WebKit does not centre. */
+#results .math > math {
+  display: inline-block;
+}
+#results .math .katex-display,
+#results .math .katex-display > .katex {
+  text-align: left;
+}
+
 #results .message {
   padding-left: 1rem;
   cursor: pointer;

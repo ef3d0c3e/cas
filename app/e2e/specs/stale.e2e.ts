@@ -2,7 +2,7 @@
 // stale and shows its label; clicking line 3's statement does not move the cursor.
 
 import { $, $$, browser, expect } from "@wdio/globals";
-import { WAIT, cursorLine, openFixture, runAndWait, twoFrames } from "../helpers";
+import { WAIT, cursorLine, openFixture, runAndWait, shoot, twoFrames } from "../helpers";
 
 describe("stale", () => {
   it("marks the results stale after an edit and stops jumping", async () => {
@@ -29,6 +29,6 @@ describe("stale", () => {
     await twoFrames();
     expect(await cursorLine()).toBe(1);
 
-    await browser.saveScreenshot("e2e/out/stale.png");
+    await shoot("stale");
   });
 });

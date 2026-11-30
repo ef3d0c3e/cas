@@ -3,7 +3,7 @@
 // so the worker is free.
 
 import { $, $$, browser, expect } from "@wdio/globals";
-import { WAIT, editorText, openText, runAndWait, twoFrames, type } from "../helpers";
+import { WAIT, editorText, openText, runAndWait, shoot, type } from "../helpers";
 
 const SPIN = "begin k := 0; while true do k := k + 1 end; k end";
 
@@ -49,7 +49,6 @@ describe("stop", () => {
     );
     expect(await $('#results li.statement[data-line="1"]').getAttribute("data-status")).toBe("ran");
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/stop.png");
+    await shoot("stop");
   });
 });

@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { FIXTURE, WAIT, editorText, openFixture, twoFrames, type } from "../helpers";
+import { FIXTURE, WAIT, editorText, openFixture, shoot, type } from "../helpers";
 
 describe("open-save", () => {
   it("opens the fixture, edits line 3 and saves the editor's text", async () => {
@@ -30,7 +30,6 @@ describe("open-save", () => {
     });
     expect(readFileSync(target, "utf8")).toBe(await editorText());
 
-    await twoFrames();
-    await browser.saveScreenshot("e2e/out/open-save.png");
+    await shoot("open-save");
   });
 });
