@@ -11,3 +11,4 @@
      or an earlier phase, or an id not in GENERATION_PLAN.md, routes now. -->
 
 - <note, correction, priority change, or question>
+- later: Language/Language server look at `z := 1 +` returning two skipped statements on one line from cas/run (T4 saw 5 items, T6 run.png); and a Language ticket for cas-lang to emit MathML Core (mrow + stretchy mo instead of mfenced, no bare text in script mrow; engine.rs:174/:780-782, ident.rs:133), which would retire the app's KaTeX path (T6, CAS-DOC-62 §6)
