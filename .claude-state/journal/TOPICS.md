@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-29T22:59:34.682Z
+# filed through: 2026-11-30T05:27:29.398Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -203,8 +203,15 @@ R199 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running 
 R200 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | A lambda written in a user rule's arguments is a value matched as written. | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
 R201 | 2026-11-29 | finding | in force | Phase 2.4 Language server II: running code | CAS-688 and CAS-689 are fixed (commit 64c5a8f2). | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
 R202 | 2026-11-29 | finding | superseded by R207 | Phase 2.4 Language server II: running code | The complex_fns fuzz target ran out of memory (2128 Mb > 2048) on input Base64 JQAiZJmZmXaZmZklACIB… | .claude-state/journal/2026-11-29/161448-248r-claude-record.md
-R203 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | T3 is done. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
-R204 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | About 40% of lang_session's seed pass goes on large float factorials such as `500.0!!` and `111e1!!… | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
-R205 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | Run order: T11, then T12, then T9. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
+R203 | 2026-11-30 | decision | superseded by R209 | Phase 2.4 Language server II: running code | T3 is done. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
+R204 | 2026-11-30 | finding | superseded by R210 | Phase 2.4 Language server II: running code | About 40% of lang_session's seed pass goes on large float factorials such as `500.0!!` and `111e1!!… | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
+R205 | 2026-11-30 | decision | superseded by R208 | Phase 2.4 Language server II: running code | Run order: T11, then T12, then T9. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
 R206 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | T11's done-when is clarified by a Changes line. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
 R207 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | The complex_fns OOM (CAS-702) is in MPC 1.4.1, bundled with gmp-mpfr-sys 1.7.1. | .claude-state/journal/2026-11-30/001456-260r-claude-record.md
+R208 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | Run order T12, then T13, then T9. | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R209 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | T12 is done on its gamma work (CAS-703, commit 2335a08b; CI 46336085495 and Fuzz 46336085526 green… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R210 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | T12's fix. | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R211 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | T13 met CAS-690 by re-merging alone (1efa2f4c). | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R212 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | Phase 2.4's final gate is green on the pushed head a5542561: CI 46352772339 (7 jobs, neovim include… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R213 | 2026-11-30 | open | in force | Phase 2.4 Language server II: running code | random_normal oracle sweep (crates/cas-giac/tests/polynomials.rs:461) failed once on a random input… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R214 | 2026-11-30 | open | in force | Phase 2.4 Language server II: running code | CAS-702 has no closing note in Lific (the CLI has no comment command) -> add a resolution line to i… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
