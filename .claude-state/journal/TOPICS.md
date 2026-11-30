@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-30T08:51:49.813Z
+# filed through: 2026-11-30T11:58:43.940Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -221,3 +221,8 @@ R217 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, result
 R218 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5's plan is installed and runs: T1 the Desktop app module and design page, T2 the random_no… | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
 R219 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Rule M15 is active: the expert pushes master when CI needs to run, and coders commit and never push. | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
 R220 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The pa-watch plan_edit tool accepts only plan_edit.py subcommands. | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
+R221 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | T4 is done on its own jobs (CI 46406213501 green, 8 jobs). | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R222 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The app's editor is CodeMirror 6 with @codemirror/lsp-client 6.3.1, connected through the existing… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R223 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The poly_integrate red is a latent cas-poly slowdown that the fuzzer found by chance: `libFuzzer: t… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R224 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T11 was added after T4, but the router ran T5 first (T5 is next, T11 queued). | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
+R225 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | make sure T11 runs before T8, the final gate -> plan_edit Changes line or reorder at the next bound… | .claude-state/journal/2026-11-30/131442-297r-claude-record.md
