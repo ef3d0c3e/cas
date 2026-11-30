@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-30T06:59:36.133Z
+# filed through: 2026-11-30T08:51:49.813Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -197,8 +197,8 @@ R193 | 2026-11-29 | decision | superseded by R195 | Phase 2.4 Language server II
 R194 | 2026-11-29 | open | superseded by R196 | Phase 2.4 Language server II: running code | rule candidates at 2.4's approval: coders never git stash or run other whole-tree git commands whil… | .claude-state/journal/2026-11-29.md#095724-229r-claude-record
 R195 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Phase 2.4's plan (from .run/plans/phase-2.4.md) is installed and runs. | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
 R196 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T5 is active: coders never `git stash`, or run any other whole-tree git operation, while the t… | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
-R197 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | Rule T8 is active. | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
-R198 | 2026-11-29 | open | in force | Phase 2.4 Language server II: running code | rule T8's wording still holds both alternatives, so it does not settle who pushes -> narrow it to "… | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
+R197 | 2026-11-29 | decision | superseded by R219 | Phase 2.4 Language server II: running code | Rule T8 is active. | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
+R198 | 2026-11-29 | open | superseded by R219 | Phase 2.4 Language server II: running code | rule T8's wording still holds both alternatives, so it does not settle who pushes -> narrow it to "… | .claude-state/journal/2026-11-29.md#121852-240r-claude-record
 R199 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | T2 is done on its own jobs: CI 46257222112 green, and Fuzz 46257222109 red only in complex_fns. | .claude-state/journal/2026-11-29.md#161448-248r-claude-record
 R200 | 2026-11-29 | decision | in force | Phase 2.4 Language server II: running code | A lambda written in a user rule's arguments is a value matched as written. | .claude-state/journal/2026-11-29.md#161448-248r-claude-record
 R201 | 2026-11-29 | finding | in force | Phase 2.4 Language server II: running code | CAS-688 and CAS-689 are fixed (commit 64c5a8f2). | .claude-state/journal/2026-11-29.md#161448-248r-claude-record
@@ -216,5 +216,8 @@ R212 | 2026-11-30 | finding | superseded by R215 | Phase 2.4 Language server II:
 R213 | 2026-11-30 | open | superseded by R217 | Phase 2.4 Language server II: running code | random_normal oracle sweep (crates/cas-giac/tests/polynomials.rs:461) failed once on a random input… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
 R214 | 2026-11-30 | open | in force | Phase 2.4 Language server II: running code | CAS-702 has no closing note in Lific (the CLI has no comment command) -> add a resolution line to i… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
 R215 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | Phase 2.4 is closed. | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
-R216 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | The phase 2.5 draft (.run/plans/phase-2.5.md, lint OK, research R2.5-001 to R2.5-005) is presented… | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
+R216 | 2026-11-30 | decision | superseded by R218 | Phase 2.5 Desktop app I: editor, results and symbols | The phase 2.5 draft (.run/plans/phase-2.5.md, lint OK, research R2.5-001 to R2.5-005) is presented… | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
 R217 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The random_normal departure is on our side, not giac being wrong. | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
+R218 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5's plan is installed and runs: T1 the Desktop app module and design page, T2 the random_no… | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
+R219 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Rule M15 is active: the expert pushes master when CI needs to run, and coders commit and never push. | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
+R220 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The pa-watch plan_edit tool accepts only plan_edit.py subcommands. | .claude-state/journal/2026-11-30/100719-293r-claude-record.md
