@@ -44,3 +44,5 @@ M14 | the phase audit prints a timestamp and session id beside each flagged row 
 T5 | coders never `git stash` (or any whole-tree git op) while the tree holds uncommitted files outside their brief. | - | active | phase 2.4 plan
 
 T8 | the coder agent's push rule should yield to R16, or expert briefs should say the expert pushes. | - | active | phase 2.4 plan
+
+M15 | T8 narrowed to "the expert pushes master when CI needs to run; coders commit and never push" (R197, R16) | - | active | phase 2.5 plan
