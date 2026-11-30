@@ -2,38 +2,8 @@
 // through WebDriver keys gets cas-lsp's error mark on line 4, semantic colouring,
 // a hover, `sin` offered, and a cas/run answer through the editor's client.
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { $, $$, browser, expect } from "@wdio/globals";
-
-const WAIT = 20000;
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-// Without its final newline the missing-operand error sits on line 4 (C0143).
-const FIXTURE = readFileSync(path.resolve(here, "../../../editors/nvim/fixture.cas"), "utf8").replace(/\n$/, "");
-
-async function editorText(): Promise<string> {
-  const texts = await $$(".cm-line").map((line) => line.getText());
-  return texts.join("\n");
-}
-
-// browser.keys presses every key it is given down, then releases them all (a chord),
-// so text is typed one key per call and Escape then Enter are two calls.
-async function enter(): Promise<void> {
-  await browser.keys("Escape");
-  await browser.keys("Enter");
-}
-
-/** The first span with `className` on line `n` (1-based) whose text is one of `texts`. */
-async function token(n: number, className: string, texts: string[]): Promise<WebdriverIO.Element | undefined> {
-  const line = (await $$(".cm-line"))[n - 1];
-  if (line == null) return undefined;
-  for (const span of await line.$$(`span.${className}`)) {
-    if (texts.includes(await span.getText())) return span;
-  }
-  return undefined;
-}
+import { FIXTURE, WAIT, editorText, enter, token, twoFrames } from "../helpers";
 
 describe("editor", () => {
   it("shows the server's marks, colours, hover, completion and run answer", async () => {
@@ -134,10 +104,7 @@ describe("editor", () => {
     );
 
     // Two animation frames so the shot shows the state just asserted (C0149).
-    await browser.executeAsync((done: () => void) => {
-      const w = globalThis as unknown as { requestAnimationFrame(cb: () => void): number };
-      w.requestAnimationFrame(() => w.requestAnimationFrame(() => done()));
-    });
+    await twoFrames();
     await browser.saveScreenshot("e2e/out/editor.png");
   });
 });

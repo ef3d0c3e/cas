@@ -1,11 +1,13 @@
-// The page (CAS-DOC-62 §3-§4): `#status`, `#run`, the `#server-exited` banner,
-// `#editor` on the left and `#results` on the right. On load it starts cas-lsp,
-// connects the editor's LSP client, checks the cas methods version and opens the
-// editor on one untitled document.
+// The page (CAS-DOC-62 §3-§4): `#open`, `#save`, `#run`, `#status`, the
+// `#server-exited` banner, `#editor` on the left and `#results` on the right. On
+// load it starts cas-lsp, connects the editor's LSP client, checks the cas methods
+// version and opens the editor on one untitled document; Open and Save (files.ts)
+// switch it to a file.
 
 import "./style.css";
 import { checkCapabilities, casVersion, run } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
+import { openDocument, saveDocument } from "./files";
 import { IpcTransport } from "./transport";
 import type { InitializeResult, RunResult } from "./types";
 
@@ -27,6 +29,10 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 const status = element("span", { id: "status", role: "status" }, "Starting cas-lsp…");
+const openButton = element("button", { id: "open", type: "button" }, "Open");
+const saveButton = element("button", { id: "save", type: "button" }, "Save");
+openButton.disabled = true;
+saveButton.disabled = true;
 const runButton = element("button", { id: "run", type: "button" }, "Run");
 runButton.disabled = true;
 const exitedText = element("span", {});
@@ -35,7 +41,7 @@ const exited = element("div", { id: "server-exited", role: "alert" });
 exited.append(exitedText, " ", restart);
 exited.hidden = true;
 const toolbar = element("header", { id: "toolbar" });
-toolbar.append(runButton, status);
+toolbar.append(openButton, saveButton, runButton, status);
 const editorPane = element("div", { id: "editor" });
 const results = element("section", { id: "results" });
 const panes = element("main", { id: "panes" });
@@ -81,8 +87,11 @@ async function connect(): Promise<void> {
     const version = casVersion(result);
     status.setAttribute("data-cas-version", version == null ? "none" : String(version));
     // The view's plugin sends didOpen, so it is made once the client is connected;
-    // on a restart the client's workspace opens the same document again.
+    // on a restart the client's workspace opens the current document again (its
+    // URI and text, whatever Open or Save made them).
     editor ??= createEditor(editorPane, client, URI);
+    openButton.disabled = false;
+    saveButton.disabled = false;
     runButton.disabled = problem != null;
   } catch (error) {
     capture?.cancel();
@@ -119,11 +128,23 @@ async function runDocument(): Promise<void> {
   }
 }
 
+/** Runs Open or Save; a failure (unreadable file, dialog error) shows in `#status`. */
+async function fileAction(action: (editor: Editor) => Promise<void>, name: string): Promise<void> {
+  if (editor == null) return;
+  try {
+    await action(editor);
+  } catch (error) {
+    status.textContent = `${name} failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 transport.onExit = (code) => {
   exitedText.textContent = `cas-lsp stopped (exit code ${code ?? "none"}).`;
   exited.hidden = false;
 };
 restart.addEventListener("click", () => void connect());
+openButton.addEventListener("click", () => void fileAction(openDocument, "Open"));
+saveButton.addEventListener("click", () => void fileAction(saveDocument, "Save"));
 runButton.addEventListener("click", () => void runDocument());
 
 void connect();

@@ -1,0 +1,39 @@
+// Open and Save (CAS-DOC-62 §7): pick a path through the Rust `pick_path`
+// command, then `read_text` or `write_text`. The only module besides
+// transport.ts that calls Tauri's IPC.
+
+import { invoke } from "@tauri-apps/api/core";
+import type { Editor } from "./editor";
+
+/** The URI of an absolute path: `file://` plus each segment encodeURIComponent'd. */
+export function fileUri(path: string): string {
+  return "file://" + path.split("/").map(encodeURIComponent).join("/");
+}
+
+/** The path behind a `file://` URI made by `fileUri`, or `null` for any other scheme. */
+function filePath(uri: string): string | null {
+  if (!uri.startsWith("file://")) return null;
+  return uri.slice("file://".length).split("/").map(decodeURIComponent).join("/");
+}
+
+function pick(kind: "open" | "save"): Promise<string | null> {
+  return invoke<string | null>("pick_path", { kind });
+}
+
+/** Opens a picked file in the editor, closing the current document without asking. */
+export async function openDocument(editor: Editor): Promise<void> {
+  const path = await pick("open");
+  if (path == null) return;
+  const text = await invoke<string>("read_text", { path });
+  editor.setDocument(fileUri(path), text);
+}
+
+/** Saves to the document's path; an untitled document picks one first and becomes that file. */
+export async function saveDocument(editor: Editor): Promise<void> {
+  const known = filePath(editor.uri());
+  const path = known ?? (await pick("save"));
+  if (path == null) return;
+  const text = editor.text();
+  await invoke("write_text", { path, text });
+  if (known == null) editor.setDocument(fileUri(path), text);
+}

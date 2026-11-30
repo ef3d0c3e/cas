@@ -13,13 +13,16 @@ app/
   index.html
   src/types.ts                      cas-lsp's wire shapes (CAS-DOC-61 §17)
   src/transport.ts                  IpcTransport: the editor client's Transport over Tauri's IPC
+  src/files.ts                      Open and Save: fileUri, openDocument, saveDocument (the only other IPC caller)
   src/cas.ts                        the methods-version check and the cas/* requests
-  src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport
+  src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport;
+                                    setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select
   src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks
-  src/main.ts, src/style.css        the page: #run, #status, the #server-exited banner, #editor and #results
+  src/main.ts, src/style.css        the page: #open, #save, #run, #status, the #server-exited banner, #editor and #results
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
+  e2e/helpers.ts                    the fixture, editorText, enter, type, token, twoFrames, openFixture
   e2e/specs/<scenario>.e2e.ts       one file per scenario
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
@@ -29,6 +32,7 @@ app/
   src-tauri/icons/icon.png          32x32 placeholder
   src-tauri/src/main.rs             builder, state, the Exit hook
   src-tauri/src/server.rs           finding cas-lsp, spawning it, framing, server_start and server_send
+  src-tauri/src/files.rs            read_text, write_text, pick_path (tauri-plugin-dialog from Rust)
   src-tauri/binaries/, gen/, target/    written by CI and the build (gitignored)
 ```
 
@@ -47,11 +51,29 @@ root jobs and the local gate need no GUI libraries.
 - `server_send(message: string)`: writes one framed message.
 - cas-lsp is `CAS_LSP_PATH` when that is set and not empty, otherwise `cas-lsp`
   beside the app's executable (the sidecar).
+- `read_text(path) -> string` and `write_text(path, text)`: `std::fs`, so no
+  tauri-plugin-fs scopes; an error is the Err string, shown in `#status`.
+- `pick_path(kind: "open" | "save") -> string | null`: async, so the native
+  dialog blocks a worker, not the main thread. `CAS_APP_PICK_PATH`, when set and
+  not empty, is the answer (`pick_override`; the e2e job sets it). Otherwise
+  tauri-plugin-dialog =2.8.4 (filter "CAS" ["cas"]), called from Rust only, so the
+  capability grants no dialog permission and there is no npm
+  @tauri-apps/plugin-dialog. It is built with `default-features = false,
+  features = ["xdg-portal"]`: the default gtk3 backend needs rfd's gtk-sys 0.18,
+  which conflicts with tauri 2.13's gtk-sys 0.19 (one `links = "gtk-3"` only), so
+  the Linux dialog goes through the XDG desktop portal. `null` is a cancel.
+- Open picks, reads and calls `setDocument(fileUri(path), text)`. Save on an
+  untitled document picks, writes `editor.text()` and switches the URI the same
+  way; a file document writes to its path. A file URI is `file://` plus each path
+  segment `encodeURIComponent`'d. On a restart the client reopens the current
+  document (its URI and text).
 
 ## Tests
 
-1. Rust units (`cargo test --locked` in src-tauri/): the framing and `server_path`.
-2. vitest (`npx vitest run`, jsdom): transport, cas and semantic (decodeTokens). Every IPC call is mocked
+1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path` and `pick_override`.
+2. vitest (`npx vitest run`, jsdom): transport, cas, semantic (decodeTokens) and files (a cancelled pick
+   does nothing, Save writes the editor's text, an untitled Save picks then switches URI, fileUri with spaces
+   and `#`). Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
    server messages by calling its `onmessage`. The transport needs no
@@ -67,6 +89,18 @@ root jobs and the local gate need no GUI libraries.
    and `cas-tok-number` colours on line 1, a hover containing `f(x)` on line
    3's `f`, `sin` offered after `si`, and Run's `100` for line 3 in `#results`.
    It saves e2e/out/editor.png.
+   From T5 the scenarios load the fixture through `openFixture()` (helpers.ts):
+   it writes it to `CAS_APP_PICK_PATH` with fs and clicks `#open`. Each ends with
+   two animation frames and e2e/out/<scenario>.png:
+   `open-save` (four lines shown; ` + 2` typed at the end of line 3, Save, the
+   file read back equals the editor's text), `completion` (`si` offers `sin`),
+   `hover` (`sin` in a typed `sin(x)`: `.cm-tooltip-hover .cm-lsp-hover-tooltip`
+   non-empty and containing `sin`; line 3's `f`: containing `f(x)`), `signature`
+   (`f(` shows `.cm-lsp-signature-tooltip` naming `f`, still shown after `1,`),
+   `diagnostics` (one `.cm-lint-marker-error`, line 4 the only line with
+   `.cm-lintRange-error`/`.cm-lintPoint-error`; hovering the marker shows a
+   non-empty `.cm-tooltip-lint .cm-diagnosticText`) and `colouring` (line 1's `f`
+   `cas-tok-function`, `2` `cas-tok-number`, different computed colours).
 
 ## CI
 
@@ -92,7 +126,8 @@ The development machine has no WebKitGTK, so these run locally:
 - `npm ci`
 - `npx tsc --noEmit -p .` and `-p e2e`
 - `cargo fmt --check --manifest-path app/src-tauri/Cargo.toml`
-- `cargo generate-lockfile --manifest-path app/src-tauri/Cargo.toml` (resolution only)
+- `cargo update --workspace --manifest-path app/src-tauri/Cargo.toml` after a new dependency
+  (resolution only, keeps the other pins; `generate-lockfile` would bump everything)
 
 These run only on CI:
 
