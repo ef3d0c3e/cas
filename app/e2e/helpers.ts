@@ -81,6 +81,10 @@ export async function openText(text: string): Promise<string> {
 
 /** The line (1-based) holding the primary cursor, by its drawn position; 0 when none holds it. */
 export async function cursorLine(): Promise<number> {
+  // The cursor layer is drawn only while the editor has focus: focus its content
+  // (CodeMirror keeps its selection on focus) and let it draw first.
+  await browser.execute(`document.querySelector(".cm-content")?.focus();`);
+  await twoFrames();
   // Measured in the page: the cursor is a zero-width div, which WebKitWebDriver
   // refuses to measure ("element not interactable") through getLocation/getSize.
   // A string script: e2e's tsconfig has no DOM lib.

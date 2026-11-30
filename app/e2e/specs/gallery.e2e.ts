@@ -9,7 +9,15 @@ import { $$, browser, expect } from "@wdio/globals";
 import { GALLERY, openText, runAndWait, twoFrames } from "../helpers";
 
 // The lines results.ts renders through KaTeX (mfenced, or a script's bare-text mrow).
-const KATEX = new Set(["x_1^2 + y^n", "[[1, 2], [3, 4]]", "(x + 1)^2*(y - 1)"]);
+// mfenced (matrix brackets, parentheses, hold's call parentheses) or a bare-text
+// script mrow: the lines CI run 46429097910 showed KaTeX for (T6 verdict, CAS-DOC-62 §6).
+const KATEX = new Set([
+  "x_1^2 + y^n",
+  "[[1, 2], [3, 4]]",
+  "hold(sum(1/n^2, n, 1, 17))",
+  "hold(int(exp(-x^2), x, 0, 1))",
+  "(x + 1)^2*(y - 1)",
+]);
 
 describe("gallery", () => {
   it("renders each construct as MathML or KaTeX, the last as input text", async () => {
