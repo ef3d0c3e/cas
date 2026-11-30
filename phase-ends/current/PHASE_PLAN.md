@@ -113,3 +113,4 @@ Approved: 2026-11-30   Planner: claude-opus-5-5/xhigh   Plan-hash: dfe0a66e0f7ca
 - 2026-11-30 router: T7 next -> done
 - 2026-11-30 router: T8 next -> done
 - 2026-11-30 planner: added T12 — final gate again: CI and Fuzz green on the head after T9's fixes and T11, lang_session re-merged to m3
+- 2026-11-30 router: run order: T9 (review and its fixes), then T11, then the new final gate, then T10; T8's gate on f35e4b10 does not cover T11 or the review fixes
