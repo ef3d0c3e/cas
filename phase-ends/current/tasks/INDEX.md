@@ -11,3 +11,4 @@ T8 | done | editors: the VS Code Run command and a headless Neovim CI job | - | 
 T11 | done | complex_fns fuzz out of memory in cas-num (CAS-702) | - | tasks/T11.md | logs/T11.md | -
 T9 | question | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T9.md | logs/T9.md | -
 T12 | question | large float factorials: Ball::gamma bounded and interruptible (cas-num) | - | tasks/T12.md | logs/T12.md | -
+T13 | done | lang_session: re-merge its corpus, then settle CAS-690 and CAS-703 on measured numbers | - | tasks/T13.md | logs/T13.md | -

@@ -145,3 +145,5 @@ C0141 | Threaded server tests with no timing: stop right after queuing, accept i
 C0142 | Seeded fuzz target: costly work behind script bytes only, not the empty-script default | fuzz,libfuzzer,seed,inited,lsp,ci | 2026-11-29 | 2.4/T7 | Fuzz 46303481332, 46309118476
 C0143 | Headless Neovim LSP checks: 'eol' shifts end-of-source diagnostics, hints need a window, null is vim.NIL | neovim,lsp,headless,ci,inlay-hints,diagnostics | 2026-11-29 | 2.4/T8 | T8.c1 89e159e9, CI 46314508752
 C0144 | Fuzz OOM with an external oracle: time ours and the oracle apart; skip its exact hang predicate | fuzz,oom,oracle,mpc,mpfr,complex,debugging | 2026-11-29 | 2.4/T11 | CAS-702 Fuzz job 141328495948
+C0145 | Time engine steps on CI with a test that fails on purpose (R74) | ci,timing,profile,diagnosis,fuzz,test | 2026-11-30 | 2.4/T12 | T12 0390ce9d/23c88ca6
+C0146 | Re-merge one seeded fuzz target via a per-target generation tag in its cache key | fuzz,libfuzzer,seed,corpus,merge,actions-cache,ci | 2026-11-30 | 2.4/T13 | T13 1efa2f4c, Fuzz 46341515936/46347321637
