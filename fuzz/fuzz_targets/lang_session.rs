@@ -13,7 +13,8 @@
 
 use std::ops::Range;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use cas_core::Limits;
 use cas_lang::{Session, Shown, lower, parse};
@@ -36,15 +37,20 @@ fuzz_target!(|data: &[u8]| {
     limits.number_bits = 1 << 12;
     session.set_limits(limits);
     let interrupt = session.interrupt();
+    let start = Instant::now(); // TEMP T12 LSLOW
+    let first: Arc<Mutex<Option<u128>>> = Arc::new(Mutex::new(None)); // TEMP T12
+    let first_w = Arc::clone(&first); // TEMP T12
     let (done, finished) = mpsc::channel::<()>();
     let watchdog = std::thread::spawn(move || {
         let mut wait = Duration::from_millis(100); // was from_secs(1) (CAS-690)
         while finished.recv_timeout(wait) == Err(mpsc::RecvTimeoutError::Timeout) {
             interrupt.interrupt();
+            first_w.lock().unwrap().get_or_insert(start.elapsed().as_millis()); // TEMP T12
             wait = Duration::from_millis(1); // was from_millis(10) (CAS-690)
         }
     });
     let outputs = session.run(&text);
+    let ran = start.elapsed().as_millis(); // TEMP T12
     for o in &outputs {
         assert!(within(&text, &o.range), "{:?}", o.range);
         for m in &o.messages {
@@ -70,4 +76,14 @@ fuzz_target!(|data: &[u8]| {
     }
     drop(done);
     watchdog.join().unwrap();
+    // TEMP T12 (CAS-703): inputs over 150 ms, with the time after the first interrupt.
+    if ran >= 150 {
+        let f = *first.lock().unwrap();
+        eprintln!(
+            "LSLOW {ran}ms after-first {}ms len {} {:?}",
+            f.map_or(0, |f| ran.saturating_sub(f)),
+            data.len(),
+            String::from_utf8_lossy(&data[..data.len().min(160)])
+        );
+    }
 });
