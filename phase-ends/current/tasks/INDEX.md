@@ -7,3 +7,4 @@ T4 | done | editor spike: CodeMirror 6 or Monaco against cas-lsp, settled on CI 
 T5 | done | the editor in full: open and save, completion, hover, signature help, diagnostics, semantic colouring | - | tasks/T5.md | logs/T5.md | R2.5-002,R2.5-005
 T6 | done | the results pane: Run and Stop, each result as rendered math, messages linked to their ranges | - | tasks/T6.md | logs/T6.md | R2.5-001,R2.5-002
 T7 | done | the symbols view: cas/symbols as a table, a click goes to the definition | - | tasks/T7.md | logs/T7.md | R2.5-002,R2.5-001
+T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T8.md | logs/T8.md | -
