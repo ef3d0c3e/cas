@@ -130,3 +130,4 @@ Approved: 2026-11-29   Planner: claude-opus-5-5/xhigh   Plan-hash: fd73e16cd2ef2
 - 2026-11-30 partner: T12 next -> done — gamma work green (CAS-703, CI 46336085495, Fuzz 46336085526 on 1bc83298), the INITED check moves to a new task
 - 2026-11-30 planner: added T13 — lang_session: re-merge its corpus, then settle CAS-690 and CAS-703 on measured numbers
 - 2026-11-30 partner: T13 queued -> next — runs before the final gate T9
+- 2026-11-30 partner: T12 done on its green gamma work (CAS-703). Its INITED check moves to T13 (corpus re-merge, then a restated check if 300 s is still missed). T9's lang_session clause follows T13's outcome. T9 runs after T13.
