@@ -96,7 +96,7 @@ Every bound is also tested:
 | [float.md](float.md) | `Float`: representation, rounding, add/sub/mul, division and square root (exact, correctly rounded and approximate), fixed-size paths, exact signs of sums, huge exponents |
 | [balls.md](balls.md) | `Mag` and `SmallMag`; ball arithmetic and predicates; decimal and hexadecimal I/O |
 | [constants.md](constants.md) | Binary splitting; π, log 2, e, Euler's γ, Catalan's G; the constant cache |
-| [functions.md](functions.md) | Real elementary functions: fixed-point series, `exp`, `log`, trigonometric and inverse, `pow`, `root`, hyperbolic, table and bit-burst cores |
+| [functions.md](functions.md) | Real elementary functions: fixed-point series, `exp`, `log`, trigonometric and inverse, `pow`, `root`, hyperbolic, `Γ`, table and bit-burst cores |
 | [complex.md](complex.md) | Complex balls: arithmetic, elementary functions, branch cuts; Gaussian rationals |
 | [machine.md](machine.md) | `MachineBall`: `f64` balls, error-free transformations, double-double kernels and their budgets |
 | [quadrature.md](quadrature.md) | Gauss–Legendre nodes and weights in validated balls, and their cache |

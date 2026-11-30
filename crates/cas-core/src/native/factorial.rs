@@ -28,14 +28,16 @@ fn factorial_bits(n: u64) -> u64 {
 ///   unevaluated, as a large power of numbers does.
 ///
 /// A real ball's factorial is `Γ(x + 1)` (CAS-DOC-15 §6, CAS-243), so that
-/// `N` of any rational's has a value. Anything else stays.
+/// `N` of any rational's has a value; one whose `Γ` is estimated above
+/// `Limits::number_bits` bits stays, and an `Interrupt` stops it with
+/// [`EvalError::Interrupted`] (CAS-703). Anything else stays.
 pub(super) fn factorial(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let [arg] = e.args() else {
         return Ok(None);
     };
     if matches!(Num::of(arg), Some(Num::Ball(_))) {
         let shifted = ev.eval(&(arg.clone() + Expr::from(1)))?;
-        return Ok(ball_gamma(ev, e, &shifted));
+        return ball_gamma(ev, e, &shifted);
     }
     let Some(value) = arg.to_rational() else {
         return Ok(None);
@@ -143,25 +145,48 @@ pub(super) fn binomial(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// `Γ` of a real ball at its precision, `Indeterminate` with a warning
-/// where the ball meets a pole; `None` for another argument.
-fn ball_gamma(ev: &mut Eval<'_>, e: &Expr, x: &Expr) -> Option<Expr> {
-    let number = Num::of(x)?;
-    let Num::Ball(ball) = &number else {
-        return None;
+/// where the ball meets a pole; `None` for another argument, and for a ball
+/// whose `log2 |Γ|`, estimated as `|x| log2 |x|` from `|x| >= 2`, is above
+/// `Limits::number_bits` (or `|x| >= 2^64`), as the exact path's
+/// [`factorial_bits`]. Stopped by an interrupt (CAS-703).
+fn ball_gamma(ev: &mut Eval<'_>, e: &Expr, x: &Expr) -> Native {
+    let Some(number) = Num::of(x) else {
+        return Ok(None);
     };
+    let Num::Ball(ball) = &number else {
+        return Ok(None);
+    };
+    let exponent = ball.mid().exponent();
+    if *exponent > Integer::from(64) {
+        return Ok(None);
+    }
+    // |x| >= 2 exactly when the exponent is at least 2.
+    if *exponent >= Integer::from(2) {
+        let x = ball.mid().to_f64().abs();
+        #[allow(clippy::cast_precision_loss, reason = "an estimate")]
+        let max_bits = ev.context().limits().number_bits as f64;
+        if x * x.log2() > max_bits {
+            return Ok(None);
+        }
+    }
     let bits = number.precision(Precision::of(ev.context()));
-    let value = ball.gamma(bits + 16).round_to_accuracy(bits);
+    let Some(value) = ball.gamma_until(bits + 16, ev.context().interrupt_flag()) else {
+        return Err(EvalError::Interrupted);
+    };
+    let value = value.round_to_accuracy(bits);
     if !value.is_finite() {
         ev.warn(Warning::Indeterminate(e.clone()));
-        return Some(Symbol::INDETERMINATE.into());
+        return Ok(Some(Symbol::INDETERMINATE.into()));
     }
-    Some(Num::Ball(Box::new(value)).to_expr())
+    Ok(Some(Num::Ball(Box::new(value)).to_expr()))
 }
 
 /// `Gamma[z]`, Xcas's `Gamma` (CAS-DOC-15 §6, CAS-243): `(z − 1)!` at the
 /// positive integers and the half-integers (`Gamma[1/2] = √π`), through
 /// `Factorial`; `ComplexInfinity` with a warning at the poles, the integers
-/// `≤ 0`; a real ball's by `Ball::gamma`. Anything else stays.
+/// `≤ 0`; a real ball's by `Ball::gamma_until`, staying where its size is
+/// estimated above `Limits::number_bits` and stopped by an interrupt
+/// (CAS-703). Anything else stays.
 pub(super) fn gamma(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let [z] = e.args() else {
         // The upper incomplete gamma function (CAS-DOC-46 §3).
@@ -178,7 +203,7 @@ pub(super) fn gamma(ev: &mut Eval<'_>, e: &Expr) -> Native {
         }
         return Ok(None);
     }
-    Ok(ball_gamma(ev, e, z))
+    ball_gamma(ev, e, z)
 }
 
 /// `Beta[a, b]`, Xcas's `Beta` (CAS-DOC-15 §6, CAS-243): `Gamma[a]

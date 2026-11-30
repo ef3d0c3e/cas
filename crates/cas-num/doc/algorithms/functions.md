@@ -1,6 +1,6 @@
 # Real elementary functions
 
-`ball/fns/` (CAS-79, CAS-80, CAS-81, CAS-86, CAS-95).
+`ball/fns/` (CAS-79, CAS-80, CAS-81, CAS-86, CAS-95, CAS-242).
 
 ## How every function is built
 
@@ -263,6 +263,44 @@ on the ball, with `z = |m| + ρ`:
 
 `acosh`, whose derivative is unbounded at 1, is the ball composition of its
 formula.
+
+## Gamma
+
+`fns/gamma.rs` (CAS-242, CAS-703).
+
+**Exact `t > 0`.** `log Γ(t)` or `Γ(t)` by the cheaper of two series:
+- **Stirling's**, `log Γ(t) = (t - 1/2) log t - t + log(2π)/2 + Σ_{k<K}
+  c_k / t^(2k-1)` with `c_k = B_{2k} / (2k (2k - 1))`. For a real `t > 0`
+  the remainder is at most the next term in absolute value
+  [[DLMF]](references.md#dlmf) (5.11.ii). `K` is the fewest terms that
+  reach the precision, at most `MAX_TERMS = 600`. The `c_k` come from the
+  tangent numbers by Brent and Harvey's integer recurrence
+  [[BH11]](references.md#bh11), cached.
+- **Brent's**, `Γ(t) = N^t e^(-N) Σ_{k>=0} N^k / (t (t + 1) ⋯ (t + k)) +
+  Γ(t, N)`, summed until `t + k >= 2N`, past which the terms halve, so the
+  rest is at most the last term; `Γ(t, N) <= 2 N^(t-1) e^(-N)` for
+  `N >= 2t`. About `2N` steps of ball arithmetic.
+
+**Radius.** A radius `ρ` adds `ρ sup |ψ|` to `log Γ`, with
+`|ψ(x)| <= |log x| + 1/x` for `x > 0` [[DLMF]](references.md#dlmf) (5.9.ii),
+largest at an end.
+
+**Reductions.** `x >= 1/2`: `exp(log Γ(x))`, or Brent's `Γ` for an exact
+`x`. `0 < x < 1/2`: `Γ(x + 1) / x`. `x < 0`: the recurrence up into
+`[1, 2)` for at most 64 steps, past that the reflection
+`π e^(-log Γ(1 - x)) / sin(πx)`. A ball meeting a pole is indeterminate,
+and so is `Γ` above `HUGE_EXP`.
+
+**Early indeterminate (ours, CAS-703).** For an inexact ball `x >= 1/2`,
+when `expm1` of the spread `ρ sup |ψ|` is already infinite (above `2^62`),
+the result is indeterminate before any series: `exp` would add that same
+spread. It skips a `log Γ` and an `exp` at about the midpoint's exponent
+in bits (`Γ(Γ(501) + 1)` did both at ~3900 bits).
+
+**Stopping (ours, CAS-703).** `gamma_until` takes a stop flag, polled every
+256 steps of Brent's series, at each term of Stirling's and at each outer
+step of the tangent numbers, and returns `None` once it is set. A stopped
+tangent run is not cached.
 
 ## Tables
 

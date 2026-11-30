@@ -1,6 +1,9 @@
 //! Tests of `Ball::gamma` (CAS-242) against MPFR's gamma: values with
 //! `prec - 3` bits, the poles, and radii.
 
+use std::sync::atomic::AtomicBool;
+use std::time::Instant;
+
 use proptest::prelude::*;
 use rug::Float as MpFloat;
 use rug::float::Round as MpRound;
@@ -145,6 +148,44 @@ fn radii() {
                 .unwrap_or_else(|err| panic!("Γ({m} ± 2^{e}) at {end:?}: {err}"));
         }
     }
+}
+
+/// Balls `x ≥ 1/2` with mid exponents from 3768 to 65000 at about 69 bits
+/// are indeterminate at once, before any series: `Γ(Γ(501) + 1)` (the
+/// session's `500.0!!`) took a `log Γ` and an `exp` at ~3900 bits, and one
+/// at ~64600 bits seconds (CAS-703). The CI test profile is opt-level 1.
+#[test]
+fn huge_balls_at_once() {
+    let one = Ball::exact(Float::from(1i64));
+    let mut balls = vec![Ball::exact(Float::from(501i64)).gamma(69).add(&one, 69)];
+    assert!(!balls[0].is_exact() && *balls[0].mid().exponent() == Integer::from(3768));
+    for i in 0..=18i64 {
+        let e = 3768 + (65_000 - 3768) * i / 18;
+        let mid = Float::from(3i64).mul_2exp(&Integer::from(e - 2));
+        balls.push(Ball::new(mid, Mag::power_of_two(&Integer::from(e - 70))));
+    }
+    let start = Instant::now();
+    for b in &balls {
+        assert_eq!(b.gamma(69), Ball::INDETERMINATE, "{:?}", b.mid().exponent());
+    }
+    let took = start.elapsed();
+    assert!(
+        took.as_millis() < 200,
+        "{} balls took {took:?}",
+        balls.len()
+    );
+}
+
+/// A set flag stops Brent's series (`Γ(3/2)` at 3000 bits, past
+/// Stirling's terms); an unset one changes nothing (CAS-703).
+#[test]
+fn gamma_until_stops() {
+    let x = Ball::exact(float(1.5));
+    assert_eq!(x.gamma_until(3000, &AtomicBool::new(true)), None);
+    assert_eq!(
+        x.gamma_until(3000, &AtomicBool::new(false)),
+        Some(x.gamma(3000))
+    );
 }
 
 proptest! {

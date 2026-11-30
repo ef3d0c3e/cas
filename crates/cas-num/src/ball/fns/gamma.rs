@@ -27,12 +27,23 @@
 //!   into `[1, 2)` for at most [`MAX_SHIFT`] steps, past that the reflection
 //!   `Γ(x) = π e^(−log Γ(1 − x)) / sin(πx)`, finite however small;
 //! - a ball meeting a pole, 0 or a negative integer, is indeterminate, and
-//!   so is `Γ` past `exp`'s range (an exponent above `HUGE_EXP`).
+//!   so is `Γ` past `exp`'s range (an exponent above `HUGE_EXP`);
+//! - a ball `x ≥ 1/2` whose spread `ρ sup |ψ|` already makes `Mag::expm1`
+//!   infinite is indeterminate before any series: `exp` would add exactly
+//!   that spread to the same end, after a `log Γ` and an `exp` at about the
+//!   midpoint's exponent in bits (`Γ(Γ(501) + 1)` did both at ~3900 bits,
+//!   CAS-703).
+//!
+//! [`Ball::gamma_until`] polls a stop flag (`Relaxed`) every 256 steps of
+//! Brent's series, at each term of Stirling's and each outer step of the
+//! tangent numbers, and returns `None` once it is set; a stopped tangent run
+//! is not cached (CAS-703).
 //!
 //! \[BH11\] Richard P. Brent and David Harvey, "Fast computation of Bernoulli,
 //! tangent and secant numbers" (2011).
 
 use std::cmp::Ordering;
+use std::sync::atomic::{self, AtomicBool};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::exp::HUGE_EXP;
@@ -53,40 +64,52 @@ const MAX_BRENT_STEPS: u64 = 1 << 24;
 /// Stirling's coefficients `c_1, c_2, …`, cached.
 static COEFFICIENTS: RwLock<Option<Arc<Vec<Rational>>>> = RwLock::new(None);
 
+/// The stop flag of the callers that cannot be stopped.
+static NEVER: AtomicBool = AtomicBool::new(false);
+
+/// Whether `stop` is set.
+fn stopped(stop: &AtomicBool) -> bool {
+    stop.load(atomic::Ordering::Relaxed)
+}
+
 /// The tangent numbers `T_1 … T_n` (index `k − 1`), by Brent and Harvey's
-/// recurrence (\[BH11\], `TangentNumbers`).
-fn tangent_numbers(n: usize) -> Vec<Integer> {
+/// recurrence (\[BH11\], `TangentNumbers`); `None` once `stop` is set.
+fn tangent_numbers(n: usize, stop: &AtomicBool) -> Option<Vec<Integer>> {
     let mut t = vec![Integer::ZERO; n + 1];
     if n == 0 {
-        return Vec::new();
+        return Some(Vec::new());
     }
     t[1] = Integer::ONE;
     for k in 2..=n {
         t[k] = &t[k - 1] * &Integer::from(k - 1);
     }
     for k in 2..=n {
+        if stopped(stop) {
+            return None;
+        }
         for j in k..=n {
             t[j] = &(&t[j - 1] * &Integer::from(j - k)) + &(&t[j] * &Integer::from(j - k + 2));
         }
     }
     t.remove(0);
-    t
+    Some(t)
 }
 
 /// The first `n` coefficients `c_k = B_{2k} / (2k (2k − 1))`, from the cache
-/// or computed (at least twice what the cache had).
-fn coefficients(n: usize) -> Arc<Vec<Rational>> {
+/// or computed (at least twice what the cache had); `None`, and nothing
+/// cached, once `stop` is set.
+fn coefficients(n: usize, stop: &AtomicBool) -> Option<Arc<Vec<Rational>>> {
     let have = {
         let c = COEFFICIENTS.read().unwrap_or_else(PoisonError::into_inner);
         if let Some(v) = c.as_ref()
             && v.len() >= n
         {
-            return Arc::clone(v);
+            return Some(Arc::clone(v));
         }
         c.as_ref().map_or(0, |v| v.len())
     };
     let target = n.max(2 * have).clamp(1, MAX_TERMS);
-    let tangent = tangent_numbers(target);
+    let tangent = tangent_numbers(target, stop)?;
     let values: Vec<Rational> = tangent
         .iter()
         .enumerate()
@@ -103,7 +126,7 @@ fn coefficients(n: usize) -> Arc<Vec<Rational>> {
     if c.as_ref().is_none_or(|v| v.len() < values.len()) {
         *c = Some(Arc::clone(&values));
     }
-    values
+    Some(values)
 }
 
 /// The Bernoulli number `B_n` (`B_1 = −1/2`), from the cached tangent
@@ -116,7 +139,8 @@ pub fn bernoulli(n: u64) -> Option<Rational> {
         _ if n % 2 == 1 => Some(Rational::ZERO),
         _ => {
             let k = usize::try_from(n / 2).ok().filter(|&k| k <= MAX_TERMS)?;
-            let c = &coefficients(k)[k - 1];
+            // Never stopped, so `?` never returns here.
+            let c = &coefficients(k, &NEVER)?[k - 1];
             Some(c * &Rational::from(Integer::from(n) * Integer::from(n - 1)))
         }
     }
@@ -141,9 +165,9 @@ fn stirling_terms(log2_t: f64, target: u64) -> Option<usize> {
 }
 
 /// `log Γ(t)` for an exact `t > 0` by Stirling's series with `k` terms, at
-/// about `q` bits absolute.
-fn stirling(t: &Float, q: u64, k: usize) -> Ball {
-    let c = coefficients(k);
+/// about `q` bits absolute; `None` once `stop` is set.
+fn stirling(t: &Float, q: u64, k: usize, stop: &AtomicBool) -> Option<Ball> {
+    let c = coefficients(k, stop)?;
     let y = Ball::exact(t.clone());
     let half = Ball::exact(Float::from(1i64).mul_2exp(&-Integer::ONE));
     let two_pi = Ball::const_pi(q).mul_2exp(&Integer::ONE);
@@ -156,13 +180,16 @@ fn stirling(t: &Float, q: u64, k: usize) -> Ball {
     let square = inverse.mul(&inverse, q);
     let mut power = inverse;
     for coefficient in &c[..k - 1] {
+        if stopped(stop) {
+            return None;
+        }
         sum = sum.add(&Ball::from_rational(coefficient, q).mul(&power, q), q);
         power = power.mul(&square, q);
     }
     // The remainder, at most |c_k| / t^(2k−1): `power` is 1/t^(2k−1).
     let last = &c[k - 1];
     let bound = Mag::from_integer(&last.numer().abs()).div(&Mag::from_integer_lower(last.denom()));
-    sum.add_error(&bound.mul(&upper(&power)))
+    Some(sum.add_error(&bound.mul(&upper(&power))))
 }
 
 /// Brent's `N` for an exact `t > 0` at `wp` bits, and the steps of its
@@ -190,7 +217,8 @@ fn brent_size(t: f64, wp: u64) -> Option<(u64, u64)> {
 /// `Γ(t)` for an exact `t > 0` by Brent's series with `N = n`, at about
 /// `wp` bits: the terms summed until `t + k ≥ 2N`, past which they halve,
 /// and the last is below `2^-(wp + 12)` of the sum; at most `steps`.
-fn brent(t: &Float, wp: u64, n: u64, steps: u64) -> Ball {
+/// `None` once `stop` is set, polled every 256 steps.
+fn brent(t: &Float, wp: u64, n: u64, steps: u64, stop: &AtomicBool) -> Option<Ball> {
     let q = wp + 2 * u64::from(u64::BITS - steps.leading_zeros()) + 16;
     let big_n = Integer::from(n);
     let bn = Ball::from_integer(&big_n);
@@ -199,6 +227,9 @@ fn brent(t: &Float, wp: u64, n: u64, steps: u64) -> Ball {
     let mut term = one().div(&Ball::exact(t.clone()), q);
     let mut sum = term.clone();
     for k in 1..steps {
+        if k % 256 == 0 && stopped(stop) {
+            return None;
+        }
         let k = i64::try_from(k).expect("fewer than 2^63 steps");
         let at = t.add(&Float::from(k));
         term = term.mul(&bn, q).div(&Ball::exact(at.clone()), q);
@@ -217,9 +248,11 @@ fn brent(t: &Float, wp: u64, n: u64, steps: u64) -> Ball {
     // The series' rest, at most the last term, and Γ(t, N) ≤ 2 N^(t−1) e^(−N).
     let rest = upper(&term)
         .add(&Mag::from_integer(&Integer::from(2)).div(&Mag::from_integer_lower(&big_n)));
-    prefactor
-        .mul(&sum, q)
-        .add_error(&upper(&prefactor).mul(&rest))
+    Some(
+        prefactor
+            .mul(&sum, q)
+            .add_error(&upper(&prefactor).mul(&rest)),
+    )
 }
 
 /// `log2 t`, saturated, for a positive float.
@@ -239,8 +272,8 @@ enum Value {
     Log(Ball),
 }
 
-/// `t`'s value at `wp` bits, the cheaper series.
-fn exact_value(t: &Float, wp: u64) -> Value {
+/// `t`'s value at `wp` bits, the cheaper series; `None` once `stop` is set.
+fn exact_value(t: &Float, wp: u64, stop: &AtomicBool) -> Option<Value> {
     let log2_t = log2_of(t);
     // log Γ(t) ≈ t log t: its bits above the point, for its absolute
     // accuracy.
@@ -261,12 +294,14 @@ fn exact_value(t: &Float, wp: u64) -> Value {
     } else {
         None
     };
-    match (stirling_k, brent_steps) {
-        (Some(k), Some((_, steps))) if (k as u64) * 4 < steps => Value::Log(stirling(t, q, k)),
-        (_, Some((n, steps))) => Value::Gamma(brent(t, wp, n, steps)),
-        (Some(k), None) => Value::Log(stirling(t, q, k)),
+    Some(match (stirling_k, brent_steps) {
+        (Some(k), Some((_, steps))) if (k as u64) * 4 < steps => {
+            Value::Log(stirling(t, q, k, stop)?)
+        }
+        (_, Some((n, steps))) => Value::Gamma(brent(t, wp, n, steps, stop)?),
+        (Some(k), None) => Value::Log(stirling(t, q, k, stop)?),
         (None, None) => Value::Log(Ball::INDETERMINATE),
-    }
+    })
 }
 
 /// `sup |ψ|` over `[a, b]`, `0 < a`: `|log x| + 1/x` at an end, from above.
@@ -279,34 +314,44 @@ fn digamma_bound(a: &Float, b: &Float) -> Mag {
     if u > v { u } else { v }
 }
 
+/// `ρ sup |ψ|` over a ball `y` whose points are positive, the spread of
+/// `log Γ` over it; `None` for a radius with no float.
+fn log_spread(y: &Ball) -> Option<Mag> {
+    let m = y.mid();
+    let r = y.rad().to_float()?;
+    let a = m.sub_round(&r, 64, Round::Floor).0;
+    let b = m.add_round(&r, 64, Round::Ceil).0;
+    Some(y.rad().mul(&digamma_bound(&a, &b)))
+}
+
 /// `log Γ(y)` for a ball `y` whose points are positive: the midpoint's,
 /// then `ρ sup |ψ|`.
 pub(super) fn log_gamma_positive(y: &Ball, wp: u64) -> Ball {
-    let m = y.mid();
-    let core = match exact_value(m, wp) {
+    log_gamma_positive_until(y, wp, &NEVER).expect("never stopped")
+}
+
+/// [`log_gamma_positive`], `None` once `stop` is set.
+fn log_gamma_positive_until(y: &Ball, wp: u64, stop: &AtomicBool) -> Option<Ball> {
+    let core = match exact_value(y.mid(), wp, stop)? {
         Value::Log(l) => l,
         Value::Gamma(g) => g.log(wp + 8),
     };
     if y.is_exact() {
-        return core;
+        return Some(core);
     }
-    let Some(r) = y.rad().to_float() else {
-        return Ball::INDETERMINATE;
-    };
-    let a = m.sub_round(&r, 64, Round::Floor).0;
-    let b = m.add_round(&r, 64, Round::Ceil).0;
-    core.add_error(&y.rad().mul(&digamma_bound(&a, &b)))
+    Some(log_spread(y).map_or(Ball::INDETERMINATE, |s| core.add_error(&s)))
 }
 
-/// `Γ(y)` for a ball `y` whose points are positive.
-fn gamma_positive(y: &Ball, wp: u64) -> Ball {
+/// `Γ(y)` for a ball `y` whose points are positive; `None` once `stop` is
+/// set.
+fn gamma_positive(y: &Ball, wp: u64, stop: &AtomicBool) -> Option<Ball> {
     if y.is_exact() {
-        return match exact_value(y.mid(), wp) {
+        return Some(match exact_value(y.mid(), wp, stop)? {
             Value::Gamma(g) => g,
             Value::Log(l) => l.exp(wp),
-        };
+        });
     }
-    log_gamma_positive(y, wp).exp(wp)
+    Some(log_gamma_positive_until(y, wp, stop)?.exp(wp))
 }
 
 /// Whether the ball meets 0 or a negative integer.
@@ -354,9 +399,20 @@ impl Ball {
     /// If `prec` is 0.
     #[must_use]
     pub fn gamma(&self, prec: u64) -> Ball {
+        self.gamma_until(prec, &NEVER).expect("never stopped")
+    }
+
+    /// [`Ball::gamma`], or `None` once `stop` is set (polled, `Relaxed`, in
+    /// the series' loops; CAS-703).
+    ///
+    /// # Panics
+    ///
+    /// If `prec` is 0.
+    #[must_use]
+    pub fn gamma_until(&self, prec: u64, stop: &AtomicBool) -> Option<Ball> {
         assert!(prec >= 1, "Ball::gamma: precision 0");
         if !self.is_finite() || meets_pole(self) {
-            return Ball::INDETERMINATE;
+            return Some(Ball::INDETERMINATE);
         }
         let wp = working(prec);
         let m = self.mid();
@@ -364,21 +420,26 @@ impl Ball {
         let value = if *m >= half {
             // Past exp's range, Γ overflows it.
             if exponent(m) > HUGE_EXP {
-                return Ball::INDETERMINATE;
+                return Some(Ball::INDETERMINATE);
             }
-            gamma_positive(self, wp)
+            // A spread `exp` would turn infinite: indeterminate without the
+            // `log Γ` and `exp` at about exponent(m) bits (CAS-703).
+            if !self.is_exact() && log_spread(self).is_none_or(|s| s.expm1().is_inf()) {
+                return Some(Ball::INDETERMINATE);
+            }
+            gamma_positive(self, wp, stop)?
         } else if m.sign() == Ordering::Greater {
             // Γ(x) = Γ(x + 1)/x, x + 1 in (1, 3/2).
-            gamma_positive(&self.add(&one(), wp), wp).div(self, wp)
+            gamma_positive(&self.add(&one(), wp), wp, stop)?.div(self, wp)
         } else {
-            negative(self, wp)
+            negative(self, wp, stop)?
         };
-        value.round_to_accuracy(prec)
+        Some(value.round_to_accuracy(prec))
     }
 }
 
-/// `Γ(x)` for a ball below 0 that meets no pole.
-fn negative(x: &Ball, wp: u64) -> Ball {
+/// `Γ(x)` for a ball below 0 that meets no pole; `None` once `stop` is set.
+fn negative(x: &Ball, wp: u64, stop: &AtomicBool) -> Option<Ball> {
     let m = x.mid();
     // Steps up to [1, 2): n = ⌈1 − m⌉ = 1 + ⌈−m⌉ when that is small, with
     // no rational, which a tiny m has not (CAS-253).
@@ -395,7 +456,7 @@ fn negative(x: &Ball, wp: u64) -> Ball {
             product = product.mul(&x.add(&Ball::from_integer(&Integer::from(k)), q), q);
         }
         let shifted = x.add(&Ball::from_integer(&Integer::from(n)), q);
-        return gamma_positive(&shifted, q).div(&product, q);
+        return Some(gamma_positive(&shifted, q, stop)?.div(&product, q));
     }
     // π e^(−log Γ(1 − x)) / sin(πx); past exp's range e^(−L) is a bound
     // about 0, for which a low precision does. Below it, 1 − x to an
@@ -409,10 +470,12 @@ fn negative(x: &Ball, wp: u64) -> Ball {
         exponent(m).unsigned_abs() + 16
     };
     let y = one().sub(x, q + above);
-    let l = log_gamma_positive(&y, q);
-    Ball::const_pi(q)
-        .mul(&l.neg().exp(q), q)
-        .div(&x.sin_pi(q), q)
+    let l = log_gamma_positive_until(&y, q, stop)?;
+    Some(
+        Ball::const_pi(q)
+            .mul(&l.neg().exp(q), q)
+            .div(&x.sin_pi(q), q),
+    )
 }
 
 #[cfg(test)]

@@ -41,6 +41,10 @@ or is checked against, are listed.
 
 ## Papers and reports
 
+- <a id="bh11"></a>**[BH11]** Richard P. Brent and David Harvey, "Fast
+  computation of Bernoulli, tangent and secant numbers" (2011),
+  arXiv:1108.0286. Algorithm `TangentNumbers`, the integer recurrence of
+  Stirling's coefficients in `fns/gamma.rs`.
 - <a id="bj15"></a>**[BJ15]** Richard P. Brent and Fredrik Johansson, "A bound
   for the error term in the Brent-McMillan algorithm", *Mathematics of
   Computation* 84 (2015), 2351–2359, doi:10.1090/S0025-5718-2015-02931-7;
@@ -156,6 +160,9 @@ or is checked against, are listed.
 - <a id="c99"></a>**[C99]** ISO/IEC 9899:1999, *Programming languages — C*: the
   `%a` hexadecimal float format (§7.19.6.1) and Annex G, the branch cuts and
   signed zeros of the complex functions.
+- <a id="dlmf"></a>**[DLMF]** *NIST Digital Library of Mathematical
+  Functions*, https://dlmf.nist.gov/. §5.9.ii (bounds of `ψ`) and §5.11.ii
+  (the remainder of Stirling's series) for `fns/gamma.rs`.
 - <a id="fdlibm"></a>**[fdlibm]** Sun Microsystems, *FDLIBM 5.3*, the freely
   distributable C math library (https://www.netlib.org/fdlibm/). The
   cancellation-free forms of `sinh`, `tanh`, `asinh`, `acosh` and `atanh`
