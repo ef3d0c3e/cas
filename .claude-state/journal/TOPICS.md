@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-11-30T22:02:22.236Z
+# filed through: 2026-11-30T22:50:26.555Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -214,7 +214,7 @@ R210 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running c
 R211 | 2026-11-30 | finding | in force | Phase 2.4 Language server II: running code | T13 met CAS-690 by re-merging alone (1efa2f4c). | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
 R212 | 2026-11-30 | finding | superseded by R215 | Phase 2.4 Language server II: running code | Phase 2.4's final gate is green on the pushed head a5542561: CI 46352772339 (7 jobs, neovim include… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
 R213 | 2026-11-30 | open | superseded by R217 | Phase 2.4 Language server II: running code | random_normal oracle sweep (crates/cas-giac/tests/polynomials.rs:461) failed once on a random input… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
-R214 | 2026-11-30 | open | in force | Phase 2.4 Language server II: running code | CAS-702 has no closing note in Lific (the CLI has no comment command) -> add a resolution line to i… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
+R214 | 2026-11-30 | open | retired by .claude-state/journal/2026-12-01/000554-322r-claude-record.md (CAS-702's resolution line was added in 2.5 T1) | Phase 2.4 Language server II: running code | CAS-702 has no closing note in Lific (the CLI has no comment command) -> add a resolution line to i… | .claude-state/journal/2026-11-30/064300-269r-claude-record.md
 R215 | 2026-11-30 | decision | in force | Phase 2.4 Language server II: running code | Phase 2.4 is closed. | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
 R216 | 2026-11-30 | decision | superseded by R218 | Phase 2.5 Desktop app I: editor, results and symbols | The phase 2.5 draft (.run/plans/phase-2.5.md, lint OK, research R2.5-001 to R2.5-005) is presented… | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
 R217 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The random_normal departure is on our side, not giac being wrong. | .claude-state/journal/2026-11-30/071626-278r-claude-record.md
@@ -235,5 +235,9 @@ R231 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, resul
 R232 | 2026-11-30 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15 is the phase's final gate. | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
 R233 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T11 fixed the poly_integrate fuzz timeout under CAS-710 (e43e974e). | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
 R234 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T14: the missing colours were a timing artefact (300 ms recolour debounce). | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
-R235 | 2026-11-30 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15 pushed the m3 bump as c26244eb, then returned blocked because Claude Code's low-memory guard ki… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
-R236 | 2026-11-30 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15's question hold stays until both runs finish -> when Claude's watcher reports, release the ques… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R235 | 2026-11-30 | finding | superseded by R237 | Phase 2.5 Desktop app I: editor, results and symbols | T15 pushed the m3 bump as c26244eb, then returned blocked because Claude Code's low-memory guard ki… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R236 | 2026-11-30 | open | superseded by R237 | Phase 2.5 Desktop app I: editor, results and symbols | T15's question hold stays until both runs finish -> when Claude's watcher reports, release the ques… | .claude-state/journal/2026-11-30/231800-316r-claude-record.md
+R237 | 2026-12-01 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | T15 is done with lang_session's INITED miss accepted and recorded. | .claude-state/journal/2026-12-01/000554-322r-claude-record.md
+R238 | 2026-12-01 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5's final gate is green on c26244eb: CI 46521895136 (8 jobs, app included) and Fuzz 4652189… | .claude-state/journal/2026-12-01/000554-322r-claude-record.md
+R239 | 2026-12-01 | finding | in force | Phase 2.5 Desktop app I: editor, results and symbols | The lific CLI now has a `comment` command (T1). | .claude-state/journal/2026-12-01/000554-322r-claude-record.md
+R240 | 2026-12-01 | open | in force | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5's close question is on screen (Claude recommends closing). | .claude-state/journal/2026-12-01/000554-322r-claude-record.md
