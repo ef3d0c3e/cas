@@ -42,29 +42,32 @@
 //! `Indeterminate`, undefined, non-real) is dropped and ends the run
 //! (giac's rule, plot.cc:1670-1678); an overflow (`exp(800)`) is a finite
 //! ball, kept. Then each interval between two kept neighbours gets an
-//! enclosure of `f` over the ball holding it, rounded outward (interval
-//! arithmetic: Moore; Tupper 2001): real, finite and no wider than the
-//! view's height, no break; otherwise it is bisected depth first, at most
-//! 8 levels, or 24 while the followed enclosure is a wide real ball, and 48
-//! enclosures per interval: each level encloses both halves
-//! and follows the worse, a bad one (unbounded, a jump, or non-real or
-//! `Indeterminate` away from the interval's ends) before a real one wider
-//! than 1/64 of the height (the wider first) before a non-real one at an
-//! end; a level whose halves are narrow or unknown gives no break, as does
-//! running out of enclosures before the last level. At the last level the
-//! followed sub-interval breaks the run when bad, or when wider than 1/64
-//! of the height and more than 3/4 of its parent's width (it did not
-//! shrink: a jump; a steep continuous stretch shrinks, `exp`, `x^9`). A
-//! non-real or `Indeterminate` enclosure on a sub-interval holding `a` or
-//! `b`, whose sample is real, is the domain's edge at that sample (`sqrt`,
-//! `log` at 0): no break. The jump rule, ours: `Floor`, `Ceiling`, `Round`,
+//! enclosure of `f` (interval arithmetic: Moore; Tupper 2001): the hull of
+//! `f` at its two ends and of `f` over the ball holding it shrunk by 2^-24
+//! of its width at each end, rounded outward, so the ball never reaches an
+//! end. An end's value farther from that ball's enclosure than 1/64 of the
+//! view's height and than the enclosure's width is a jump at the end (`sign`
+//! at 0); one equal to the one-sided limit is none (`floor` at -2), and a
+//! domain's edge at a sample (`sqrt`, `log` at 0) lies outside the ball.
+//! Real, finite and no wider than the view's height, no break; otherwise
+//! the interval is bisected depth first, at most 8 levels, or 24 while the
+//! followed enclosure is a wide real ball, and 72 evaluations per interval:
+//! each level evaluates `f` at the midpoint, encloses both halves and
+//! follows the worse, a bad one (unbounded, a jump, non-real or
+//! `Indeterminate`, as across a pole of `tan`) before a real one wider than
+//! 1/64 of the height (the wider first); a level whose halves are narrow or
+//! unknown gives no break, as does running out of evaluations before the
+//! last level. At the last level the followed sub-interval breaks the run
+//! when bad, or when wider than 1/64 of the height and more than 3/4 of its
+//! parent's width (it did not shrink: a jump; a steep continuous stretch
+//! shrinks, `exp`, `x^9`). The jump rule, ours: `Floor`, `Ceiling`, `Round`,
 //! `Sign`, `IntegerPart`, `FractionalPart` and `HeavisideTheta` stay
 //! unevaluated on a ball straddling a jump, so an enclosure holding one of
 //! them applied to a ball counts as a jump (bad, followed as above); a jump
 //! smaller than the view (`floor`, `sign`) breaks so, where giac's
 //! `4|dy| > ymax - ymin` test does not. Another enclosure that is not a
 //! number, or a complex ball whose imaginary part holds 0, is no
-//! information: no break. At most 4 enclosures per sample on average and 64
+//! information: no break. At most 4 evaluations per sample on average and 64
 //! more per curve; past it, the remaining intervals take the point rule
 //! only.
 //!
@@ -117,10 +120,13 @@ const START: usize = 101;
 /// Refinement levels of an adaptive curve.
 const LEVELS: usize = 6;
 /// Bisection levels and enclosures of one interval; a wide real enclosure
-/// is followed down to `WIDE_LEVELS` (2 enclosures a level).
+/// is followed down to `WIDE_LEVELS` (a point and 2 enclosures a level).
 const ENCLOSURE_LEVELS: u32 = 8;
 const WIDE_LEVELS: u32 = 24;
-const ENCLOSURES: usize = 48;
+const ENCLOSURES: usize = 72; // was 48 (2 a level, before the midpoint values)
+/// An interval's enclosure is over it shrunk by this fraction of its
+/// width at each end (above `Mag`'s 30-bit rounding of the radius).
+const SHRINK: f64 = 1.0 / 16_777_216.0;
 /// Enclosures per sample, on average over a call.
 const ENCLOSURES_PER_SAMPLE: usize = 4;
 /// Enclosures per curve on top of those.
@@ -439,9 +445,15 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
             run.push(point_expr(p.x, y, inverse));
             let next = curve.get(i + 1);
             let split = match next {
-                Some(q) if q.y.is_some() => {
-                    breaks(ev, f, &r.var, p.x, q.x, height.1 - height.0, &mut budget)?
-                }
+                Some(Point { x, y: Some(qy) }) => breaks(
+                    ev,
+                    f,
+                    &r.var,
+                    (p.x, y),
+                    (*x, qy),
+                    height.1 - height.0,
+                    &mut budget,
+                )?,
                 _ => false,
             };
             if split {
@@ -684,8 +696,8 @@ fn adaptive(
 /// What an enclosure tells.
 #[derive(Clone, Copy)]
 enum Enclosure {
-    /// A real ball or number of this width.
-    Width(f64),
+    /// A real ball or number within these bounds.
+    Real(f64, f64),
     /// ±infinity, `ComplexInfinity`, an infinite ball.
     Unbounded,
     /// Non-real, or `Indeterminate` (a pole's and a domain edge's alike).
@@ -714,10 +726,15 @@ fn enclose(
     let ball = mid.add_error(&Mag::from_float(h.mid()).add(h.rad()));
     let y = evaluate(ev, f, var, Expr::from(ball))?;
     Ok(match y.view() {
-        View::Int(_) | View::Integer(_) | View::Rational(_) => Enclosure::Width(0.0),
+        View::Int(_) | View::Integer(_) | View::Rational(_) => {
+            y.to_rational().map_or(Enclosure::Unknown, |q| {
+                let (lo, hi) = bounds(&Ball::from_rational(&q, 53));
+                Enclosure::Real(lo, hi)
+            })
+        }
         View::Ball(b) if b.is_finite() => {
-            let r = b.rad().to_float().map_or(f64::INFINITY, |r| r.to_f64());
-            Enclosure::Width(2.0 * r)
+            let (lo, hi) = bounds(b);
+            Enclosure::Real(lo, hi)
         }
         View::ComplexBall(z) if z.im().contains(&Float::ZERO) => Enclosure::Unknown,
         View::Ball(_) | View::Symbol(Symbol::COMPLEX_INFINITY | Symbol::INFINITY) => {
@@ -731,6 +748,51 @@ fn enclose(
         }
         _ if jumps(&y) => Enclosure::Jump,
         _ => Enclosure::Unknown,
+    })
+}
+
+/// A real ball's bounds as doubles.
+fn bounds(b: &Ball) -> (f64, f64) {
+    let m = b.mid().to_f64();
+    let r = b.rad().to_float().map_or(f64::INFINITY, |r| r.to_f64());
+    (m - r, m + r)
+}
+
+/// `f` over `[l, h]`, its values there `fl`, `fh` (`None`: not a finite
+/// real): the hull of them and of `f`'s enclosure over `[l + η, h - η]`, so
+/// the enclosure's ball never reaches an end. An end's value farther from
+/// that enclosure than `narrow` and than its width is a jump at the end.
+fn hull(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    (l, fl): (f64, Option<&Ball>),
+    (h, fh): (f64, Option<&Ball>),
+    narrow: f64,
+) -> Result<Enclosure, EvalError> {
+    let (Some(fl), Some(fh)) = (fl, fh) else {
+        return Ok(Enclosure::NonReal);
+    };
+    let (pl, ph) = (bounds(fl), bounds(fh));
+    let points = (pl.0.min(ph.0), pl.1.max(ph.1));
+    // Past `Mag`'s rounding of the radius and a few ulps of the midpoint.
+    let eta = ((h - l) * SHRINK).max(4.0 * f64::EPSILON * l.abs().max(h.abs()));
+    if 2.0 * eta >= h - l {
+        return Ok(Enclosure::Real(points.0, points.1));
+    }
+    Ok(match enclose(ev, f, var, l + eta, h - eta)? {
+        Enclosure::Real(lo, hi) => {
+            let gap = |p: (f64, f64)| (lo - p.1).max(p.0 - hi).max(0.0);
+            if [pl, ph]
+                .into_iter()
+                .any(|p| gap(p) > narrow && gap(p) > hi - lo)
+            {
+                Enclosure::Jump
+            } else {
+                Enclosure::Real(lo.min(points.0), hi.max(points.1))
+            }
+        }
+        e => e,
     })
 }
 
@@ -751,14 +813,14 @@ fn jumps(e: &Expr) -> bool {
     false
 }
 
-/// Whether the run breaks between the kept samples at `a` and `b` (§2.3
-/// rule 2), for a view `height` high.
+/// Whether the run breaks between the kept samples `a` and `b`, `(x,
+/// f(x))` (§2.3 rule 2), for a view `height` high.
 fn breaks(
     ev: &mut Eval<'_>,
     f: &Expr,
     var: &Expr,
-    a: f64,
-    b: f64,
+    a: (f64, &Ball),
+    b: (f64, &Ball),
     height: f64,
     budget: &mut usize,
 ) -> Result<bool, EvalError> {
@@ -766,69 +828,82 @@ fn breaks(
         return Ok(false);
     }
     *budget -= 1;
-    let top = enclose(ev, f, var, a, b)?;
+    let narrow = height / 64.0;
+    let top = hull(ev, f, var, (a.0, Some(a.1)), (b.0, Some(b.1)), narrow)?;
     match top {
-        Enclosure::Width(w) if w <= height => return Ok(false),
+        Enclosure::Real(lo, hi) if hi - lo <= height => return Ok(false),
         Enclosure::Unknown => return Ok(false),
         _ => {}
     }
-    let narrow = height / 64.0;
-    // How bad a sub-interval's enclosure is: 3 a break (unbounded, a jump,
-    // non-real inside), 2 a wide real ball, 1 non-real at an end of
-    // `[a, b]` (the domain's edge at a kept sample: no information), 0
-    // nothing to follow.
-    let rank = |e: Enclosure, l: f64, h: f64| match e {
-        Enclosure::Unbounded | Enclosure::Jump => 3,
-        Enclosure::NonReal if l > a && h < b => 3,
-        Enclosure::NonReal => 1,
-        Enclosure::Width(w) if w > narrow => 2,
-        Enclosure::Width(_) | Enclosure::Unknown => 0,
+    // How bad a sub-interval's enclosure is: 2 a break (unbounded, a jump,
+    // non-real: never at a kept sample, which the enclosure stops short
+    // of), 1 a wide real ball, 0 nothing to follow.
+    let rank = |e: Enclosure| match e {
+        Enclosure::Unbounded | Enclosure::Jump | Enclosure::NonReal => 2,
+        Enclosure::Real(lo, hi) if hi - lo > narrow => 1,
+        Enclosure::Real(..) | Enclosure::Unknown => 0,
     };
     let width = |e: Enclosure| match e {
-        Enclosure::Width(w) => w,
+        Enclosure::Real(lo, hi) => hi - lo,
         _ => f64::INFINITY,
     };
     // The last level: a break, or a wide ball that did not shrink (a jump).
-    let last = |e: Enclosure, l: f64, h: f64, parent: f64| match rank(e, l, h) {
-        3 => true,
-        2 => width(e) > 0.75 * parent,
+    let last = |e: Enclosure, parent: f64| match rank(e) {
+        2 => true,
+        1 => width(e) > 0.75 * parent,
         _ => false,
     };
-    // Depth first: enclose both halves, follow the worse.
-    let (mut lo, mut hi, mut e) = (a, b, top);
-    let mut parent = width(top);
+    // One more evaluation of this interval, if the budgets allow.
     let mut used = 0;
+    let mut spend = |budget: &mut usize| {
+        if used >= ENCLOSURES || *budget == 0 {
+            return false;
+        }
+        used += 1;
+        *budget -= 1;
+        true
+    };
+    // Depth first: `f` at the midpoint, enclose both halves, follow the worse.
+    let (mut lo, mut hi, mut e) = ((a.0, Some(a.1.clone())), (b.0, Some(b.1.clone())), top);
+    let mut parent = width(top);
     for level in 0..WIDE_LEVELS {
-        if level >= ENCLOSURE_LEVELS && rank(e, lo, hi) != 2 {
-            return Ok(last(e, lo, hi, parent));
+        if level >= ENCLOSURE_LEVELS && rank(e) != 1 {
+            return Ok(last(e, parent));
         }
-        let m = lo + (hi - lo) / 2.0;
-        if m <= lo || m >= hi {
+        let m = lo.0 + (hi.0 - lo.0) / 2.0;
+        if m <= lo.0 || m >= hi.0 {
             // No double between: this is the last level.
-            return Ok(last(e, lo, hi, parent));
+            return Ok(last(e, parent));
         }
-        let mut worst: Option<(u8, f64, f64, Enclosure)> = None;
-        for (l, h) in [(lo, m), (m, hi)] {
-            if used >= ENCLOSURES || *budget == 0 {
+        if !spend(budget) {
+            return Ok(false);
+        }
+        let mid = (m, sample(ev, f, var, m)?);
+        let mut worst: Option<(u8, bool, Enclosure)> = None;
+        for (left, (l, h)) in [(true, (&lo, &mid)), (false, (&mid, &hi))] {
+            if !spend(budget) {
                 return Ok(false);
             }
-            used += 1;
-            *budget -= 1;
-            let s = enclose(ev, f, var, l, h)?;
-            let r = rank(s, l, h);
+            let s = hull(ev, f, var, (l.0, l.1.as_ref()), (h.0, h.1.as_ref()), narrow)?;
+            let r = rank(s);
             let follow = match worst {
                 None => true,
-                Some((rw, .., t)) => r > rw || (r == rw && width(s) > width(t)),
+                Some((rw, _, t)) => r > rw || (r == rw && width(s) > width(t)),
             };
             if follow {
-                worst = Some((r, l, h, s));
+                worst = Some((r, left, s));
             }
         }
-        let Some((_, l, h, s)) = worst.filter(|w| w.0 > 0) else {
+        let Some((_, left, s)) = worst.filter(|w| w.0 > 0) else {
             return Ok(false);
         };
         parent = width(e);
-        (lo, hi, e) = (l, h, s);
+        if left {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+        e = s;
     }
-    Ok(last(e, lo, hi, parent))
+    Ok(last(e, parent))
 }

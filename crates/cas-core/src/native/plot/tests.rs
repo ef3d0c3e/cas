@@ -225,6 +225,25 @@ fn jumps_split() {
         "PlotFunc[Sign[x], Equation[x, Range[-1, 1]], Equation[XStep, 1]]",
     );
     assert_eq!(xs(&runs(&g, 0)), [vec![-1.0], vec![0.0], vec![1.0]]);
+    // A non-dyadic step: giac's accumulated x, -2 + k (4/13) (C0085). `floor`
+    // is right-continuous: no split at -2, a split before each integer
+    // sample whose value is not the left limit (2.0).
+    let g = eval(
+        &ctx,
+        "PlotFunc[Floor[x], Equation[x, Range[-2, 2]], Equation[XStep, Rational[3, 10]]]",
+    );
+    let r = xs(&runs(&g, 0));
+    assert_eq!(r.iter().map(Vec::len).collect::<Vec<_>>(), [4, 3, 3, 3, 1]);
+    assert_eq!(
+        r.iter().map(|run| run[0]).collect::<Vec<_>>(),
+        [
+            -2.0,
+            -0.769_230_769_230_769_2,
+            0.153_846_153_846_153_97,
+            1.076_923_076_923_077,
+            2.0
+        ]
+    );
 }
 
 /// Steep continuous stretches and a domain's edge do not split: the
