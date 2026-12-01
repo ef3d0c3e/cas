@@ -1224,6 +1224,29 @@ ours is checked to be our `string(x)`, escaped (giac `x+1`, ours `1 + x`).
   our shapes, C0068, in giac's XHTML); giac's texts are in
   `crates/cas-lang/src/markup/giac_mathml_doc.tsv`.
 
+`tests/plot.rs`, Xcas's `plotfunc` (`funcplot`, `DrawFunc`, `Graph`), `plot` and `DrawInv`
+(CAS-721, CAS-DOC-63 §2, §9): giac's `string(…)` (quotes removed, doubled quotes undone) is decoded
+into primitives (`pnt(pnt[…])`, `curve(group[pnt[…],group[samples]])`, `group`, `line`, `vector`,
+points, lists of them; the attribute word, `--2147483648` read as 2^31; the legend; samples as
+`(re, im)` with `infinity`); giac's consecutive curves of one function and attribute are one curve's
+runs. Ours is read from the `Graphic` expression. A row compares kind, run count and lengths,
+attribute, legend, and samples by parts: giac's 12-digit decimal inside our ball widened by
+5e-12·max(1,|giac|) (C0100, C0010), giac's `infinity` against a part beyond `f64`. Uniform rows
+(`xstep`, `nstep`), giac's run lengths as probed (crates/cas-core/proto/plot, .run/2.6/probes):
+`x^3-2*x` over -2..2; `1/x` at `xstep=0.25` (a sample on 0, two runs); `sqrt(x)` over -2..2 and
+`ln(x)` with `nstep=8` (leaving the reals); `exp(x)` to 800 (`800.0+infinity*i`); `[x^2,x^3]`
+(attributes 56, 57); `nstep=4`; `xstep=0.3` (seven accumulated steps); `plot` with `x=a..b` and
+`x,a,b`, `funcplot`, `DrawFunc`, `Graph`. Not rows: `plotfunc(f,x,a,b,xstep=)`, where giac
+takes `xstep=1` as the attribute and samples adaptively, and `DrawInv` with a range, which giac
+mangles (`poly1[…]`, `[]`).
+- Departures, ours checked only (C0044): class 1, jump splits (`sign` over -1..1, `floor` over -2..2
+  at `xstep=0.3`, `tan` over -2..2; giac joins `sign` and `floor` across their jumps): the runs
+  split exactly at the discontinuities, no run straddles one, every sample finite, on giac's grid
+  and on the function. Class 2, linear to segment (`2*x+1`, `[x,x^2]`'s `x`; giac answers
+  `group[-1.0-i,1.0+3.0*i]`): every sample on giac's grid and on the line, one run. Class 4,
+  adaptive defaults (`plotfunc(sin(x),x)`, `DrawInv(x^2)`, which giac steps uniformly): the window
+  -5..5, one run, increasing abscissas, at most 2001 samples, `f` at every one.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
