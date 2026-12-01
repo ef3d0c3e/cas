@@ -230,7 +230,7 @@ fn jumps_split() {
     // sample whose value is not the left limit (2.0).
     let g = eval(
         &ctx,
-        "PlotFunc[Floor[x], Equation[x, Range[-2, 2]], Equation[XStep, Rational[3, 10]]]",
+        "PlotFunc[Floor[x], Equation[x, Range[-2, 2]], Equation[XStep, Times[3, Power[10, -1]]]]",
     );
     let r = xs(&runs(&g, 0));
     assert_eq!(r.iter().map(Vec::len).collect::<Vec<_>>(), [4, 3, 3, 3, 1]);
