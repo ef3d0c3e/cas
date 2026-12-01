@@ -159,3 +159,4 @@ C0155 | WebKitWebDriver refuses a click on a tr: click a td of the row | webdriv
 C0156 | Gcd over a field without GcdDomain falls to naive Euclid: subresultants on cleared denominators | gcd,subresultant,cas-poly,fuzz,timeout,quadratic,integrate,performance | 2026-11-30 | 2.5/T11 | Fuzz 46406213471, T11.c1 e43e974e CAS-710
 C0157 | Screenshots of a debounced decoration: wait on a freshness attribute, not time | app,e2e,screenshot,semantic-tokens,codemirror,webdriver | 2026-11-30 | 2.5/T14 | T14.c1 c6dac56c CAS-711
 C0158 | Wide math in WebKitGTK: inline KaTeX wrap fallback, left-align, KaTeX 0.19 katex-base | app,katex,mathml,wrap,css,webkit | 2026-11-30 | 2.5/T14 | T14.c1 c6dac56c, 616e2b78 CAS-712 CAS-713
+C0159 | A rustdoc line starting with > is a quote: clippy doc_lazy_continuation | clippy,rustdoc,doc,lint | 2026-12-01 | 2.6/T2 | T2 878066de CAS-720

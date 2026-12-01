@@ -1,3 +1,4 @@
 # Task summaries -- this phase
 # id | status | title | tags | summary | log | research
 T1 | done | Plotting module, its design page CAS-DOC-63 and the phase's tickets | - | tasks/T1.md | logs/T1.md | R2.6-007,R2.6-008,R2.6-009,R2.6-010,R2.6-011
+T2 | done | Integrate's DiracDelta and piecewise paths refuse nested integrals before evaluating them (R157) | - | tasks/T2.md | logs/T2.md | R2.6-004
