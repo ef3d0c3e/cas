@@ -160,3 +160,5 @@ C0156 | Gcd over a field without GcdDomain falls to naive Euclid: subresultants 
 C0157 | Screenshots of a debounced decoration: wait on a freshness attribute, not time | app,e2e,screenshot,semantic-tokens,codemirror,webdriver | 2026-11-30 | 2.5/T14 | T14.c1 c6dac56c CAS-711
 C0158 | Wide math in WebKitGTK: inline KaTeX wrap fallback, left-align, KaTeX 0.19 katex-base | app,katex,mathml,wrap,css,webkit | 2026-11-30 | 2.5/T14 | T14.c1 c6dac56c, 616e2b78 CAS-712 CAS-713
 C0159 | A rustdoc line starting with > is a quote: clippy doc_lazy_continuation | clippy,rustdoc,doc,lint | 2026-12-01 | 2.6/T2 | T2 878066de CAS-720
+C0160 | giac plot oracle: forms that ignore steps, uniform defaults, one pnt per run | giac,plot,oracle,probe,decoder | 2026-12-01 | 2.6/T3 | T3.c1 43d6b928, T3.c2 0f6f08be
+C0161 | Curve breaks from ball enclosures: unevaluated jump heads, inward-shrunk hull, depth-first shrink test | plot,ball,interval,enclosure,breaks,sampling | 2026-12-01 | 2.6/T3 | T3.c4 af46566c, T3.c5 1119f98e, CI 46736967277 46739915761
