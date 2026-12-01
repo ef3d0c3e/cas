@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-01T13:20:42.668Z
+# filed through: 2026-12-01T18:36:17.049Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -243,4 +243,7 @@ R239 | 2026-12-01 | finding | in force | Phase 2.5 Desktop app I: editor, result
 R240 | 2026-12-01 | open | superseded by R241 | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5's close question is on screen (Claude recommends closing). | .claude-state/journal/2026-12-01/000554-322r-claude-record.md
 R241 | 2026-12-01 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Phase 2.5 is closed. | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
 R242 | 2026-12-01 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Inbox item I6 (from T6: `z := 1 +` comes back from cas/run as two skipped statements, and a Languag… | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
-R243 | 2026-12-01 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | giac 2.1 reference move (I4): the options are stay on 2.0.0.21 and revisit in gen 3 (recommended),… | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
+R243 | 2026-12-01 | open | superseded by R244 | Phase 2.6 Plotting I: the graphic object and 2D plots | giac 2.1 reference move (I4): the options are stay on 2.0.0.21 and revisit in gen 3 (recommended),… | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
+R244 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The reference giac stays 2.0.0.21+dfsg2-3+b1 (CI pin and local caseval) for all of generation 2. | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
+R245 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The 2.6 planner brief carries these points: - giac stays at 2.0.0.21. | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
+R246 | 2026-12-01 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | the phase 2.6 draft from pa-planner (.run/plans/phase-2.6.md) -> Claude presents it with plan(kind:… | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
