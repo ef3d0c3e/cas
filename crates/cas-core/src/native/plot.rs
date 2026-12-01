@@ -1,0 +1,779 @@
+//! Function plots (CAS-721, CAS-DOC-63 §1, §2, §5): giac's `plotfunc`
+//! (`funcplot`, `DrawFunc`, `Graph`), `plot` and `DrawInv`, as the inert
+//! `Graphic[command, view, items]`.
+//!
+//! The object: `command` is the call with its arguments evaluated once,
+//! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
+//! c .. d}`, the resolved window; `items` holds one `GraphicCurve[attr,
+//! legend, runs]` per function, giac's attribute word `56 + k` for the
+//! `k`-th function of a list (56, 57, 58, … as giac answers past two
+//! curves), legend `""`. A run is a list of samples `x + i*y` (`DrawInv`:
+//! `y + i*x`), machine balls (`ComplexBall`, a real `Ball` when `y` is
+//! exactly 0); a break is the end of a run. [`graphic`] reads one.
+//!
+//! Arguments (giac's forms, probed): `f` or a list of `f`, then the
+//! variable `x`, `x = a .. b` or `x, a, b` (default `x`, `-5 .. 5`), then
+//! `xstep = h` (its magnitude, as giac), `nstep = n` (the later of the two
+//! wins, as giac), `y = c .. d` or `gl_y = c .. d` (the view's height) and
+//! `gl_x = a .. b`. Refused, the call left with a warning: an empty range
+//! (giac answers `[]`), `xstep = 0`, `nstep` not a positive integer (giac
+//! ignores a non-integer one), any other argument (display options come
+//! with T5). `DrawInv(f, x = a .. b)` samples the range, where giac answers
+//! `[]`.
+//!
+//! Uniform sampling, under `xstep` or `nstep`, is giac's in `f64` (C0085):
+//! `nstep = int((xmax - xmin)/xstep + .5)` (plot.cc:2359), `step = (xmax -
+//! xmin)/nstep` (:1514), `x` from `xmin` by `x += step`, accumulated, while
+//! `x < xmax + step/2` (:1654). Each `x` is the exact double as a radius-0
+//! ball, substituted for the variable in `f` and evaluated under the
+//! caller's `Eval`.
+//!
+//! Adaptive sampling, without them: 101 points `xmin + k(xmax - xmin)/100`,
+//! then at most 6 levels left to right: an interval is bisected when the
+//! bend at its midpoint passes 10 degrees, the angle between the two
+//! half-chords in window-normalised coordinates (x over the range, y over
+//! the view of the 101 points), or when one end is real and the other not.
+//! Maple splits on the same angle test at most 6 times (R2.6-007); SymPy's
+//! random split points are rejected, as the samples must be deterministic.
+//! At most `min(2001, 40000/curves)` points per curve; a level stops at the
+//! interval that reaches it.
+//!
+//! Breaks: a sample that is not a finite real (±infinity, `ComplexInfinity`,
+//! `Indeterminate`, undefined, non-real) is dropped and ends the run
+//! (giac's rule, plot.cc:1670-1678); an overflow (`exp(800)`) is a finite
+//! ball, kept. Then each interval between two kept neighbours gets an
+//! enclosure of `f` over the ball holding it, rounded outward (interval
+//! arithmetic: Moore; Tupper 2001): real, finite and no wider than the
+//! view's height, no break; otherwise it is bisected, breadth first, at most
+//! 8 levels and 16 enclosures per interval, and a sub-interval still
+//! unbounded, non-real or wider than 1/64 of the height when none is left
+//! breaks the run there. The jump rule, ours: `Floor`, `Ceiling`, `Round`,
+//! `Sign`, `IntegerPart`, `FractionalPart` and `HeavisideTheta` stay
+//! unevaluated on a ball straddling a jump, so an enclosure holding one of
+//! them applied to a ball counts as a jump (bad, bisected as above); a jump
+//! smaller than the view (`floor`, `sign`) breaks so, where giac's
+//! `4|dy| > ymax - ymin` test does not. Another enclosure that is not a
+//! number, or a complex ball whose imaginary part holds 0, is no
+//! information: no break. At most 4 enclosures per sample on average per
+//! call; past it, the remaining intervals take the point rule only.
+//!
+//! The view: `gl_x` the range (`DrawInv`: the samples' real parts), `gl_y`
+//! the given `y` or `gl_y` range, else the 2nd to 98th percentile of the
+//! finite samples, widened by 5% each side (a degenerate one ±1).
+//!
+//! Safety and caps (§5): the interrupt is checked between samples and
+//! between enclosures, and its error returned, never a partial graphic. A
+//! function holding a `Graphic` (an evaluated inner plot) or a plot head at
+//! depth 2 or more ([`holds_nested`]) is refused. At most 10000 steps per
+//! curve and 40000 samples per call: more is refused with "plot: too many
+//! samples (at most 10000 steps)". A sample that comes back a numeric
+//! expression other than a number (a constant `f`, `pi`) is evaluated once
+//! more under `N`.
+
+#![allow(
+    clippy::many_single_char_names,
+    reason = "x, y, f, a, b, h mirror the notation of CAS-DOC-63 §2"
+)]
+
+use std::sync::atomic::Ordering;
+
+use cas_num::Integer;
+use cas_num::ball::{Ball, ComplexBall, Float, Mag, Round};
+
+use super::statistics::random_variables::{equation, range};
+use super::{approximation, holds_nested};
+use crate::context::EvalError;
+use crate::eval::Eval;
+use crate::expr::{Expr, View};
+use crate::symbol::Symbol;
+use crate::trace::Warning;
+
+#[cfg(test)]
+mod tests;
+
+type Native = Result<Option<Expr>, EvalError>;
+
+/// The refusal past the caps (CAS-DOC-63 §5).
+const TOO_MANY: &str = "plot: too many samples (at most 10000 steps)";
+/// Steps per curve under `xstep` or `nstep`.
+const MAX_STEPS: i64 = 10000;
+/// Samples per call.
+const MAX_SAMPLES: usize = 40000;
+/// Points per adaptive curve.
+const MAX_ADAPTIVE: usize = 2001;
+/// Start points of an adaptive curve.
+const START: usize = 101;
+/// Refinement levels of an adaptive curve.
+const LEVELS: usize = 6;
+/// Bisection levels and enclosures of one interval.
+const ENCLOSURE_LEVELS: u32 = 8;
+const ENCLOSURES: usize = 16;
+/// Enclosures per sample, on average over a call.
+const ENCLOSURES_PER_SAMPLE: usize = 4;
+/// giac's default colour word.
+const COLOUR: i64 = 56;
+/// The heads that stay unevaluated on a ball straddling a jump.
+const JUMPS: [Symbol; 7] = [
+    Symbol::FLOOR,
+    Symbol::CEILING,
+    Symbol::ROUND,
+    Symbol::SIGN,
+    Symbol::INTEGER_PART,
+    Symbol::FRACTIONAL_PART,
+    Symbol::HEAVISIDE_THETA,
+];
+
+/// A well-formed graphic's parts, borrowed.
+#[derive(Clone, Copy, Debug)]
+#[allow(
+    dead_code,
+    reason = "the reader of graphics for the tasks that follow (CAS-DOC-63 §1)"
+)]
+pub(in crate::native) struct GraphicRef<'a> {
+    /// The kept command.
+    pub(in crate::native) command: &'a Expr,
+    /// The view's option equations.
+    pub(in crate::native) view: &'a [Expr],
+    /// The primitives.
+    pub(in crate::native) items: &'a [Expr],
+}
+
+/// `Graphic[command, view, items]` when well formed: `view` and `items`
+/// lists.
+#[allow(
+    dead_code,
+    reason = "the reader of graphics for the tasks that follow (CAS-DOC-63 §1)"
+)]
+pub(in crate::native) fn graphic(e: &Expr) -> Option<GraphicRef<'_>> {
+    if e.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC) {
+        return None;
+    }
+    let [command, view, items] = e.args() else {
+        return None;
+    };
+    if !is_list(view) || !is_list(items) {
+        return None;
+    }
+    Some(GraphicRef {
+        command,
+        view: view.args(),
+        items: items.args(),
+    })
+}
+
+fn is_list(e: &Expr) -> bool {
+    e.head().and_then(Expr::as_symbol) == Some(Symbol::LIST)
+}
+
+fn list(items: Vec<Expr>) -> Expr {
+    Expr::call(Symbol::LIST, items)
+}
+
+/// The call stays, with `why` as a warning.
+fn refuse(ev: &mut Eval<'_>, e: &Expr, why: &'static str) -> Native {
+    ev.warn(Warning::Native {
+        message: why.into(),
+        expr: e.clone(),
+    });
+    Ok(None)
+}
+
+/// Whether `e` is the symbol `s` or a symbol named `name` (C0008).
+fn is(e: &Expr, s: Symbol, name: &str) -> bool {
+    e.as_symbol().is_some_and(|t| t == s || t.name() == name)
+}
+
+/// The interrupt error once the session is interrupted.
+fn check_interrupt(ev: &Eval<'_>) -> Result<(), EvalError> {
+    if ev.context().interrupt_flag().load(Ordering::Relaxed) {
+        Err(EvalError::Interrupted)
+    } else {
+        Ok(())
+    }
+}
+
+/// `x` as a finite double: exact numbers rounded to nearest, balls by their
+/// midpoint, other numeric constants approximated (not a plot argument:
+/// nested plots are refused first).
+fn real(ev: &Eval<'_>, x: &Expr) -> Option<f64> {
+    let f = match x.view() {
+        View::Int(_) | View::Integer(_) | View::Rational(_) => {
+            Float::from_rational(&x.to_rational()?, 53, Round::Nearest)
+                .0
+                .to_f64()
+        }
+        View::Ball(b) if b.is_finite() => b.mid().to_f64(),
+        View::Symbol(_) | View::Apply { .. } if x.is_numeric() => {
+            match approximation(ev.context(), x, 53).ok()?.view() {
+                View::Ball(b) if b.is_finite() => b.mid().to_f64(),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    f.is_finite().then_some(f)
+}
+
+/// The step option, the later one winning.
+#[derive(Clone, Copy, Debug)]
+enum Steps {
+    X(f64),
+    N(i64),
+}
+
+/// A range: its ends as given and as doubles.
+#[derive(Clone, Debug)]
+struct Window {
+    given: (Expr, Expr),
+    lo: f64,
+    hi: f64,
+}
+
+/// What a plot call asks for.
+#[derive(Debug)]
+struct Request {
+    functions: Vec<Expr>,
+    var: Expr,
+    range: Window,
+    steps: Option<Steps>,
+    /// `y = c .. d` or `gl_y = c .. d`.
+    gl_y: Option<Window>,
+    gl_x: Option<Window>,
+}
+
+impl Request {
+    /// The given window of the values (`DrawInv`'s are horizontal) and of
+    /// the other axis.
+    fn windows(&self, inverse: bool) -> (Option<&Window>, Option<&Window>) {
+        if inverse {
+            (self.gl_x.as_ref(), self.gl_y.as_ref())
+        } else {
+            (self.gl_y.as_ref(), self.gl_x.as_ref())
+        }
+    }
+}
+
+/// `a .. b` as a window with `a < b`.
+fn window(ev: &Eval<'_>, r: &Expr) -> Option<Window> {
+    let (a, b) = range(r)?;
+    let (lo, hi) = (real(ev, a)?, real(ev, b)?);
+    (lo < hi).then(|| Window {
+        given: (a.clone(), b.clone()),
+        lo,
+        hi,
+    })
+}
+
+/// The arguments of `e`, or the reason to refuse them.
+fn request(ev: &Eval<'_>, e: &Expr) -> Result<Request, &'static str> {
+    const BAD: &str = "plot: invalid argument";
+    let [f, rest @ ..] = e.args() else {
+        return Err(BAD);
+    };
+    let functions = if is_list(f) {
+        f.args().to_vec()
+    } else {
+        vec![f.clone()]
+    };
+    if functions.is_empty() {
+        return Err(BAD);
+    }
+    let mut var: Option<Expr> = None;
+    let mut win: Option<Window> = None;
+    let mut steps = None;
+    let (mut y, mut gl_x, mut gl_y) = (None, None, None);
+    let mut i = 0;
+    while i < rest.len() {
+        let a = &rest[i];
+        i += 1;
+        if let Some((lhs, rhs)) = equation(a) {
+            if is(lhs, Symbol::X_STEP, "xstep") {
+                let h = real(ev, rhs).map(f64::abs).filter(|h| *h > 0.0);
+                steps = Some(Steps::X(h.ok_or("plot: xstep should be a nonzero real")?));
+            } else if is(lhs, Symbol::N_STEP, "nstep") {
+                let n = rhs.as_i64().filter(|n| *n >= 1);
+                steps = Some(Steps::N(
+                    n.ok_or("plot: nstep should be a positive integer")?,
+                ));
+            } else if is(lhs, Symbol::GL_X, "gl_x") {
+                gl_x = Some(window(ev, rhs).ok_or(BAD)?);
+            } else if is(lhs, Symbol::GL_Y, "gl_y") {
+                gl_y = Some(window(ev, rhs).ok_or(BAD)?);
+            } else if variable(lhs) && range(rhs).is_some() {
+                let w = window(ev, rhs).ok_or("plot: empty range")?;
+                if var.is_none() {
+                    var = Some(lhs.clone());
+                    win = Some(w);
+                } else if y.is_none() {
+                    y = Some(w);
+                } else {
+                    return Err(BAD);
+                }
+            } else {
+                return Err(BAD);
+            }
+        } else if var.is_none() && variable(a) {
+            var = Some(a.clone());
+            // `x, a, b`.
+            if let [lo, hi, ..] = &rest[i..]
+                && equation(lo).is_none()
+                && equation(hi).is_none()
+            {
+                let r = Expr::call(Symbol::RANGE, [lo.clone(), hi.clone()]);
+                win = Some(window(ev, &r).ok_or("plot: empty range")?);
+                i += 2;
+            }
+        } else {
+            return Err(BAD);
+        }
+    }
+    let range = match win {
+        Some(w) => w,
+        None => Window {
+            given: (Expr::from(-5), Expr::from(5)),
+            lo: -5.0,
+            hi: 5.0,
+        },
+    };
+    Ok(Request {
+        functions,
+        var: var.unwrap_or_else(|| Expr::from(Symbol::new("x"))),
+        range,
+        steps,
+        gl_y: gl_y.or(y),
+        gl_x,
+    })
+}
+
+/// A symbol a user may plot over.
+fn variable(e: &Expr) -> bool {
+    e.as_symbol().is_some_and(|s| !s.is_builtin())
+}
+
+/// `Plot[…]` and `PlotFunc[…]`: the curve of each `f`, samples `x + i*f(x)`.
+pub(super) fn plot(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    draw(ev, e, false)
+}
+
+/// `DrawInv[f, …]`: the curve of `f(x) + i*x`, the inverse's graph.
+pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    draw(ev, e, true)
+}
+
+/// Whether `e` holds an evaluated graphic or a plot head nested in itself.
+fn nested(e: &Expr) -> bool {
+    e.contains(&Expr::from(Symbol::GRAPHIC))
+        || [Symbol::PLOT, Symbol::PLOT_FUNC, Symbol::DRAW_INV]
+            .into_iter()
+            .any(|h| holds_nested(e, h))
+}
+
+fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
+    if e.args().iter().any(nested) {
+        return refuse(ev, e, "plot: a plot inside a plot");
+    }
+    let r = match request(ev, e) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let curves = r.functions.len();
+    let mut points: Vec<Vec<Point>> = Vec::with_capacity(curves);
+    if let Some(steps) = r.steps {
+        let xs = match uniform(r.range.lo, r.range.hi, steps) {
+            Ok(xs) if xs.len().saturating_mul(curves) <= MAX_SAMPLES => xs,
+            Ok(_) => return refuse(ev, e, TOO_MANY),
+            Err(why) => return refuse(ev, e, why),
+        };
+        for f in &r.functions {
+            let mut curve = Vec::with_capacity(xs.len());
+            for &x in &xs {
+                curve.push(Point {
+                    x,
+                    y: sample(ev, f, &r.var, x)?,
+                });
+            }
+            points.push(curve);
+        }
+    } else {
+        let cap = MAX_ADAPTIVE.min(MAX_SAMPLES / curves);
+        if cap < START {
+            return refuse(ev, e, TOO_MANY);
+        }
+        for f in &r.functions {
+            points.push(adaptive(ev, f, &r, inverse, cap)?);
+        }
+    }
+    let (values, other) = r.windows(inverse);
+    let height = match values {
+        Some(w) => (w.lo, w.hi),
+        None => percentiles(points.iter().flatten()),
+    };
+    // The enclosures: 4 per sample on average over the call.
+    let mut budget = ENCLOSURES_PER_SAMPLE * points.iter().map(Vec::len).sum::<usize>();
+    let mut items = Vec::with_capacity(curves);
+    for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
+        let mut runs = Vec::new();
+        let mut run = Vec::new();
+        for (i, p) in curve.iter().enumerate() {
+            let Some(y) = &p.y else {
+                if !run.is_empty() {
+                    runs.push(list(std::mem::take(&mut run)));
+                }
+                continue;
+            };
+            run.push(point_expr(p.x, y, inverse));
+            let next = curve.get(i + 1);
+            let split = match next {
+                Some(q) if q.y.is_some() => {
+                    breaks(ev, f, &r.var, p.x, q.x, height.1 - height.0, &mut budget)?
+                }
+                _ => false,
+            };
+            if split {
+                runs.push(list(std::mem::take(&mut run)));
+            }
+        }
+        if !run.is_empty() {
+            runs.push(list(run));
+        }
+        let attr = COLOUR + i64::try_from(k).unwrap_or(i64::MAX - COLOUR);
+        items.push(Expr::call(
+            Symbol::GRAPHIC_CURVE,
+            [Expr::from(attr), Expr::string(""), list(runs)],
+        ));
+    }
+    let values = values.map_or_else(|| (double(height.0), double(height.1)), |w| w.given.clone());
+    let other = other.unwrap_or(&r.range).given.clone();
+    let (x_view, y_view) = if inverse {
+        (values, other)
+    } else {
+        (other, values)
+    };
+    let side = |s: Symbol, (a, b): (Expr, Expr)| {
+        Expr::call(
+            Symbol::EQUATION,
+            [Expr::from(s), Expr::call(Symbol::RANGE, [a, b])],
+        )
+    };
+    let view = list(vec![side(Symbol::GL_X, x_view), side(Symbol::GL_Y, y_view)]);
+    Ok(Some(Expr::call(
+        Symbol::GRAPHIC,
+        [e.clone(), view, list(items)],
+    )))
+}
+
+/// A double as an exact ball.
+fn double(x: f64) -> Expr {
+    Float::from_f64(x).map_or_else(
+        || Expr::from(Symbol::INDETERMINATE),
+        |f| Expr::from(Ball::exact(f)),
+    )
+}
+
+/// A sample `x + i*y` (`y + i*x` for `DrawInv`).
+fn point_expr(x: f64, y: &Ball, inverse: bool) -> Expr {
+    let x = Float::from_f64(x).map_or(Ball::ZERO, Ball::exact);
+    let z = if inverse {
+        ComplexBall::new(y.clone(), x)
+    } else {
+        ComplexBall::new(x, y.clone())
+    };
+    Expr::from(z)
+}
+
+/// One sample: `x` and `f(x)` when a finite real.
+#[derive(Clone, Debug)]
+struct Point {
+    x: f64,
+    y: Option<Ball>,
+}
+
+impl Point {
+    /// `y` as a double, when finite.
+    fn y64(&self) -> Option<f64> {
+        self.y
+            .as_ref()
+            .map(|b| b.mid().to_f64())
+            .filter(|y| y.is_finite())
+    }
+}
+
+/// giac's uniform abscissas (plot.cc:2359, :1514, :1654), or the reason to
+/// refuse them.
+fn uniform(lo: f64, hi: f64, steps: Steps) -> Result<Vec<f64>, &'static str> {
+    let n = match steps {
+        Steps::X(h) => {
+            let n = ((hi - lo) / h + 0.5).trunc();
+            if !n.is_finite() || n < 1.0 {
+                return Err("plot: unable to discretize, try a larger xstep");
+            }
+            if n > 1e9 {
+                return Err(TOO_MANY);
+            }
+            #[allow(clippy::cast_possible_truncation, reason = "an integer below 1e9")]
+            let n = n as i64;
+            n
+        }
+        Steps::N(n) => n,
+    };
+    if n > MAX_STEPS {
+        return Err(TOO_MANY);
+    }
+    #[allow(clippy::cast_precision_loss, reason = "at most 10000")]
+    let step = (hi - lo) / n as f64;
+    let mut xs = Vec::new();
+    let mut x = lo;
+    // `n + 2` bounds the loop whatever the rounding.
+    let most = usize::try_from(n).unwrap_or(0) + 2;
+    while x < hi + step / 2.0 && xs.len() < most {
+        xs.push(x);
+        x += step;
+    }
+    Ok(xs)
+}
+
+/// `x` as a radius-0 ball.
+fn at(x: f64) -> Expr {
+    Float::from_f64(x).map_or_else(
+        || Expr::from(Symbol::INDETERMINATE),
+        |f| Expr::from(Ball::exact(f)),
+    )
+}
+
+/// `f` at the ball `x` under the caller's `Eval`.
+fn evaluate(ev: &mut Eval<'_>, f: &Expr, var: &Expr, x: Expr) -> Result<Expr, EvalError> {
+    check_interrupt(ev)?;
+    let y = ev.eval(&f.substitute(&[(var.clone(), x)]))?;
+    if y.is_number() || !y.is_numeric() {
+        return Ok(y);
+    }
+    ev.eval(&Expr::call(Symbol::N, [y]))
+}
+
+/// `f(x)` when a finite real (CAS-DOC-63 §2.3 rule 1).
+fn sample(ev: &mut Eval<'_>, f: &Expr, var: &Expr, x: f64) -> Result<Option<Ball>, EvalError> {
+    let y = evaluate(ev, f, var, at(x))?;
+    Ok(match y.view() {
+        View::Int(_) | View::Integer(_) | View::Rational(_) => {
+            y.to_rational().map(|q| Ball::from_rational(&q, 53))
+        }
+        View::Ball(b) if b.is_finite() => Some(b.clone()),
+        _ => None,
+    })
+}
+
+/// The window of `y` (§2.4): the 2nd to 98th percentile of the finite
+/// samples, 5% wider each side; ±1 around a degenerate one.
+fn percentiles<'a>(points: impl Iterator<Item = &'a Point>) -> (f64, f64) {
+    let mut ys: Vec<f64> = points.filter_map(Point::y64).collect();
+    if ys.is_empty() {
+        return (-1.0, 1.0);
+    }
+    ys.sort_by(f64::total_cmp);
+    #[allow(clippy::cast_precision_loss, reason = "at most 40000 samples")]
+    let at = |q: f64| {
+        let t = q * (ys.len() - 1) as f64;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "0 ≤ t < len"
+        )]
+        let i = t.floor() as usize;
+        let j = (i + 1).min(ys.len() - 1);
+        ys[i] + (t - t.floor()) * (ys[j] - ys[i])
+    };
+    let (lo, hi) = (at(0.02), at(0.98));
+    if hi - lo > 0.0 && (hi - lo).is_finite() {
+        let d = 0.05 * (hi - lo);
+        (lo - d, hi + d)
+    } else {
+        (lo - 1.0, lo + 1.0)
+    }
+}
+
+/// An adaptive curve (§2.2): 101 points, then at most 6 levels of
+/// bisection by the bend test, at most `cap` points.
+fn adaptive(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    r: &Request,
+    inverse: bool,
+    cap: usize,
+) -> Result<Vec<Point>, EvalError> {
+    let (lo, hi) = (r.range.lo, r.range.hi);
+    let mut pts = Vec::with_capacity(cap);
+    for k in 0..START {
+        #[allow(clippy::cast_precision_loss, reason = "k ≤ 100")]
+        let x = if k == START - 1 {
+            hi
+        } else {
+            lo + k as f64 * (hi - lo) / (START - 1) as f64
+        };
+        pts.push(Point {
+            x,
+            y: sample(ev, f, &r.var, x)?,
+        });
+    }
+    let (ylo, yhi) = match r.windows(inverse).0 {
+        Some(w) => (w.lo, w.hi),
+        None => percentiles(pts.iter()),
+    };
+    let (width, height) = (hi - lo, yhi - ylo);
+    let cos_bend = 10.0_f64.to_radians().cos();
+    // Whether the interval after each point is tested at this level.
+    let mut active = vec![true; pts.len() - 1];
+    for _ in 0..LEVELS {
+        if pts.len() >= cap || !active.contains(&true) {
+            break;
+        }
+        let mut next = Vec::with_capacity(cap);
+        let mut next_active = Vec::with_capacity(cap);
+        for (i, a) in pts.iter().enumerate() {
+            next.push(a.clone());
+            let Some(b) = pts.get(i + 1) else {
+                break;
+            };
+            let m = a.x + (b.x - a.x) / 2.0;
+            let room = pts.len() - (i + 1) + next.len() < cap;
+            if !active[i] || !room || m <= a.x || m >= b.x || (a.y.is_none() && b.y.is_none()) {
+                next_active.push(false);
+                continue;
+            }
+            let mid = Point {
+                x: m,
+                y: sample(ev, f, &r.var, m)?,
+            };
+            let split = match (a.y64(), mid.y64(), b.y64()) {
+                _ if a.y.is_some() != b.y.is_some() || mid.y.is_none() => true,
+                (Some(ya), Some(ym), Some(yb)) => {
+                    let u = ((m - a.x) / width, (ym - ya) / height);
+                    let v = ((b.x - m) / width, (yb - ym) / height);
+                    let cos = (u.0 * v.0 + u.1 * v.1) / (u.0.hypot(u.1) * v.0.hypot(v.1));
+                    cos < cos_bend
+                }
+                _ => false,
+            };
+            if split {
+                next.push(mid);
+                next_active.extend([true, true]);
+            } else {
+                next_active.push(false);
+            }
+        }
+        pts = next;
+        active = next_active;
+    }
+    Ok(pts)
+}
+
+/// What an enclosure tells.
+enum Enclosure {
+    /// A real ball or number of this width.
+    Width(f64),
+    /// Unbounded, undefined, non-real or a jump.
+    Bad,
+    /// Nothing (§2.3 rule 3).
+    Unknown,
+}
+
+/// `f` over the ball holding `[a, b]`.
+fn enclose(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    a: f64,
+    b: f64,
+) -> Result<Enclosure, EvalError> {
+    let (Some(a), Some(b)) = (Float::from_f64(a), Float::from_f64(b)) else {
+        return Ok(Enclosure::Unknown);
+    };
+    let (a, b) = (Ball::exact(a), Ball::exact(b));
+    let half = Integer::from(-1);
+    let mid = a.add(&b, 53).mul_2exp(&half);
+    let h = b.sub(&a, 53).mul_2exp(&half);
+    let ball = mid.add_error(&Mag::from_float(h.mid()).add(h.rad()));
+    let y = evaluate(ev, f, var, Expr::from(ball))?;
+    Ok(match y.view() {
+        View::Int(_) | View::Integer(_) | View::Rational(_) => Enclosure::Width(0.0),
+        View::Ball(b) if b.is_finite() => {
+            let r = b.rad().to_float().map_or(f64::INFINITY, |r| r.to_f64());
+            Enclosure::Width(2.0 * r)
+        }
+        View::ComplexBall(z) if z.im().contains(&Float::ZERO) => Enclosure::Unknown,
+        View::Ball(_) | View::Complex(_) | View::ComplexBall(_) => Enclosure::Bad,
+        View::Symbol(Symbol::INDETERMINATE | Symbol::COMPLEX_INFINITY | Symbol::INFINITY) => {
+            Enclosure::Bad
+        }
+        _ if y.head().and_then(Expr::as_symbol) == Some(Symbol::DIRECTED_INFINITY) => {
+            Enclosure::Bad
+        }
+        _ if jumps(&y) => Enclosure::Bad,
+        _ => Enclosure::Unknown,
+    })
+}
+
+/// Whether `e` holds a jump head applied to a ball.
+fn jumps(e: &Expr) -> bool {
+    let mut stack = vec![e];
+    while let Some(n) = stack.pop() {
+        if let Some(s) = n.head().and_then(Expr::as_symbol)
+            && JUMPS.contains(&s)
+            && n.args()
+                .iter()
+                .any(|a| matches!(a.view(), View::Ball(_) | View::ComplexBall(_)))
+        {
+            return true;
+        }
+        stack.extend(n.args());
+    }
+    false
+}
+
+/// Whether the run breaks between the kept samples at `a` and `b` (§2.3
+/// rule 2), for a view `height` high.
+fn breaks(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    a: f64,
+    b: f64,
+    height: f64,
+    budget: &mut usize,
+) -> Result<bool, EvalError> {
+    if *budget == 0 {
+        return Ok(false);
+    }
+    *budget -= 1;
+    match enclose(ev, f, var, a, b)? {
+        Enclosure::Width(w) if w <= height => return Ok(false),
+        Enclosure::Unknown => return Ok(false),
+        _ => {}
+    }
+    let narrow = height / 64.0;
+    let mut used = 1;
+    let mut queue = std::collections::VecDeque::from([(a, b, 1)]);
+    while let Some((lo, hi, level)) = queue.pop_front() {
+        let m = lo + (hi - lo) / 2.0;
+        if m <= lo || m >= hi {
+            // No double between: the jump is there.
+            return Ok(true);
+        }
+        for (l, h) in [(lo, m), (m, hi)] {
+            if used >= ENCLOSURES {
+                return Ok(true);
+            }
+            if *budget == 0 {
+                return Ok(false);
+            }
+            used += 1;
+            *budget -= 1;
+            match enclose(ev, f, var, l, h)? {
+                Enclosure::Width(w) if w <= narrow => {}
+                Enclosure::Unknown => {}
+                _ if level >= ENCLOSURE_LEVELS => return Ok(true),
+                _ => queue.push_back((l, h, level + 1)),
+            }
+        }
+    }
+    Ok(false)
+}

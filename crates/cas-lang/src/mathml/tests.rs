@@ -142,3 +142,17 @@ fn a_sum_of_one_symbol_by_decreasing_degree() {
         "{text}"
     );
 }
+
+/// CAS-721: giac's `mathml` document refuses a graphic too (CAS-DOC-63 §4).
+#[test]
+fn a_graphic_has_no_document() {
+    let names = Names::english();
+    let balls = Balls::Shown {
+        working_precision: 53,
+    };
+    let command = Expr::apply(&Symbol::PLOT_FUNC.into(), &[Expr::from(Symbol::new("x"))]);
+    let list = Expr::apply(&Symbol::LIST.into(), &[]);
+    let g = Expr::apply(&Symbol::GRAPHIC.into(), &[command, list.clone(), list]);
+    let error = mathml(&g, names, balls, usize::MAX).unwrap_err();
+    assert_eq!((error.kind, error.part), (PrintErrorKind::NoSyntax, g));
+}

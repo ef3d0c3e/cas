@@ -1345,6 +1345,12 @@ impl<'a> Printer<'a> {
     /// `call(head, args…)` when the head cannot be written in front of the
     /// parentheses (CAS-DOC-7 §3.1).
     fn call(&mut self, e: &Expr, head: &Expr, args: &[Expr]) -> Result<(), PrintError> {
+        // A graphic prints as its kept command (CAS-721, CAS-DOC-63 §4).
+        if head.as_symbol() == Some(Symbol::GRAPHIC)
+            && let [command, _, _] = args
+        {
+            return self.expr(command);
+        }
         match head.view() {
             View::Symbol(s) if s != Symbol::INFINITY => {
                 let Some(name) = self.symbol_name(s) else {

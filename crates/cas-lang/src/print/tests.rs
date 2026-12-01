@@ -1528,3 +1528,36 @@ fn power_order_sorts_sums_of_one_symbol() {
         std::borrow::Cow::Borrowed(_)
     ));
 }
+
+/// CAS-721: a graphic prints as its kept command (CAS-DOC-63 §4), its
+/// items never printed.
+#[test]
+fn a_graphic_prints_as_its_command() {
+    let x = sym("x");
+    let range = app(Symbol::RANGE, [int(-1), int(1)]);
+    let command = app(
+        Symbol::PLOT_FUNC,
+        [
+            pow(&x, &int(2)),
+            app(Symbol::EQUATION, [x.clone(), range.clone()]),
+        ],
+    );
+    let view = app(
+        Symbol::LIST,
+        [app(Symbol::EQUATION, [Symbol::GL_X.into(), range])],
+    );
+    let curve = app(
+        Symbol::GRAPHIC_CURVE,
+        [int(56), Expr::string(""), app(Symbol::LIST, [])],
+    );
+    let g = app(
+        Symbol::GRAPHIC,
+        [command.clone(), view, app(Symbol::LIST, [curve])],
+    );
+    assert_eq!(printed(&g), printed(&command));
+    assert!(
+        printed(&g).starts_with("plotfunc(x^2, x = "),
+        "{}",
+        printed(&g)
+    );
+}

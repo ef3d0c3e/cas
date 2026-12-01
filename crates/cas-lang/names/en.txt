@@ -1003,6 +1003,15 @@ SortPermutation: sortperm
 # Symbols from strings (CAS-623), Xcas's.
 MakeSymbol: make_symbol
 SymbolArray: symbol_array
+# Function plots (CAS-721), Xcas's; a plot is the inert `Graphic[command,
+# view, items]`, printed as its command (CAS-DOC-63 §1, §4).
+Plot: plot
+PlotFunc: plotfunc funcplot DrawFunc Graph
+DrawInv: DrawInv
+XStep: xstep
+NStep: nstep
+GlX: gl_x
+GlY: gl_y
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ
@@ -1079,3 +1088,7 @@ HoldPattern
 Derivative
 # A decimal literal, a ball once its statement runs (CAS-148).
 Decimal
+# A graphic and its primitives (CAS-721): a graphic prints as its command, so
+# none is ever printed (CAS-DOC-63 §1, §4).
+Graphic GraphicCurve GraphicPoint GraphicSegment GraphicLine GraphicVector GraphicPolygon
+GraphicText GraphicCells

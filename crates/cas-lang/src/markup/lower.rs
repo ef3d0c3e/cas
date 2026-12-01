@@ -294,6 +294,14 @@ impl Lowering<'_> {
             let f = Gen::idnt(unescape_name(s.name()));
             return Ok(Gen::symb_n("of", vec![f, self.arg(args)?]));
         }
+        if s == Symbol::GRAPHIC {
+            // No picture: refused before its arguments (CAS-721,
+            // CAS-DOC-63 §4).
+            return Err(PrintError {
+                part: Expr::apply(head, args),
+                kind: PrintErrorKind::NoSyntax,
+            });
+        }
         Ok(match (s, args) {
             (Symbol::PLUS, [a]) => Gen::symb("plus", self.tree(a)?),
             (Symbol::PLUS, _) => Gen::symb_n("plus", self.all(args)?),

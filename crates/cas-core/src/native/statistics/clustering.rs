@@ -307,7 +307,7 @@ fn output(rh: &Expr, tree: bool) -> Result<Output, &'static str> {
         Ok(Output::Index)
     } else if is(rh, Symbol::PART, "part") {
         Ok(Output::Part)
-    } else if named(rh, "plot") || (tree && named(rh, "tree")) {
+    } else if is(rh, Symbol::PLOT, "plot") || (tree && named(rh, "tree")) {
         Ok(Output::Out)
     } else {
         Err(OUTPUT)

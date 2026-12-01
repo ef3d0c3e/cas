@@ -1058,3 +1058,41 @@ fn sums_of_one_symbol_by_decreasing_degree() {
     assert_eq!(input, "x^3 + 3*x^2 + 3*x + 1");
     assert!(default.contains("<annotation-xml encoding='MathML-Content'><apply id='id13'><plus/><apply id='id3'><power/>"), "{default}");
 }
+
+/// CAS-721: LaTeX and `MathML` refuse a graphic before lowering its
+/// arguments (CAS-DOC-63 §4), never a picture.
+#[test]
+fn a_graphic_has_no_markup() {
+    let names = Names::english();
+    let balls = Balls::Shown {
+        working_precision: 53,
+    };
+    let x = Expr::from(Symbol::new("x"));
+    let command = Expr::apply(&Symbol::PLOT_FUNC.into(), &[x]);
+    let list = |items: &[Expr]| Expr::apply(&Symbol::LIST.into(), items);
+    // An internal primitive inside: lowering it would fail otherwise.
+    let curve = Expr::apply(&Symbol::GRAPHIC_CURVE.into(), &[Expr::from(56)]);
+    let g = Expr::apply(
+        &Symbol::GRAPHIC.into(),
+        &[command, list(&[]), list(&[curve])],
+    );
+    let error = latex(&g, names, balls, usize::MAX).unwrap_err();
+    assert_eq!(
+        (error.kind, error.part),
+        (PrintErrorKind::NoSyntax, g.clone())
+    );
+    for kind in [
+        MathmlKind::Default,
+        MathmlKind::Display,
+        MathmlKind::Content,
+    ] {
+        let error = export_mathml(&g, names, balls, usize::MAX, kind).unwrap_err();
+        assert_eq!(
+            (error.kind, error.part),
+            (PrintErrorKind::NoSyntax, g.clone())
+        );
+    }
+    // A list of graphics, through its first graphic.
+    let error = latex(&list(&[g.clone(), g.clone()]), names, balls, usize::MAX).unwrap_err();
+    assert_eq!((error.kind, error.part), (PrintErrorKind::NoSyntax, g));
+}

@@ -134,6 +134,7 @@ fn options(ev: &Eval<'_>, given: &[Expr]) -> Result<Options, &'static str> {
                 if v.as_symbol() == Some(Symbol::MATRIX) || named(v, "matrix") {
                     matrix = true;
                 } else if named(v, "plot")
+                    || v.as_symbol() == Some(Symbol::PLOT)
                     || named(v, "image")
                     || v.as_symbol() == Some(Symbol::COLUMN_SPACE)
                 {

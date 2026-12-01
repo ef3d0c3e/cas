@@ -188,6 +188,24 @@ builtins! {
     SPLICE = "Splice" [PROTECTED];
     // Resampling (CAS-633).
     RESAMPLE = "Resample" [PROTECTED];
+    // Graphics (CAS-721, CAS-DOC-63 §1): `Graphic[command, view, items]`
+    // inert, its primitives, the function plots and their option words.
+    GRAPHIC = "Graphic" [PROTECTED, HOLD_ALL];
+    GRAPHIC_CURVE = "GraphicCurve" [PROTECTED];
+    GRAPHIC_POINT = "GraphicPoint" [PROTECTED];
+    GRAPHIC_SEGMENT = "GraphicSegment" [PROTECTED];
+    GRAPHIC_LINE = "GraphicLine" [PROTECTED];
+    GRAPHIC_VECTOR = "GraphicVector" [PROTECTED];
+    GRAPHIC_POLYGON = "GraphicPolygon" [PROTECTED];
+    GRAPHIC_TEXT = "GraphicText" [PROTECTED];
+    GRAPHIC_CELLS = "GraphicCells" [PROTECTED];
+    PLOT = "Plot" [PROTECTED];
+    PLOT_FUNC = "PlotFunc" [PROTECTED];
+    DRAW_INV = "DrawInv" [PROTECTED];
+    X_STEP = "XStep" [PROTECTED];
+    N_STEP = "NStep" [PROTECTED];
+    GL_X = "GlX" [PROTECTED];
+    GL_Y = "GlY" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];

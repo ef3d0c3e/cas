@@ -57,6 +57,7 @@ mod orthogonal;
 mod parts;
 mod permutations;
 pub(crate) mod piecewise;
+mod plot;
 mod polygamma;
 mod polynomial;
 mod polytools;
@@ -178,6 +179,9 @@ static NATIVES: [Option<NativeFn>; builtin::COUNT] = {
         (Symbol::AUTO_CORRELATION, signal::correlation),
         (Symbol::THRESHOLD, signal::threshold),
         (Symbol::CREATE_WAV, sound::create_wav),
+        (Symbol::PLOT, plot::plot),
+        (Symbol::PLOT_FUNC, plot::plot),
+        (Symbol::DRAW_INV, plot::draw_inv),
         (Symbol::SOUND_SECONDS, sound::sound_seconds),
         (Symbol::SAMPLE_RATE, sound::property),
         (Symbol::BIT_DEPTH, sound::property),
