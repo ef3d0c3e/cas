@@ -434,3 +434,10 @@ path = "fuzz_targets/hypothesis_tests.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "plot"
+path = "fuzz_targets/plot.rs"
+test = false
+doc = false
+bench = false

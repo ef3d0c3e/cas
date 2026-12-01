@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 743] = [
+const BUILTINS: [&str; 750] = [
     "Plus",
     "Times",
     "Power",
@@ -848,6 +848,14 @@ const BUILTINS: [&str; 743] = [
     "ShortTimeFourierTransform",
     "InverseShortTimeFourierTransform",
     "HilbertHuangTransform",
+    // Function plots (CAS-721).
+    "Plot",
+    "PlotFunc",
+    "DrawInv",
+    "XStep",
+    "NStep",
+    "GlX",
+    "GlY",
 ];
 
 /// Builtins that apply something to parts, only in the expression
