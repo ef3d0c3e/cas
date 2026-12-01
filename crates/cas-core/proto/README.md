@@ -45,6 +45,9 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   `proto_env.py` the envelope curves (giac answers a plot, so these are the expected rows);
   `probe1.cas`, `probe2.cas` giac's shift_phase, linabs, lin, period answers. Cited by
   `crates/cas-giac/tests/gap_leftovers_two.rs` (README ## Tests).
+- `plot/` (2.6/T1; p1, p2 the 2.6 planner's, p3, p4 T1's, 2026-12-01): `p1.cas`..`p4.cas` giac's plot answers
+  through `string(...)`: curve and attribute forms, breaks, lattice commands, printing, LaTeX and MathML,
+  view and screen entries. Cited by Lific CAS-DOC-63 (the plotting design page) and the 2.6 plot oracle rows.
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256
