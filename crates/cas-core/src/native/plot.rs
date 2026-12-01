@@ -17,8 +17,8 @@
 //! wins, as giac), `y = c .. d` or `gl_y = c .. d` (the view's height) and
 //! `gl_x = a .. b`. Refused, the call left with a warning: an empty range
 //! (giac answers `[]`), `xstep = 0`, `nstep` not a positive integer (giac
-//! ignores a non-integer one), any other argument (display options come
-//! with T5). `DrawInv(f, x = a .. b)` samples the range, where giac answers
+//! ignores a non-integer one), a step below the window ends' ulp (giac
+//! never ends), any other argument (display options come with T5). `DrawInv(f, x = a .. b)` samples the range, where giac answers
 //! `[]`.
 //!
 //! Uniform sampling, under `xstep` or `nstep`, is giac's in `f64` (C0085):
@@ -536,10 +536,14 @@ fn uniform(lo: f64, hi: f64, steps: Steps) -> Result<Vec<f64>, &'static str> {
     }
     #[allow(clippy::cast_precision_loss, reason = "at most 10000")]
     let step = (hi - lo) / n as f64;
+    if lo + step <= lo || hi - step >= hi {
+        // A step below the ends' ulp never moves `x` (fuzz plot, CAS-721).
+        return Err("plot: the window is too narrow for the step");
+    }
     let mut xs = Vec::new();
     let mut x = lo;
-    // `n + 2` bounds the loop whatever the rounding.
-    let most = usize::try_from(n).unwrap_or(0) + 2;
+    // `n + 1` samples at most, whatever the rounding (§5's cap; was `n + 2`).
+    let most = usize::try_from(n).unwrap_or(0) + 1;
     while x < hi + step / 2.0 && xs.len() < most {
         xs.push(x);
         x += step;

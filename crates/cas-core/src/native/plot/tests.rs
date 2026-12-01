@@ -353,6 +353,19 @@ fn caps() {
     assert_eq!(runs(&g, 0).iter().map(Vec::len).sum::<usize>(), 10001);
 }
 
+/// Fuzz plot (Fuzz 46754549290, `Plot[x, x = -3 .. -3 + ulp, nstep = 10000]`
+/// gave 10002 samples): a step below the ends' ulp is refused.
+#[test]
+fn step_below_the_ulp() {
+    let ctx = Context::new();
+    let e =
+        read("Plot[x, Equation[x, Range[-3, Plus[-3, Power[2, -51]]]], Equation[NStep, 10000]]");
+    let (found, report) = ctx.eval_with(&e, &EvalOptions::default());
+    assert_eq!(found.unwrap().head(), e.head());
+    let shown = format!("{:?}", report.warnings);
+    assert!(shown.contains("too narrow for the step"), "{shown}");
+}
+
 /// The interrupt's error, never a partial graphic.
 #[test]
 fn interrupted() {
