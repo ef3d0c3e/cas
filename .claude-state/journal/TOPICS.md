@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-01T18:36:17.049Z
+# filed through: 2026-12-01T19:01:58.453Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -157,7 +157,7 @@ R153 | 2026-11-28 | finding | in force | Phase 2.1 Engine carry-overs | T12 fixe
 R154 | 2026-11-28 | finding | in force | Phase 2.1 Engine carry-overs | T13 pinned CI's oracle to libgiac0t64 2.0.0.21+dfsg2-3+b1: the exact .deb from snapshot.debian.org,… | .claude-state/journal/2026-11-28.md#005215-156r-claude-record
 R155 | 2026-11-28 | finding | superseded by R158 | Phase 2.1 Engine carry-overs | The phase's gate is not complete. | .claude-state/journal/2026-11-28.md#005215-156r-claude-record
 R156 | 2026-11-28 | open | superseded by R158 | Phase 2.1 Engine carry-overs | the close question: Claude recommends "Not yet". | .claude-state/journal/2026-11-28.md#005215-156r-claude-record
-R157 | 2026-11-28 | open | in force | Phase 2.1 Engine carry-overs | Integrate's DiracDelta and piecewise paths (crates/cas-core/src/native/integrate.rs:108-125) run be… | .claude-state/journal/2026-11-28.md#005215-156r-claude-record
+R157 | 2026-11-28 | open | retired by .claude-state/journal/2026-12-01/201726-341r-claude-record.md (2.6's T2 takes up Integrate's DiracDelta and piecewise paths) | Phase 2.1 Engine carry-overs | Integrate's DiracDelta and piecewise paths (crates/cas-core/src/native/integrate.rs:108-125) run be… | .claude-state/journal/2026-11-28.md#005215-156r-claude-record
 R158 | 2026-11-28 | decision | in force | Phase 2.1 Engine carry-overs | Phase 2.1 is closed. | .claude-state/journal/2026-11-28.md#022544-165r-claude-record
 R159 | 2026-11-28 | decision | in force | Phase 2.1 Engine carry-overs | 2.1's loose ends are routed to 2.2 (inbox I5, commit 6bbd13d): pin the two random_n_deriv inputs as… | .claude-state/journal/2026-11-28.md#022544-165r-claude-record
 R160 | 2026-11-28 | open | superseded by R163 | Phase 2.1 Engine carry-overs | giac 2.1 reference move (update local giac, re-probe the departures, fix mathml.rs:377 and derivati… | .claude-state/journal/2026-11-28.md#022544-165r-claude-record
@@ -245,5 +245,8 @@ R241 | 2026-12-01 | decision | in force | Phase 2.5 Desktop app I: editor, resul
 R242 | 2026-12-01 | decision | in force | Phase 2.5 Desktop app I: editor, results and symbols | Inbox item I6 (from T6: `z := 1 +` comes back from cas/run as two skipped statements, and a Languag… | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
 R243 | 2026-12-01 | open | superseded by R244 | Phase 2.6 Plotting I: the graphic object and 2D plots | giac 2.1 reference move (I4): the options are stay on 2.0.0.21 and revisit in gen 3 (recommended),… | .claude-state/journal/2026-12-01/143557-331r-claude-record.md
 R244 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The reference giac stays 2.0.0.21+dfsg2-3+b1 (CI pin and local caseval) for all of generation 2. | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
-R245 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The 2.6 planner brief carries these points: - giac stays at 2.0.0.21. | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
-R246 | 2026-12-01 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | the phase 2.6 draft from pa-planner (.run/plans/phase-2.6.md) -> Claude presents it with plan(kind:… | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
+R245 | 2026-12-01 | decision | superseded by R247 | Phase 2.6 Plotting I: the graphic object and 2D plots | The 2.6 planner brief carries these points: - giac stays at 2.0.0.21. | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
+R246 | 2026-12-01 | open | superseded by R247 | Phase 2.6 Plotting I: the graphic object and 2D plots | the phase 2.6 draft from pa-planner (.run/plans/phase-2.6.md) -> Claude presents it with plan(kind:… | .claude-state/journal/2026-12-01/195131-335r-claude-record.md
+R247 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | Phase 2.6's plan is installed and runs, as one phase of 11 tasks covering 86 giac entries: - T1: th… | .claude-state/journal/2026-12-01/201726-341r-claude-record.md
+R248 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | 2.6 is not split (11 tasks, under the split point of about 12). | .claude-state/journal/2026-12-01/201726-341r-claude-record.md
+R249 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The pixel-screen commands (set_pixel, draw_line, draw_rectangle, draw_circle, show_pixels, ClrGraph… | .claude-state/journal/2026-12-01/201726-341r-claude-record.md
