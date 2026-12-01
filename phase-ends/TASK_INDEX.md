@@ -133,3 +133,16 @@
 2.4 | T13 | done | lang_session: re-merge its corpus, then settle CAS-690 and CAS-703 on measured numbers | - | phase-2.4/tasks/T13.md | phase-2.4/logs/T13.md | -
 2.4 | T9 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.4/tasks/T9.md | phase-2.4/logs/T9.md | -
 2.4 | T10 | done | phase cleanup | - | phase-2.4/tasks/T10.md | phase-2.4/logs/T10.md | -
+2.5 | T1 | done | Desktop app module, its design page and the phase's tickets | - | phase-2.5/tasks/T1.md | phase-2.5/logs/T1.md | R2.5-001,R2.5-002,R2.5-003,R2.5-004,R0-005,R2.5-005,R2.5-006,R0-005
+2.5 | T2 | done | random_normal can't turn CI red: its drawn input pinned, its class skipped, a ticket filed | - | phase-2.5/tasks/T2.md | phase-2.5/logs/T2.md | -
+2.5 | T3 | done | the app's shell and its CI job | - | phase-2.5/tasks/T3.md | phase-2.5/logs/T3.md | R2.5-005,R2.5-006
+2.5 | T4 | done | editor spike: CodeMirror 6 or Monaco against cas-lsp, settled on CI | - | phase-2.5/tasks/T4.md | phase-2.5/logs/T4.md | R2.5-005,R2.5-004,R0-005,R2.5-002
+2.5 | T5 | done | the editor in full: open and save, completion, hover, signature help, diagnostics, semantic colouring | - | phase-2.5/tasks/T5.md | phase-2.5/logs/T5.md | R2.5-002,R2.5-005
+2.5 | T6 | done | the results pane: Run and Stop, each result as rendered math, messages linked to their ranges | - | phase-2.5/tasks/T6.md | phase-2.5/logs/T6.md | R2.5-001,R2.5-002
+2.5 | T7 | done | the symbols view: cas/symbols as a table, a click goes to the definition | - | phase-2.5/tasks/T7.md | phase-2.5/logs/T7.md | R2.5-002,R2.5-001
+2.5 | T8 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.5/tasks/T8.md | phase-2.5/logs/T8.md | -
+2.5 | T9 | review | the developer reviews the app's screenshots | - | phase-2.5/tasks/T9.md | phase-2.5/logs/T9.md | -
+2.5 | T10 | done | phase cleanup | - | phase-2.5/tasks/T10.md | phase-2.5/logs/T10.md | -
+2.5 | T11 | done | poly_integrate fuzz timeout: fix the latent cas-poly slowdown under a new ticket | - | phase-2.5/tasks/T11.md | phase-2.5/logs/T11.md | -
+2.5 | T14 | done | T9 review fixes: colouring in shots, left-aligned and wrapped results; 2.8 tickets for the rest | - | phase-2.5/tasks/T14.md | phase-2.5/logs/T14.md | -
+2.5 | T15 | done | final gate again: CI and Fuzz green after the review fixes and T11, lang_session re-merged to m3 | - | phase-2.5/tasks/T15.md | phase-2.5/logs/T15.md | -
