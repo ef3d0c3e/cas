@@ -246,6 +246,39 @@ fn jumps_split() {
     );
 }
 
+/// Every pole in the window splits, whichever side it is on: `tan(-x)`
+/// over `-2 .. 2` (the steep stretches before each pole in the other
+/// order) and `tan` over `1 .. 5` (poles `π/2`, `3π/2`), giac's three curves.
+#[test]
+fn poles_split_each_side() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotFunc[Tan[Times[-1, x]], Equation[x, Range[-2, 2]], Equation[XStep, Power[2, -1]]]",
+    );
+    let r = runs(&g, 0);
+    assert_eq!(
+        r.iter().map(Vec::len).collect::<Vec<_>>(),
+        [1, 7, 1],
+        "{r:?}"
+    );
+    assert!(close(r[1][0].1, 14.101_419_947_2), "{r:?}");
+    let g = eval(
+        &ctx,
+        "PlotFunc[Tan[x], Equation[x, Range[1, 5]], Equation[XStep, Power[2, -1]]]",
+    );
+    let r = xs(&runs(&g, 0));
+    assert_eq!(
+        r,
+        [
+            vec![1.0, 1.5],
+            vec![2.0, 2.5, 3.0, 3.5, 4.0, 4.5],
+            vec![5.0]
+        ],
+        "{r:?}"
+    );
+}
+
 /// Steep continuous stretches and a domain's edge do not split: the
 /// enclosures shrink, or the non-real one touches a real sample (giac's
 /// one curve each).

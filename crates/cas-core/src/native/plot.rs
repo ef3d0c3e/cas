@@ -433,6 +433,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
         // The enclosures: 4 per sample on average, and 64 more, per curve.
         let mut budget = ENCLOSURES_PER_SAMPLE * curve.len() + ENCLOSURES_SPARE;
+        let splits = splits(ev, f, &r.var, curve, height.1 - height.0, &mut budget)?;
         let mut runs = Vec::new();
         let mut run = Vec::new();
         for (i, p) in curve.iter().enumerate() {
@@ -443,20 +444,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
                 continue;
             };
             run.push(point_expr(p.x, y, inverse));
-            let next = curve.get(i + 1);
-            let split = match next {
-                Some(Point { x, y: Some(qy) }) => breaks(
-                    ev,
-                    f,
-                    &r.var,
-                    (p.x, y),
-                    (*x, qy),
-                    height.1 - height.0,
-                    &mut budget,
-                )?,
-                _ => false,
-            };
-            if split {
+            if splits[i] {
                 runs.push(list(std::mem::take(&mut run)));
             }
         }
@@ -813,36 +801,75 @@ fn jumps(e: &Expr) -> bool {
     false
 }
 
+/// Whether the run breaks after each sample of `curve` (§2.3 rule 2), for a
+/// view `height` high. The top enclosure of every interval between two
+/// finite samples first, then the intervals to follow, the breaking ranks
+/// (non-real, unbounded, a jump) before the wide real ones, each in order:
+/// the budget is one per curve, and spent left to right it went on steep
+/// continuous stretches and hid a later pole (`tan` over `-2 .. 2` kept
+/// `-π/2` and lost `π/2`, CI 46745597231).
+fn splits(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    curve: &[Point],
+    height: f64,
+    budget: &mut usize,
+) -> Result<Vec<bool>, EvalError> {
+    let narrow = height / 64.0;
+    let mut split = vec![false; curve.len()];
+    let mut open = Vec::new();
+    for (i, w) in curve.windows(2).enumerate() {
+        let (Some(ya), Some(yb)) = (&w[0].y, &w[1].y) else {
+            continue;
+        };
+        if *budget == 0 {
+            break;
+        }
+        *budget -= 1;
+        let top = hull(ev, f, var, (w[0].x, Some(ya)), (w[1].x, Some(yb)), narrow)?;
+        match top {
+            Enclosure::Real(lo, hi) if hi - lo <= height => {}
+            Enclosure::Unknown => {}
+            _ => open.push((rank(top, narrow), i, top)),
+        }
+    }
+    open.sort_by_key(|&(r, i, _)| (std::cmp::Reverse(r), i));
+    for (_, i, top) in open {
+        let (Some(ya), Some(yb)) = (&curve[i].y, &curve[i + 1].y) else {
+            continue;
+        };
+        let (a, b) = ((curve[i].x, ya), (curve[i + 1].x, yb));
+        split[i] = breaks(ev, f, var, a, b, top, narrow, budget)?;
+    }
+    Ok(split)
+}
+
+/// How bad an enclosure is: 2 a break (unbounded, a jump, non-real: never
+/// at a kept sample, which the enclosure stops short of), 1 a real ball
+/// wider than `narrow`, 0 nothing to follow.
+fn rank(e: Enclosure, narrow: f64) -> u8 {
+    match e {
+        Enclosure::Unbounded | Enclosure::Jump | Enclosure::NonReal => 2,
+        Enclosure::Real(lo, hi) if hi - lo > narrow => 1,
+        Enclosure::Real(..) | Enclosure::Unknown => 0,
+    }
+}
+
 /// Whether the run breaks between the kept samples `a` and `b`, `(x,
-/// f(x))` (§2.3 rule 2), for a view `height` high.
+/// f(x))`, whose enclosure `top` is not a narrow real one (§2.3 rule 2).
+#[allow(clippy::too_many_arguments, reason = "the interval's state")]
 fn breaks(
     ev: &mut Eval<'_>,
     f: &Expr,
     var: &Expr,
     a: (f64, &Ball),
     b: (f64, &Ball),
-    height: f64,
+    top: Enclosure,
+    narrow: f64,
     budget: &mut usize,
 ) -> Result<bool, EvalError> {
-    if *budget == 0 {
-        return Ok(false);
-    }
-    *budget -= 1;
-    let narrow = height / 64.0;
-    let top = hull(ev, f, var, (a.0, Some(a.1)), (b.0, Some(b.1)), narrow)?;
-    match top {
-        Enclosure::Real(lo, hi) if hi - lo <= height => return Ok(false),
-        Enclosure::Unknown => return Ok(false),
-        _ => {}
-    }
-    // How bad a sub-interval's enclosure is: 2 a break (unbounded, a jump,
-    // non-real: never at a kept sample, which the enclosure stops short
-    // of), 1 a wide real ball, 0 nothing to follow.
-    let rank = |e: Enclosure| match e {
-        Enclosure::Unbounded | Enclosure::Jump | Enclosure::NonReal => 2,
-        Enclosure::Real(lo, hi) if hi - lo > narrow => 1,
-        Enclosure::Real(..) | Enclosure::Unknown => 0,
-    };
+    let rank = |e: Enclosure| rank(e, narrow);
     let width = |e: Enclosure| match e {
         Enclosure::Real(lo, hi) => hi - lo,
         _ => f64::INFINITY,
