@@ -144,3 +144,15 @@ note: Departs from giac: the random draws of every call, such as the example, an
 
 [ToExpression]
 note: Departs from giac: numbers with a leading 0, such as `expr("0123")`, and `expr("a:=3")`, `expr("1;2")` and text that does not parse, which stay.
+
+[PlotFunc]
+note: Departs from giac: jumps split a curve where an interval enclosure says so, such as `plotfunc(sign(x),x=-1..1,xstep=0.5)` and `plotfunc(floor(x),x=-2..2,xstep=0.3)`; a linear function such as `plotfunc(2*x+1,x=-1..1,xstep=0.5)` is sampled, not a segment; with no step option, such as `plotfunc(sin(x),x)`, sampling is adaptive; a graphic prints as its command.
+
+[DrawInv]
+note: Departs from giac: with no step option, such as `DrawInv(x^2)`, sampling is adaptive, and a range such as `DrawInv(x^2,x=-1..1)` is sampled.
+
+[GlX]
+ex: plotfunc(x^2,x=-1..1,gl_x=-2..2)
+
+[GlY]
+ex: plotfunc(x^2,x=-1..1,gl_y=0..1)

@@ -1669,6 +1669,13 @@ ex: dot([1,2],[3,4])
 ex: dot([3,2,4],[3,2,4])
 ex: dot([[1,2],[3,4]],[[3,2],[4,5]])
 
+[DrawInv]
+giac: DrawInv
+sig: Expr,[Var]
+doc: Draws the graph of the symmetry of the expression with respect to y=x.
+see: PlotFunc
+ex: DrawInv(exp(x))
+
 [Duration]
 giac: duration
 sig: Audio(clip)
@@ -2512,6 +2519,18 @@ ex: getType("aze")
 ex: getType(2+i)
 ex: getType(x->cos(2*x))
 ex: getType(1.414)
+
+[GlX]
+giac: gl_x gl_y gl_z
+sig: Opt=Interval
+doc: Global option that sets the graphic configuration.
+ex: gl_x=0..2; carre(i,1+i)
+
+[GlY]
+giac: gl_x gl_y gl_z
+sig: Opt=Interval
+doc: Global option that sets the graphic configuration.
+ex: gl_x=0..2; carre(i,1+i)
 
 [Grad]
 giac: grad
@@ -4341,6 +4360,11 @@ see: Solve FSolve CSolve
 ex: nSolve(cos(x)=x,x)
 ex: nSolve(cos(x)=x,x=1.3)
 
+[NStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
+
 [NegativeBinomialCDF]
 giac: negbinomial_cdf
 sig: Intg(n),Real(p),Real(x),[Real(y)]
@@ -4678,6 +4702,31 @@ doc: Returns the matrix obtained from A by creating zeros in the column nc, by t
 see: LinSolve
 ex: pivot([[1,2],[3,4],[5,6]],0,1)
 ex: pivot([[1,2],[3,4],[5,6]],1,1)
+
+[Plot]
+giac: plot graphe
+sig: (Expr or LstExpr),Var[=VarMin..VarMax],[color=LstColor]
+doc: Plots a one-variable expression (or list of expressions). Optional argument: color=list of colors for each connected component of the graph.
+see: PlotFunc
+ex: plot(x-1/6*x^3,x)
+ex: plot([2*x-1,sin(x)],x=1..2)
+ex: plot(sin(x),x=-2..2,color=green,xstep=0.1)
+ex: plot([2*x-2,2*sin(x)],x=1..2,color=[green,red],legende=["2x-2","sin"])
+ex: plot(1/x,x=-3..3,color=[red,blue])
+ex: plot(exponentiald(2))
+ex: plot(normald)
+ex: plot(normald(-1,2))
+
+[PlotFunc]
+giac: plotfunc funcplot DrawFunc Graph
+sig: Expr,[Var(x) or VectVar] ,[Intg(color)]
+doc: Plots a 1 variable or 2 variables expression with superposition.
+see: Plot
+ex: plotfunc(-2*x+1,x=1..2,color=red)
+ex: plotfunc([-2*x+1,x^2-2],x=-2..2,color=[red,yellow],xstep=0.2)
+ex: plotfunc(x^2-y^2,[x,y],xstep=0.5,ystep=0.3)
+ex: plotfunc(x^2+y^2,[x=-1..1,y=-2..2],nstep=900)
+ex: plotfunc((x+i*y)^2,[x=-1..1,y=-2..2],nstep=900,affichage=rempli)
 
 [PoissonCDF]
 giac: poisson_cdf
@@ -6783,6 +6832,11 @@ doc: Pseudo-variable to force factorization of polynomials of degree 2 (with_sqr
 see: CasSetup
 ex: with_sqrt:=1
 ex: with_sqrt:=0
+
+[XStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
 
 [ZTest]
 giac: normalt
