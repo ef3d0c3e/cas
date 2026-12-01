@@ -45,7 +45,8 @@
 //! enclosure of `f` over the ball holding it, rounded outward (interval
 //! arithmetic: Moore; Tupper 2001): real, finite and no wider than the
 //! view's height, no break; otherwise it is bisected depth first, at most
-//! 8 levels and 16 enclosures per interval: each level encloses both halves
+//! 8 levels, or 24 while the followed enclosure is a wide real ball, and 48
+//! enclosures per interval: each level encloses both halves
 //! and follows the worse, a bad one (unbounded, a jump, or non-real or
 //! `Indeterminate` away from the interval's ends) before a real one wider
 //! than 1/64 of the height (the wider first) before a non-real one at an
@@ -115,9 +116,11 @@ const MAX_ADAPTIVE: usize = 2001;
 const START: usize = 101;
 /// Refinement levels of an adaptive curve.
 const LEVELS: usize = 6;
-/// Bisection levels and enclosures of one interval.
+/// Bisection levels and enclosures of one interval; a wide real enclosure
+/// is followed down to `WIDE_LEVELS` (2 enclosures a level).
 const ENCLOSURE_LEVELS: u32 = 8;
-const ENCLOSURES: usize = 16;
+const WIDE_LEVELS: u32 = 24;
+const ENCLOSURES: usize = 48;
 /// Enclosures per sample, on average over a call.
 const ENCLOSURES_PER_SAMPLE: usize = 4;
 /// Enclosures per curve on top of those.
@@ -795,7 +798,10 @@ fn breaks(
     let (mut lo, mut hi, mut e) = (a, b, top);
     let mut parent = width(top);
     let mut used = 0;
-    for _ in 0..ENCLOSURE_LEVELS {
+    for level in 0..WIDE_LEVELS {
+        if level >= ENCLOSURE_LEVELS && rank(e, lo, hi) != 2 {
+            return Ok(last(e, lo, hi, parent));
+        }
         let m = lo + (hi - lo) / 2.0;
         if m <= lo || m >= hi {
             // No double between: this is the last level.

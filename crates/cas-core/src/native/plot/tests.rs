@@ -238,6 +238,14 @@ fn continuous_stays_whole() {
         "PlotFunc[Exp[x], Equation[x, Range[0, 800]], Equation[XStep, 400]]",
     );
     assert_eq!(xs(&runs(&g, 0)), [vec![0.0, 400.0, 800.0]]);
+    // Finite widths: at 8 levels exp's width ratio is about 0.8 (h = 350/256),
+    // so the wide case follows on to 24 levels, where it shrinks below the
+    // height/64.
+    let g = eval(
+        &ctx,
+        "PlotFunc[Exp[x], Equation[x, Range[0, 700]], Equation[XStep, 350]]",
+    );
+    assert_eq!(xs(&runs(&g, 0)), [vec![0.0, 350.0, 700.0]]);
     let g = eval(
         &ctx,
         "PlotFunc[Sqrt[x], Equation[x, Range[-2, 2]], Equation[XStep, Power[2, -1]]]",
