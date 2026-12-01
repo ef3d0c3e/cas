@@ -44,18 +44,28 @@
 //! ball, kept. Then each interval between two kept neighbours gets an
 //! enclosure of `f` over the ball holding it, rounded outward (interval
 //! arithmetic: Moore; Tupper 2001): real, finite and no wider than the
-//! view's height, no break; otherwise it is bisected, breadth first, at most
-//! 8 levels and 16 enclosures per interval, and a sub-interval still
-//! unbounded, non-real or wider than 1/64 of the height when none is left
-//! breaks the run there. The jump rule, ours: `Floor`, `Ceiling`, `Round`,
+//! view's height, no break; otherwise it is bisected depth first, at most
+//! 8 levels and 16 enclosures per interval: each level encloses both halves
+//! and follows the worse, a bad one (unbounded, a jump, or non-real or
+//! `Indeterminate` away from the interval's ends) before a real one wider
+//! than 1/64 of the height (the wider first) before a non-real one at an
+//! end; a level whose halves are narrow or unknown gives no break, as does
+//! running out of enclosures before the last level. At the last level the
+//! followed sub-interval breaks the run when bad, or when wider than 1/64
+//! of the height and more than 3/4 of its parent's width (it did not
+//! shrink: a jump; a steep continuous stretch shrinks, `exp`, `x^9`). A
+//! non-real or `Indeterminate` enclosure on a sub-interval holding `a` or
+//! `b`, whose sample is real, is the domain's edge at that sample (`sqrt`,
+//! `log` at 0): no break. The jump rule, ours: `Floor`, `Ceiling`, `Round`,
 //! `Sign`, `IntegerPart`, `FractionalPart` and `HeavisideTheta` stay
 //! unevaluated on a ball straddling a jump, so an enclosure holding one of
-//! them applied to a ball counts as a jump (bad, bisected as above); a jump
+//! them applied to a ball counts as a jump (bad, followed as above); a jump
 //! smaller than the view (`floor`, `sign`) breaks so, where giac's
 //! `4|dy| > ymax - ymin` test does not. Another enclosure that is not a
 //! number, or a complex ball whose imaginary part holds 0, is no
-//! information: no break. At most 4 enclosures per sample on average per
-//! call; past it, the remaining intervals take the point rule only.
+//! information: no break. At most 4 enclosures per sample on average and 64
+//! more per curve; past it, the remaining intervals take the point rule
+//! only.
 //!
 //! The view: `gl_x` the range (`DrawInv`: the samples' real parts), `gl_y`
 //! the given `y` or `gl_y` range, else the 2nd to 98th percentile of the
@@ -110,6 +120,8 @@ const ENCLOSURE_LEVELS: u32 = 8;
 const ENCLOSURES: usize = 16;
 /// Enclosures per sample, on average over a call.
 const ENCLOSURES_PER_SAMPLE: usize = 4;
+/// Enclosures per curve on top of those.
+const ENCLOSURES_SPARE: usize = 64;
 /// giac's default colour word.
 const COLOUR: i64 = 56;
 /// The heads that stay unevaluated on a ball straddling a jump.
@@ -408,10 +420,10 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
         Some(w) => (w.lo, w.hi),
         None => percentiles(points.iter().flatten()),
     };
-    // The enclosures: 4 per sample on average over the call.
-    let mut budget = ENCLOSURES_PER_SAMPLE * points.iter().map(Vec::len).sum::<usize>();
     let mut items = Vec::with_capacity(curves);
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
+        // The enclosures: 4 per sample on average, and 64 more, per curve.
+        let mut budget = ENCLOSURES_PER_SAMPLE * curve.len() + ENCLOSURES_SPARE;
         let mut runs = Vec::new();
         let mut run = Vec::new();
         for (i, p) in curve.iter().enumerate() {
@@ -667,11 +679,16 @@ fn adaptive(
 }
 
 /// What an enclosure tells.
+#[derive(Clone, Copy)]
 enum Enclosure {
     /// A real ball or number of this width.
     Width(f64),
-    /// Unbounded, undefined, non-real or a jump.
-    Bad,
+    /// ±infinity, `ComplexInfinity`, an infinite ball.
+    Unbounded,
+    /// Non-real, or `Indeterminate` (a pole's and a domain edge's alike).
+    NonReal,
+    /// A jump head applied to a ball ([`JUMPS`]).
+    Jump,
     /// Nothing (§2.3 rule 3).
     Unknown,
 }
@@ -700,14 +717,16 @@ fn enclose(
             Enclosure::Width(2.0 * r)
         }
         View::ComplexBall(z) if z.im().contains(&Float::ZERO) => Enclosure::Unknown,
-        View::Ball(_) | View::Complex(_) | View::ComplexBall(_) => Enclosure::Bad,
-        View::Symbol(Symbol::INDETERMINATE | Symbol::COMPLEX_INFINITY | Symbol::INFINITY) => {
-            Enclosure::Bad
+        View::Ball(_) | View::Symbol(Symbol::COMPLEX_INFINITY | Symbol::INFINITY) => {
+            Enclosure::Unbounded
+        }
+        View::Complex(_) | View::ComplexBall(_) | View::Symbol(Symbol::INDETERMINATE) => {
+            Enclosure::NonReal
         }
         _ if y.head().and_then(Expr::as_symbol) == Some(Symbol::DIRECTED_INFINITY) => {
-            Enclosure::Bad
+            Enclosure::Unbounded
         }
-        _ if jumps(&y) => Enclosure::Bad,
+        _ if jumps(&y) => Enclosure::Jump,
         _ => Enclosure::Unknown,
     })
 }
@@ -744,36 +763,66 @@ fn breaks(
         return Ok(false);
     }
     *budget -= 1;
-    match enclose(ev, f, var, a, b)? {
+    let top = enclose(ev, f, var, a, b)?;
+    match top {
         Enclosure::Width(w) if w <= height => return Ok(false),
         Enclosure::Unknown => return Ok(false),
         _ => {}
     }
     let narrow = height / 64.0;
-    let mut used = 1;
-    let mut queue = std::collections::VecDeque::from([(a, b, 1)]);
-    while let Some((lo, hi, level)) = queue.pop_front() {
+    // How bad a sub-interval's enclosure is: 3 a break (unbounded, a jump,
+    // non-real inside), 2 a wide real ball, 1 non-real at an end of
+    // `[a, b]` (the domain's edge at a kept sample: no information), 0
+    // nothing to follow.
+    let rank = |e: Enclosure, l: f64, h: f64| match e {
+        Enclosure::Unbounded | Enclosure::Jump => 3,
+        Enclosure::NonReal if l > a && h < b => 3,
+        Enclosure::NonReal => 1,
+        Enclosure::Width(w) if w > narrow => 2,
+        Enclosure::Width(_) | Enclosure::Unknown => 0,
+    };
+    let width = |e: Enclosure| match e {
+        Enclosure::Width(w) => w,
+        _ => f64::INFINITY,
+    };
+    // The last level: a break, or a wide ball that did not shrink (a jump).
+    let last = |e: Enclosure, l: f64, h: f64, parent: f64| match rank(e, l, h) {
+        3 => true,
+        2 => width(e) > 0.75 * parent,
+        _ => false,
+    };
+    // Depth first: enclose both halves, follow the worse.
+    let (mut lo, mut hi, mut e) = (a, b, top);
+    let mut parent = width(top);
+    let mut used = 0;
+    for _ in 0..ENCLOSURE_LEVELS {
         let m = lo + (hi - lo) / 2.0;
         if m <= lo || m >= hi {
-            // No double between: the jump is there.
-            return Ok(true);
+            // No double between: this is the last level.
+            return Ok(last(e, lo, hi, parent));
         }
+        let mut worst: Option<(u8, f64, f64, Enclosure)> = None;
         for (l, h) in [(lo, m), (m, hi)] {
-            if used >= ENCLOSURES {
-                return Ok(true);
-            }
-            if *budget == 0 {
+            if used >= ENCLOSURES || *budget == 0 {
                 return Ok(false);
             }
             used += 1;
             *budget -= 1;
-            match enclose(ev, f, var, l, h)? {
-                Enclosure::Width(w) if w <= narrow => {}
-                Enclosure::Unknown => {}
-                _ if level >= ENCLOSURE_LEVELS => return Ok(true),
-                _ => queue.push_back((l, h, level + 1)),
+            let s = enclose(ev, f, var, l, h)?;
+            let r = rank(s, l, h);
+            let follow = match worst {
+                None => true,
+                Some((rw, .., t)) => r > rw || (r == rw && width(s) > width(t)),
+            };
+            if follow {
+                worst = Some((r, l, h, s));
             }
         }
+        let Some((_, l, h, s)) = worst.filter(|w| w.0 > 0) else {
+            return Ok(false);
+        };
+        parent = width(e);
+        (lo, hi, e) = (l, h, s);
     }
-    Ok(false)
+    Ok(last(e, lo, hi, parent))
 }

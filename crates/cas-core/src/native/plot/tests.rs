@@ -219,6 +219,38 @@ fn jumps_split() {
     );
     assert!(r.iter().flatten().all(|p| p.1.is_finite()));
     assert!(close(r[1][0].1, -14.101_419_947_2), "{r:?}");
+    // One step each side of the jump: still split at 0.
+    let g = eval(
+        &ctx,
+        "PlotFunc[Sign[x], Equation[x, Range[-1, 1]], Equation[XStep, 1]]",
+    );
+    assert_eq!(xs(&runs(&g, 0)), [vec![-1.0], vec![0.0], vec![1.0]]);
+}
+
+/// Steep continuous stretches and a domain's edge do not split: the
+/// enclosures shrink, or the non-real one touches a real sample (giac's
+/// one curve each).
+#[test]
+fn continuous_stays_whole() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotFunc[Exp[x], Equation[x, Range[0, 800]], Equation[XStep, 400]]",
+    );
+    assert_eq!(xs(&runs(&g, 0)), [vec![0.0, 400.0, 800.0]]);
+    let g = eval(
+        &ctx,
+        "PlotFunc[Sqrt[x], Equation[x, Range[-2, 2]], Equation[XStep, Power[2, -1]]]",
+    );
+    assert_eq!(xs(&runs(&g, 0)), [vec![0.0, 0.5, 1.0, 1.5, 2.0]]);
+    let g = eval(
+        &ctx,
+        "PlotFunc[Power[x, 9], Equation[x, Range[-3, 3]], Equation[XStep, 1]]",
+    );
+    assert_eq!(
+        xs(&runs(&g, 0)),
+        [vec![-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]]
+    );
 }
 
 /// Adaptive: no step option, the default window, at most 2001 points, each
