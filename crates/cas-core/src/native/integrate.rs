@@ -43,7 +43,12 @@
 //! or it stays, with a warning. Where the integrand has `Abs[u]`, `Sign[u]`
 //! or `HeavisideTheta[u]`, the interval splits at the zeros of `u` between
 //! the bounds, and on each piece `Abs[u]` is `±u`, `Sign[u]` is `±1` and
-//! `HeavisideTheta[u]` is 1 or 0 (CAS-316, `piecewise`). Each call that
+//! `HeavisideTheta[u]` is 1 or 0 (CAS-316, `piecewise`). A definite
+//! integrand holding `Integrate` within `Integrate` (`holds_nested`, at
+//! depth 2 or more) leaves the call before the sifting, `piecewise` and indicator
+//! paths evaluate it again, each of which would re-run the level below,
+//! 2^n in all (CAS-650, CAS-720); the general path refuses it as well
+//! (`definite::integral`), so no answer is lost. Each call that
 //! rewrites takes one step, `"Integrate"`, whose identity `D[F, x] = f`
 //! `Trace::verify` checks.
 
@@ -105,6 +110,9 @@ pub(super) fn integrate(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 Expr::call(Symbol::INTEGRATE, args.clone())
             }),
         )
+    } else if bounds.is_some() && super::holds_nested(f, Symbol::INTEGRATE) {
+        // Before any path evaluates the nested input again (CAS-720).
+        return Ok(None);
     } else if let Some(sifted) = match bounds {
         // A delta in a definite integral sifts (CAS-DOC-18 §2).
         Some(bounds) if f.contains(&Expr::from(Symbol::DIRAC_DELTA)) => {

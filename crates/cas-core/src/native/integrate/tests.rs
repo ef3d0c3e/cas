@@ -1093,6 +1093,58 @@ fn nested_integrand() {
     assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
 }
 
+/// The innermost level of the CAS-720 tests: `Integrate` holding
+/// `Integrate`, held (as `nested_integrand`), so every level above holds
+/// its own head at depth >= 2.
+const HELD: &str =
+    "Integrate[Plus[Sin[Power[y1, 2]], Integrate[Sin[Power[y0, 2]], y0, 0, 1]], y1, 0, 1]";
+
+/// Evaluates `text`, checks it stays an `Integrate` and took under 2 s.
+fn stays_at_once(text: &str) {
+    let ctx = Context::new();
+    let e = read(text);
+    let start = std::time::Instant::now();
+    let found = ctx.eval(&e).unwrap();
+    let elapsed = start.elapsed();
+    assert_eq!(found.head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+}
+
+/// CAS-720: `∫ DiracDelta[x + h]` from 0 to 1, `h` the level below, 30
+/// deep, stays at once: the `holds_nested` guard in `integrate` comes
+/// before `definite::sifting` evaluates `D[u, x]` and `u` at 0 again.
+#[test]
+fn nested_delta() {
+    let mut text = String::from(HELD);
+    for i in 0..30 {
+        text = format!("Integrate[DiracDelta[Plus[x{i}, {text}]], x{i}, 0, 1]");
+    }
+    stays_at_once(&text);
+}
+
+/// CAS-720: `∫ |x − 1/2| + h` from 0 to 1, `h` the level below, 30 deep,
+/// stays at once: the guard comes before `piecewise::integral`.
+#[test]
+fn nested_switch() {
+    let mut text = String::from(HELD);
+    for i in 0..30 {
+        text = format!("Integrate[Plus[Abs[Plus[x{i}, -1/2]], {text}], x{i}, 0, 1]");
+    }
+    stays_at_once(&text);
+}
+
+/// CAS-720: a delta beside a held `Integrate`, depth 1, still sifts:
+/// `∫ δ(x − 1/2) (x + h)` from 0 to 1 is `1/2 + h`.
+#[test]
+fn delta_in_integrate() {
+    let e = read(
+        "Integrate[Times[DiracDelta[Plus[x, -1/2]], \
+         Plus[x, Integrate[Sin[Power[y, 2]], y, 0, 1]]], x, 0, 1]",
+    );
+    let found = Context::new().eval(&e).unwrap();
+    assert_ne!(found.head(), e.head(), "{found:?}");
+}
+
 /// CAS-650: `Integrate` holding `Integrate` once still answers, the
 /// `integral` guard (definite.rs) passing depth 1: `∫ x + 1/2` from 0 to 1
 /// is 1; a held depth-1 integrand is not refused, depth 2 is.
