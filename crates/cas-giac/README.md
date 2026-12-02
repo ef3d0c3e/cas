@@ -1247,6 +1247,47 @@ mangles (`poly1[…]`, `[]`).
   adaptive defaults (`plotfunc(sin(x),x)`, `DrawInv(x^2)`, which giac steps uniformly): the window
   -5..5, one run, increasing abscissas, at most 2001 samples, `f` at every one.
 
+The same file, T4's curve commands (CAS-722, CAS-DOC-63 §1, §2, §9), probes p1, p4, p5, p6 of
+crates/cas-core/proto/plot. The decoder also reads giac's filled `group` closed by repeating its
+first point as a polygon (the repeat dropped), a point whose attribute is `[word,"L","L"]` as a
+label, `line[…]` of more than two points as a polyline, the 8-slot curve head
+`pnt[f,t,a,b,0,undef,…,undef]`, and the view equations `axes=3`, `gl_x=(0.0 .. 1.0)`. Ours is read
+from every `Graphic` item (`GraphicCurve` runs; `GraphicSegment`, `GraphicLine`, `GraphicVector`,
+`GraphicPoint`, `GraphicText`, `GraphicPolygon` as one run). Kinds pair as drawn: giac's two-point
+`group` with our segment, its polyline `group` or `line` with our one-run curve, its label with our
+text. giac's view equations are compared with ours where giac prints them. Rows:
+- `plotparam`, `paramplot`, `DrawParm`, `plotpolar`, `polarplot`, `DrawPol` on `tstep`/`nstep`:
+  `[x(t),y(t)]` and `z(t)`, `t,a,b`, `1/t` (two runs), `t+i*sqrt(t)` at -1 (`-2`), `tstep=0.3`
+  (giac keeps the step, four samples), `sin(2*x)` polar;
+- `bezier(…,plot)` at its default (101 samples, a cubic, two points, `[x,y]` points); `plotlist`
+  (`[y…]`, `[[x,y]…]`, a sequence of pairs, `[1,i,2]`) and `listplot`;
+- `Line` (giac's segment), `LineHorz`, `LineVert` (giac's `line[i*a,1+i*a]`);
+- the papers whose item count stays put under giac's evalf error of the angle, its tangent and an
+  irrational step (C0163, a Python model of lines.rs perturbed by 1e-14): `grid_paper` at `pi/3`
+  and `3*pi/4`, `triangle_paper` at `pi/3`, `line_paper` at `pi/2`, `dot_paper` at `pi/2`,
+  `pi/3` and by default (424 items);
+- `plotseq` and `seqplot` from the second item: the diagonal `line`, the cobweb (248) and the arrow
+  `vector` (4194552), with `[u0,a,b]`, `u0`, `x,u0,n` and `x=u0` forms;
+- `plotwav` of clips no longer than its width (one and two channels, the separator, the `L`/`R`
+  labels, `range=[a,b]` and `range=a..b`) and `plotspectrum` (DFT and `stft`, `[lo,hi]`,
+  `frequencies=`, `bins=256`, two channels mixed), with `axes`, `gl_x`, `gl_y`.
+- Departures, ours checked only (C0044): class 1, `plotpolar(t,t=0..2*pi,tstep=pi/4)` and
+  `(t,t=0..4,tstep=1)`, which giac splits by its jump test (runs 5, 2, 2 and 4, 1): ours one run
+  holding every giac sample. Class 4, adaptive: `plotparam([cos(t),sin(t)],t)`, `plotpolar(1,t)`
+  (giac 402 uniform samples): one run of 101 to 2001 samples from `t=-6` to `t=6`, on the unit
+  circle; `plotseq`'s curve: one run from giac's first abscissa to its last, increasing, `f` at
+  every sample. Class 2, linear to segment: `plotseq(x/2,…)`'s curve (giac
+  `group[-1.0-0.5*i,2.0+i]`), checked as the class 4 curves. `bezier` honouring `tstep`/`nstep`
+  and drawing without `plot` (giac ignores the steps, answers `Bezier(group[…])`): one run of
+  `n+1` samples on the curve at the accumulated `t`. Papers whose count flips by an ulp
+  (`dot_paper(1,pi/3,sqrt(3)/2,…)`, giac 10 items; `line_paper(0.4,pi/3,…)`, giac 13, ours 12) and
+  `grid_paper(1)` (giac ignores a lone argument; ours `ux=1`, 36 items): the paper's kinds and
+  attribute, every point in the window, the view the window. `plotwav` of a clip longer than 500
+  samples or under `tstep` (giac three bands a column): one filled polygon (216 with the fill bit),
+  every sample of a column between its envelope points within two 16-bit codes, `gl_x` the
+  duration. Refusals where giac answers: `plotparam` with `xstep` (giac ignores it), a reversed
+  range and a list of lists (giac `[]`): the call stays.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

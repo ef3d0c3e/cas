@@ -1,9 +1,9 @@
-//! Function plots against giac (CAS-721, CAS-DOC-63 §2, §9): giac's
-//! `string(plotfunc(…))` decoded into primitives (kind, attribute word,
-//! legend, runs of samples), ours read through the `Graphic` expression,
-//! never through our printed text. Uniform rows (`xstep`, `nstep`) compare
-//! sample by sample; the departure rows check ours only (C0044), each
-//! naming its class of §9.
+//! Plots against giac (CAS-721, CAS-722, CAS-DOC-63 §1, §2, §9): giac's
+//! `string(…)` decoded into primitives (kind, attribute word, legend, runs
+//! of samples) and view equations, ours read through the `Graphic`
+//! expression, never through our printed text. Uniform rows (`xstep`,
+//! `nstep`, `tstep`) compare sample by sample; the departure rows check
+//! ours only (C0044), each naming its class of §9.
 
 use cas_core::{Expr, Symbol, View};
 use cas_giac::{Giac, ours};
@@ -20,11 +20,33 @@ fn giac() -> Option<&'static Giac> {
 /// A sample of giac's: `(re, im)`, `infinity` read as `f64::INFINITY`.
 type Sample = (f64, f64);
 
+/// The fill bit of an attribute word.
+const FILL: i64 = 1 << 30;
+
+/// A view equation of giac's: `axes=3` as `("axes", [3])`,
+/// `gl_y=((-1.0) .. 1.0)` as `("gl_y", [-1, 1])`.
+type Equation = (String, Vec<f64>);
+
+/// `name=value` or `name=(a .. b)`, parentheses dropped.
+fn equation(text: &str) -> Result<Equation, String> {
+    let (name, value) = text
+        .split_once('=')
+        .ok_or_else(|| format!("not an equation: {text:?}"))?;
+    let value = value.replace(['(', ')'], "");
+    let values = value
+        .split("..")
+        .map(|v| number(v.trim()))
+        .collect::<Result<Vec<f64>, String>>()?;
+    Ok((name.trim().to_owned(), values))
+}
+
 /// One primitive of giac's printed form.
 #[derive(Debug)]
 struct Primitive {
-    /// `curve`, `group` (a segment or polyline), `line`, `vector` or
-    /// `point`.
+    /// `curve`, `group` (a segment or polyline), `polygon` (a filled
+    /// `group` closed by repeating its first point, the repeat dropped),
+    /// `line` (two points an infinite line, more a polyline), `vector`,
+    /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`).
     kind: &'static str,
     /// The attribute word, `--2147483648` read as `2^31`.
     attr: i64,
@@ -178,6 +200,7 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     let [object, attr, rest @ ..] = items else {
         return Err(format!("pnt without attribute: {items:?}"));
     };
+    let labelled = matches!(attr, Node::Call("", parts) if parts.len() > 1);
     let (attr, mut legend_text) = match attr {
         Node::Atom(a) => (word(a)?, String::new()),
         // `[word, legend, legend]` (legend(1+i,"A",quadrant2)).
@@ -202,9 +225,22 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             },
             _ => return Err(format!("curve: {inner:?}")),
         },
+        // A filled group whose last point repeats its first: a polygon
+        // (plotspectrum's bars), closed implicitly as ours.
+        Node::Call("group", points)
+            if attr & FILL != 0
+                && points.len() > 3
+                && matches!((&points[0], points.last()),
+                    (Node::Atom(a), Some(Node::Atom(b))) if a == b) =>
+        {
+            let mut run = samples(points)?;
+            run.pop();
+            ("polygon", String::new(), run)
+        }
         Node::Call("group", points) => ("group", String::new(), samples(points)?),
         Node::Call("line", points) => ("line", String::new(), samples(points)?),
         Node::Call("vector", points) => ("vector", String::new(), samples(points)?),
+        Node::Atom(p) if labelled => ("label", String::new(), vec![sample(p)?]),
         Node::Atom(p) => ("point", String::new(), vec![sample(p)?]),
         Node::Call(..) => return Err(format!("object: {object:?}")),
     };
@@ -217,12 +253,12 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     })
 }
 
-/// giac's primitives in its printed `string(…)`: quotes removed, doubled
-/// quotes undone; one `pnt(pnt[…])`, a list of them, or several cut by
-/// commas; the `gl_* = …` equations of a list skipped (§2.4: the view is
-/// ours). The runs of one curve, printed as consecutive curves of the same
+/// giac's primitives and view equations in its printed `string(…)`: quotes
+/// removed, doubled quotes undone; one `pnt(pnt[…])`, a list of them, or
+/// several cut by commas; the equations (`axes=3`, `gl_x=(0.0 .. 1.0)`)
+/// apart. The runs of one curve, printed as consecutive curves of the same
 /// function and attribute, are joined.
-fn primitives(printed: &str) -> Result<Vec<Primitive>, String> {
+fn primitives(printed: &str) -> Result<(Vec<Primitive>, Vec<Equation>), String> {
     let text = printed
         .strip_prefix('"')
         .and_then(|t| t.strip_suffix('"'))
@@ -233,9 +269,10 @@ fn primitives(printed: &str) -> Result<Vec<Primitive>, String> {
         _ => split(&text),
     };
     let mut found: Vec<Primitive> = Vec::new();
+    let mut view = Vec::new();
     for item in items {
         match node(item) {
-            Node::Atom(a) if a.contains('=') => {}
+            Node::Atom(a) if a.contains('=') => view.push(equation(a)?),
             Node::Call("pnt", inner) => match &inner[..] {
                 [Node::Call("pnt", parts)] => {
                     let p = primitive(parts)?;
@@ -257,7 +294,7 @@ fn primitives(printed: &str) -> Result<Vec<Primitive>, String> {
             other => return Err(format!("not a primitive: {other:?}")),
         }
     }
-    Ok(found)
+    Ok((found, view))
 }
 
 /// One part of our sample: the ball's midpoint and radius as doubles (a
@@ -271,9 +308,15 @@ struct Part {
 /// Our sample: `(re, im)`.
 type Point = (Part, Part);
 
-/// Our curve: `GraphicCurve[attr, legend, runs]`.
+/// Our item: `GraphicCurve[attr, legend, runs]` (kind `curve`), or a
+/// primitive's points as one run: `GraphicSegment`, `GraphicLine`,
+/// `GraphicVector[attr, legend, z1, z2]` (`segment`, `line`, `vector`),
+/// `GraphicPoint[attr, legend, z]` (`point`), `GraphicText[attr, text, z]`
+/// (`text`, the text as legend), `GraphicPolygon[attr, legend, {z…}]`
+/// (`polygon`).
 #[derive(Debug)]
-struct Curve {
+struct Item {
+    kind: &'static str,
     attr: i64,
     legend: String,
     runs: Vec<Vec<Point>>,
@@ -298,17 +341,34 @@ fn point(z: &Expr) -> Result<Point, String> {
     }
 }
 
-/// Our `Graphic[command, view, items]`: its view and curves.
-fn graphic(input: &str) -> Result<(Expr, Vec<Curve>), String> {
+/// The points of `zs`.
+fn points(zs: &[Expr]) -> Result<Vec<Point>, String> {
+    zs.iter().map(point).collect()
+}
+
+/// Our `Graphic[command, view, items]`: its view and items.
+fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
     let g = ours(input).map_err(|e| format!("ours: {e}"))?;
     if g.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC) || g.args().len() != 3 {
         return Err(format!("not a graphic: {g:?}"));
     }
-    let mut curves = Vec::new();
+    let mut items = Vec::new();
     for item in g.args()[2].args() {
         let args = item.args();
-        if item.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC_CURVE) || args.len() != 3 {
-            return Err(format!("not a curve: {item:?}"));
+        let head = item.head().and_then(Expr::as_symbol);
+        let kind = match head {
+            Some(Symbol::GRAPHIC_CURVE) => "curve",
+            Some(Symbol::GRAPHIC_SEGMENT) => "segment",
+            Some(Symbol::GRAPHIC_LINE) => "line",
+            Some(Symbol::GRAPHIC_VECTOR) => "vector",
+            Some(Symbol::GRAPHIC_POINT) => "point",
+            Some(Symbol::GRAPHIC_TEXT) => "text",
+            Some(Symbol::GRAPHIC_POLYGON) => "polygon",
+            _ => return Err(format!("not an item: {item:?}")),
+        };
+        let one = matches!(kind, "curve" | "point" | "text" | "polygon");
+        if args.len() < 3 || (one && args.len() != 3) {
+            return Err(format!("{kind}: {item:?}"));
         }
         let attr = args[0]
             .as_i64()
@@ -317,14 +377,80 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Curve>), String> {
             .as_str()
             .ok_or_else(|| format!("legend: {:?}", args[1]))?
             .to_owned();
-        let runs = args[2]
-            .args()
-            .iter()
-            .map(|run| run.args().iter().map(point).collect())
-            .collect::<Result<Vec<Vec<Point>>, String>>()?;
-        curves.push(Curve { attr, legend, runs });
+        let runs = match kind {
+            "curve" => args[2]
+                .args()
+                .iter()
+                .map(|run| points(run.args()))
+                .collect::<Result<Vec<Vec<Point>>, String>>()?,
+            "polygon" => vec![points(args[2].args())?],
+            _ => vec![points(&args[2..])?],
+        };
+        items.push(Item {
+            kind,
+            attr,
+            legend,
+            runs,
+        });
     }
-    Ok((g.args()[1].clone(), curves))
+    Ok((g.args()[1].clone(), items))
+}
+
+/// A view value of ours as a part: a ball, or an integer.
+fn value(e: &Expr) -> Option<Part> {
+    if let View::Ball(b) = e.view() {
+        return Some(part!(b));
+    }
+    let n = i32::try_from(e.as_i64()?).ok()?;
+    Some(Part {
+        mid: f64::from(n),
+        rad: 0.0,
+    })
+}
+
+/// Our view equation named as giac prints it (`gl_x`, `gl_y`, `axes`).
+fn view_entry<'a>(view: &'a Expr, name: &str) -> Option<&'a Expr> {
+    let symbol = match name {
+        "gl_x" => Symbol::GL_X,
+        "gl_y" => Symbol::GL_Y,
+        "axes" => Symbol::AXES,
+        _ => return None,
+    };
+    view.args().iter().find_map(|e| match e.args() {
+        [lhs, rhs]
+            if e.head().and_then(Expr::as_symbol) == Some(Symbol::EQUATION)
+                && lhs.as_symbol() == Some(symbol) =>
+        {
+            Some(rhs)
+        }
+        _ => None,
+    })
+}
+
+/// What differs between giac's view equations and ours.
+fn view_differences(theirs: &[Equation], view: &Expr) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for (name, values) in theirs {
+        let Some(rhs) = view_entry(view, name) else {
+            wrong.push(format!("no {name} in our view, giac's {values:?}"));
+            continue;
+        };
+        let mine: Vec<Option<Part>> = if rhs.head().and_then(Expr::as_symbol) == Some(Symbol::RANGE)
+        {
+            rhs.args().iter().map(value).collect()
+        } else {
+            vec![value(rhs)]
+        };
+        let agree = mine.len() == values.len()
+            && values
+                .iter()
+                .zip(&mine)
+                .all(|(&g, m)| m.is_some_and(|m| agrees(g, m)));
+        if !agree {
+            wrong.push(format!("{name} {rhs:?}, giac's {values:?}"));
+        }
+    }
+    wrong
 }
 
 /// giac's 12-digit `g` inside our ball widened by `5e-12·max(1, |g|)`
@@ -336,58 +462,80 @@ fn agrees(g: f64, p: Part) -> bool {
     (g - p.mid).abs() <= p.rad + 5e-12 * g.abs().max(1.0)
 }
 
-/// What differs between giac's primitives and our curves, by §9: kind, run
+/// Whether giac's primitive is drawn as our item: the same kind, or giac's
+/// two-point `group` as our segment, its `group` or longer `line` (a
+/// polyline: plotlist, plotwav, plotseq's cobweb) as our one-run curve, its
+/// label as our text.
+fn same_kind(theirs: &Primitive, mine: &Item) -> bool {
+    let points: usize = theirs.runs.iter().map(Vec::len).sum();
+    match (theirs.kind, mine.kind) {
+        ("group", "segment") | ("line", "line") => points == 2,
+        ("group" | "line", "curve") => mine.runs.len() == 1,
+        ("label", "text") => true,
+        (giac, ours) => giac == ours && giac != "group",
+    }
+}
+
+/// What differs between giac's primitives and our items, by §9: kind, run
 /// structure, attribute, legend, samples by parts (C0010).
-fn differences(theirs: &[Primitive], mine: &[Curve]) -> Vec<String> {
+fn differences(theirs: &[Primitive], mine: &[Item]) -> Vec<String> {
     if theirs.len() != mine.len() {
-        return vec![format!("{} curves, giac's {}", mine.len(), theirs.len())];
+        return vec![format!("{} items, giac's {}", mine.len(), theirs.len())];
     }
     let mut wrong = Vec::new();
     for (k, (t, m)) in theirs.iter().zip(mine).enumerate() {
-        if t.kind != "curve" {
-            wrong.push(format!("curve {k}: giac's is a {}", t.kind));
+        if !same_kind(t, m) {
+            wrong.push(format!("item {k}: {}, giac's {}", m.kind, t.kind));
         }
         if t.attr != m.attr {
-            wrong.push(format!("curve {k}: attr {}, giac's {}", m.attr, t.attr));
+            wrong.push(format!("item {k}: attr {}, giac's {}", m.attr, t.attr));
         }
         if t.legend != m.legend {
             wrong.push(format!(
-                "curve {k}: legend {:?}, giac's {:?}",
+                "item {k}: legend {:?}, giac's {:?}",
                 m.legend, t.legend
             ));
         }
         let tl: Vec<usize> = t.runs.iter().map(Vec::len).collect();
         let ml: Vec<usize> = m.runs.iter().map(Vec::len).collect();
         if tl != ml {
-            wrong.push(format!("curve {k}: runs {ml:?}, giac's {tl:?}"));
+            wrong.push(format!("item {k}: runs {ml:?}, giac's {tl:?}"));
             continue;
         }
         for (g, o) in t.runs.iter().flatten().zip(m.runs.iter().flatten()) {
             if !agrees(g.0, o.0) || !agrees(g.1, o.1) {
-                wrong.push(format!("curve {k}: sample {o:?}, giac's {g:?}"));
+                wrong.push(format!("item {k}: sample {o:?}, giac's {g:?}"));
             }
         }
     }
     wrong
 }
 
-/// One uniform row: giac's primitives, their run lengths as probed, and
-/// ours against them.
-fn compare(giac: &Giac, input: &str, probed: &[&[usize]]) -> Result<(), String> {
+/// giac's primitives and view equations for `input`.
+fn answer(giac: &Giac, input: &str) -> Result<(Vec<Primitive>, Vec<Equation>), String> {
     let printed = giac
         .eval(&format!("string({input})"))
         .map_err(|e| format!("giac: {e}"))?;
-    let theirs = primitives(&printed).map_err(|e| format!("giac's {printed}: {e}"))?;
+    primitives(&printed).map_err(|e| format!("giac's {printed}: {e}"))
+}
+
+/// One uniform row from item `from` on (both sides): giac's primitives,
+/// their run lengths as probed (`[]`: not recorded, a paper's), ours
+/// against them, and giac's view equations against ours.
+fn compare(giac: &Giac, input: &str, probed: &[&[usize]], from: usize) -> Result<(), String> {
+    let (theirs, equations) = answer(giac, input)?;
+    let theirs = theirs.get(from..).unwrap_or_default();
     let lengths: Vec<Vec<usize>> = theirs
         .iter()
         .map(|p| p.runs.iter().map(Vec::len).collect())
         .collect();
     let mut wrong = Vec::new();
-    if lengths != probed {
+    if !probed.is_empty() && lengths != probed {
         wrong.push(format!("giac's runs {lengths:?}, probed {probed:?}"));
     }
-    let (_, mine) = graphic(input)?;
-    wrong.extend(differences(&theirs, &mine));
+    let (view, mine) = graphic(input)?;
+    wrong.extend(differences(theirs, mine.get(from..).unwrap_or_default()));
+    wrong.extend(view_differences(&equations, &view));
     if wrong.is_empty() {
         Ok(())
     } else {
@@ -395,15 +543,20 @@ fn compare(giac: &Giac, input: &str, probed: &[&[usize]]) -> Result<(), String> 
     }
 }
 
-/// Each `(input, giac's run lengths per curve)` against giac (C0040).
+/// Each `(input, giac's run lengths per item)` against giac (C0040).
 fn check(rows: &[(&str, &[&[usize]])]) {
+    check_from(0, rows);
+}
+
+/// [`check`] from item `from` on.
+fn check_from(from: usize, rows: &[(&str, &[&[usize]])]) {
     let Some(giac) = giac() else {
         return;
     };
     let wrong: Vec<String> = rows
         .iter()
         .filter_map(|(input, probed)| {
-            compare(giac, input, probed)
+            compare(giac, input, probed, from)
                 .err()
                 .map(|e| format!("{input}: {e}"))
         })
@@ -462,17 +615,17 @@ fn grid(lo: f64, hi: f64, h: f64) -> Vec<f64> {
 }
 
 /// The single curve of `input`, or why not.
-fn one_curve(input: &str) -> Result<(Expr, Curve), String> {
+fn one_curve(input: &str) -> Result<(Expr, Item), String> {
     let (view, mut curves) = graphic(input)?;
-    if curves.len() != 1 {
-        return Err(format!("{} curves", curves.len()));
+    if curves.len() != 1 || curves[0].kind != "curve" {
+        return Err(format!("not one curve: {curves:?}"));
     }
     Ok((view, curves.remove(0)))
 }
 
 /// Our abscissas, one run after the other, against giac's grid, and every
 /// ordinate `f(x)` and finite.
-fn on_grid(curve: &Curve, grid: &[f64], f: fn(f64) -> f64, wrong: &mut Vec<String>) {
+fn on_grid(curve: &Item, grid: &[f64], f: fn(f64) -> f64, wrong: &mut Vec<String>) {
     let points: Vec<&Point> = curve.runs.iter().flatten().collect();
     if points.len() != grid.len() {
         wrong.push(format!("{} samples, the grid {}", points.len(), grid.len()));
@@ -705,6 +858,554 @@ fn adaptive_defaults() {
                     }
                 }
             }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Parametric and polar curves on `tstep`/`nstep` (CAS-722, §2.1;
+/// crates/cas-core/proto/plot p1.out:9-11, p5.out:2-18, p6.out:15):
+/// giac keeps the given `tstep` (`0.3` over `0 .. 1` ends at `0.9`, C0162),
+/// drops a sample off the plane (`1/t` at 0: two runs), splits `z(t)` into
+/// its parts (`t+i*sqrt(t)` at -1 is `-2`); every alias once.
+#[test]
+fn parametric() {
+    check(&[
+        ("plotparam([cos(t),sin(t)],t=0..pi,tstep=pi/2)", &[&[3]]),
+        ("plotparam(cos(t)+i*sin(t),t=0..pi,tstep=pi/2)", &[&[3]]),
+        ("plotpolar(1,t=0..pi,tstep=pi/2)", &[&[3]]),
+        ("plotparam(cos(t)+i*sin(t),t=0..1,tstep=0.25)", &[&[5]]),
+        ("plotparam([t,1/t],t=-1..1,tstep=0.5)", &[&[2, 2]]),
+        ("plotparam(t+i*sqrt(t),t=-1..1,tstep=0.5)", &[&[5]]),
+        ("plotparam([t,t^2],t=0..1,nstep=4)", &[&[5]]),
+        ("plotparam([cos(t),sin(t)],t,0,pi,tstep=pi/2)", &[&[3]]),
+        ("paramplot([t,t^2],t=0..1,tstep=0.5)", &[&[3]]),
+        ("DrawParm([t,t^2],t=0..1,tstep=0.5)", &[&[3]]),
+        ("plotparam(t^2,t=0..1,tstep=0.5)", &[&[3]]),
+        ("plotpolar(sin(2*x),x,0,pi,tstep=0.5)", &[&[7]]),
+        ("plotpolar(1/t,t=-1..1,tstep=0.5)", &[&[2, 2]]),
+        ("polarplot(t,t=0..1,tstep=0.5)", &[&[3]]),
+        ("DrawPol(t,t=0..1,tstep=0.5)", &[&[3]]),
+        ("plotpolar(t,t=0..3,tstep=1)", &[&[4]]),
+        ("plotparam([t,t^2],t=0..1,tstep=0.3)", &[&[4]]),
+    ]);
+}
+
+/// `bezier(…, plot)` at its default `tstep = 0.01`, 101 samples (p1.out:15,
+/// p5.out:37-38; giac's curve head has 8 slots, the 7th the curve or
+/// `[x(t), y(t)]`); `plotlist` and `listplot`, a polyline `group` of giac's
+/// against our one-run curve (p1.out:12-13, p5.out:21-23).
+#[test]
+fn bezier_and_lists() {
+    check(&[
+        ("bezier(1,1+i,2+i,3-i,plot)", &[&[101]]),
+        ("bezier(0,1,plot)", &[&[101]]),
+        ("bezier([0,0],[1,1],[2,0],plot)", &[&[101]]),
+        ("plotlist([1,4,9])", &[&[3]]),
+        ("plotlist([[0,1],[1,2],[2,0]])", &[&[3]]),
+        ("plotlist([1,13],[2,10],[3,15])", &[&[3]]),
+        ("listplot([[0,13],[2,10],[4,15]])", &[&[3]]),
+        ("plotlist([1,i,2])", &[&[3]]),
+    ]);
+}
+
+/// `Line` (giac's two-point `group`, our segment) and `LineHorz`,
+/// `LineVert` (giac's `line[z1,z2]`, ours) (p4.out:10-11,
+/// p5.out:39,43-44); the papers whose item count stays put when the angle,
+/// its tangent and an irrational step move by giac's evalf error (C0163; a
+/// Python model of lines.rs perturbed by 1e-14): `grid_paper`,
+/// `triangle_paper`, `line_paper` at a right angle, `dot_paper` (p4.out:20,
+/// p5.out:51,53-56, p6.out:11, 424 items).
+#[test]
+fn lines_and_papers() {
+    check(&[
+        ("LineHorz(1)", &[&[2]]),
+        ("LineVert(1)", &[&[2]]),
+        ("Line(-1,-2,1,2)", &[&[2]]),
+        ("LineHorz(-1)", &[&[2]]),
+        ("LineVert(2)", &[&[2]]),
+        ("grid_paper(1,pi/3,sqrt(3)/2,x=-1..1,y=-1..1)", &[]),
+        ("triangle_paper(1,pi/3,sqrt(3)/2,x=-1..1,y=-1..1)", &[]),
+        ("grid_paper(0.5,3*pi/4,0.5,x=0..1,y=0..1)", &[]),
+        ("line_paper(0.5,pi/2,x=0..1,y=0..1)", &[]),
+        ("dot_paper(1,pi/2,1,x=0..2,y=0..2)", &[]),
+        ("dot_paper()", &[]),
+        ("dot_paper(1,pi/3,1,x=0..1,y=0..1)", &[]),
+    ]);
+}
+
+/// `plotseq` and `seqplot` from the second item on (p5.out:28-31,
+/// p6.out:7-10): the diagonal `line[a+i*a, b+i*b]`, the cobweb (giac's
+/// longer `line`, attribute 248, our one-run curve) and the arrow `vector`
+/// (attribute 4194552); the curve, item 1, is [`sequence_curves`]'s.
+#[test]
+fn sequences() {
+    check_from(
+        1,
+        &[
+            ("plotseq(sqrt(2+x),6.0,5)", &[&[2], &[11], &[2]]),
+            ("plotseq(sqrt(2+t),t=6,5)", &[&[2], &[11], &[2]]),
+            ("plotseq(sqrt(2+x),x=[6,1,7],5)", &[&[2], &[11], &[2]]),
+            ("seqplot(cos(x),x=[0,-1,1],2)", &[&[2], &[5], &[2]]),
+            ("plotseq(cos(x),x,0,3)", &[&[2], &[7], &[2]]),
+            ("plotseq(cos(x),x=0)", &[&[2], &[21], &[2]]),
+            ("plotseq(x/2,x=[1,-1,2],2)", &[&[2], &[5], &[2]]),
+            ("plotseq(x^2,x=2,3)", &[&[2], &[7], &[2]]),
+        ],
+    );
+}
+
+/// `plotwav` of clips no longer than its width (p5.out:57-60): giac's
+/// polyline `group` (216) against our one-run curve, the separator (giac's
+/// two-point `group`, our segment), the labels `L` and `R` (giac's labelled
+/// points, our texts); and `plotspectrum` (p5.out:61,64, p6.out:1-5): the
+/// bars, giac's filled closed `group`s against our polygons, by DFT
+/// (`len < 2·bins`) or `stft`. The view equations giac prints (`axes`,
+/// `gl_x`, `gl_y`) against ours.
+#[test]
+fn sound_clips() {
+    /// A bar: four points.
+    const BAR: &[usize] = &[4];
+    let wave = "createwav(seq(sin(k/10.),k,0,999),samplerate=1000)";
+    let long = "createwav(seq(sin(k/10.),k,0,2047),samplerate=1000)";
+    let rows: Vec<(String, &[&[usize]])> = vec![
+        (
+            "plotwav(createwav([0,0.5,1,-0.5],samplerate=4))".to_owned(),
+            &[&[4]],
+        ),
+        (
+            "plotwav(createwav([[0,0.5,1,-0.5],[1,0,0,1]],samplerate=4))".to_owned(),
+            &[&[4], &[2], &[4], &[1], &[1]],
+        ),
+        (
+            "plotwav(createwav([0,0.5,1,-0.5,0,0.25],samplerate=4),range=[1,3])".to_owned(),
+            &[&[2]],
+        ),
+        (
+            "plotwav(createwav([0,0.5,1,-0.5,0,0.25],samplerate=4),range=0.25..1.0)".to_owned(),
+            &[&[3]],
+        ),
+        (
+            "plotspectrum(createwav([0,0.5,1,-0.5],samplerate=4))".to_owned(),
+            &[&[4], &[4]],
+        ),
+        (format!("plotspectrum({wave})"), &[BAR; 5]),
+        (format!("plotspectrum({long})"), &[BAR; 4]),
+        (format!("plotspectrum({wave},[10,100])"), &[BAR; 5]),
+        (
+            format!("plotspectrum({wave},frequencies=10..100)"),
+            &[BAR; 5],
+        ),
+        (format!("plotspectrum({long},bins=256)"), &[BAR; 6]),
+        (
+            "plotspectrum(createwav([[0,0.5,1,-0.5],[1,0,0,1]],samplerate=4))".to_owned(),
+            &[&[4]],
+        ),
+    ];
+    let rows: Vec<(&str, &[&[usize]])> = rows.iter().map(|(s, p)| (s.as_str(), *p)).collect();
+    check(&rows);
+}
+
+/// `n` as a double.
+fn float(n: usize) -> f64 {
+    f64::from(u32::try_from(n).expect("a small count"))
+}
+
+/// Class 1, jump splits (§9): giac's jump test splits `t*exp(i*t)` where
+/// `|z|` grows (p5.out:19-20: runs 5, 2, 2 and 4, 1); ours has no jump to
+/// split at: one run holding every giac sample, in order.
+#[test]
+fn polar_jump_splits() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let rows = [
+        "plotpolar(t,t=0..2*pi,tstep=pi/4)",
+        "plotpolar(t,t=0..4,tstep=1)",
+    ];
+    let failures = rows
+        .iter()
+        .map(|&input| {
+            let mut wrong = Vec::new();
+            match (answer(giac, input), one_curve(input)) {
+                (Err(e), _) | (_, Err(e)) => wrong.push(e),
+                (Ok((theirs, _)), Ok((_, curve))) => {
+                    let samples: Vec<Sample> = theirs
+                        .iter()
+                        .flat_map(|p| p.runs.iter().flatten().copied())
+                        .collect();
+                    let run: Vec<&Point> = curve.runs.iter().flatten().collect();
+                    if curve.runs.len() != 1 || run.len() != samples.len() {
+                        let lengths: Vec<usize> = curve.runs.iter().map(Vec::len).collect();
+                        wrong.push(format!(
+                            "runs {lengths:?}, giac's {} samples",
+                            samples.len()
+                        ));
+                    } else {
+                        for (g, o) in samples.iter().zip(run) {
+                            if !agrees(g.0, o.0) || !agrees(g.1, o.1) {
+                                wrong.push(format!("sample {o:?}, giac's {g:?}"));
+                            }
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Class 4, adaptive defaults (§2.2, §9): no step option; giac steps
+/// `t = -6 .. 6` uniformly, 402 samples (p5.out:1,17). Ours: one run of
+/// 101 to 2001 samples from `t = -6` to `t = 6`, every one on the unit
+/// circle.
+#[test]
+fn parametric_adaptive() {
+    let rows = ["plotparam([cos(t),sin(t)],t)", "plotpolar(1,t)"];
+    let failures = rows
+        .iter()
+        .map(|&input| {
+            let mut wrong = Vec::new();
+            match one_curve(input) {
+                Err(e) => wrong.push(e),
+                Ok((_, curve)) => {
+                    let run: Vec<&Point> = curve.runs.iter().flatten().collect();
+                    if curve.runs.len() != 1 || !(101..=2001).contains(&run.len()) {
+                        let lengths: Vec<usize> = curve.runs.iter().map(Vec::len).collect();
+                        wrong.push(format!("runs {lengths:?}"));
+                    }
+                    let at = |t: f64, z: Option<&&Point>| {
+                        z.is_some_and(|z| agrees(t.cos(), z.0) && agrees(t.sin(), z.1))
+                    };
+                    if !at(-6.0, run.first()) || !at(6.0, run.last()) {
+                        wrong.push(format!("ends {:?}, {:?}", run.first(), run.last()));
+                    }
+                    for z in &run {
+                        if (z.0.mid.hypot(z.1.mid) - 1.0).abs() > 1e-12 {
+                            wrong.push(format!("off the circle: {z:?}"));
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// `plotseq`'s curve, item 1 (p5.out:28-31, p6.out:7-10). Class 4,
+/// adaptive (§2.2): giac steps the window uniformly, 402 samples; class 2,
+/// linear to segment (§2.5): `x/2` giac answers `group[-1.0-0.5*i,2.0+i]`.
+/// Ours: one run, at most 2001 samples, increasing abscissas from giac's
+/// first sample's to its last's, `f` at every one.
+#[test]
+fn sequence_curves() {
+    type Row = (&'static str, fn(f64) -> f64);
+    let Some(giac) = giac() else {
+        return;
+    };
+    let rows: [Row; 8] = [
+        ("plotseq(sqrt(2+x),6.0,5)", |x| (2.0 + x).sqrt()),
+        ("plotseq(sqrt(2+t),t=6,5)", |x| (2.0 + x).sqrt()),
+        ("plotseq(sqrt(2+x),x=[6,1,7],5)", |x| (2.0 + x).sqrt()),
+        ("seqplot(cos(x),x=[0,-1,1],2)", f64::cos),
+        ("plotseq(cos(x),x,0,3)", f64::cos),
+        ("plotseq(cos(x),x=0)", f64::cos),
+        ("plotseq(x^2,x=2,3)", |x| x * x),
+        ("plotseq(x/2,x=[1,-1,2],2)", |x| x / 2.0),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, f)| {
+            let mut wrong = Vec::new();
+            match (answer(giac, input), graphic(input)) {
+                (Err(e), _) | (_, Err(e)) => wrong.push(e),
+                (Ok((theirs, _)), Ok((_, mine))) => {
+                    let ends = theirs.first().map(|p| {
+                        let s: Vec<&Sample> = p.runs.iter().flatten().collect();
+                        (s.first().map(|s| s.0), s.last().map(|s| s.0))
+                    });
+                    match (mine.first(), ends) {
+                        (Some(curve), Some((Some(lo), Some(hi)))) if curve.kind == "curve" => {
+                            let run: Vec<&Point> = curve.runs.iter().flatten().collect();
+                            if curve.runs.len() != 1 || run.len() > 2001 || curve.attr != 56 {
+                                wrong.push(format!(
+                                    "{} runs, {} samples, attr {}",
+                                    curve.runs.len(),
+                                    run.len(),
+                                    curve.attr
+                                ));
+                            }
+                            let (first, last) = (run.first(), run.last());
+                            if !first.is_some_and(|z| agrees(lo, z.0))
+                                || !last.is_some_and(|z| agrees(hi, z.0))
+                            {
+                                wrong.push(format!("ends {first:?}, {last:?}, giac's {lo}, {hi}"));
+                            }
+                            if !run.windows(2).all(|w| w[0].0.mid < w[1].0.mid) {
+                                wrong.push("abscissas not increasing".to_owned());
+                            }
+                            for z in &run {
+                                if !agrees(f(z.0.mid), z.1) {
+                                    wrong.push(format!("{:?} at {:?}", z.1, z.0));
+                                }
+                            }
+                        }
+                        _ => wrong.push(format!(
+                            "item 1: {:?}, giac's {:?}",
+                            mine.first(),
+                            theirs.first()
+                        )),
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// The Bézier curve through `controls` at `t`, by de Casteljau.
+fn bezier_at(controls: &[Sample], t: f64) -> Sample {
+    let mut p = controls.to_vec();
+    while p.len() > 1 {
+        p = p
+            .windows(2)
+            .map(|w| {
+                (
+                    (1.0 - t) * w[0].0 + t * w[1].0,
+                    (1.0 - t) * w[0].1 + t * w[1].1,
+                )
+            })
+            .collect();
+    }
+    p[0]
+}
+
+/// `bezier` departures (C0162): giac ignores `tstep` and `nstep` (101
+/// samples, p5.out:35-36, p6.out:14) and answers a `Bezier(group[…])`
+/// object without `plot` (p5.out:34); ours honours the step (`n + 1`
+/// samples, `t` accumulated by `h`) and draws without `plot` at `h = 0.01`.
+/// Ours: one run, every sample on the curve at its `t`.
+#[test]
+fn bezier_departures() {
+    let cubic: &[Sample] = &[(1.0, 0.0), (1.0, 1.0), (2.0, 1.0), (3.0, -1.0)];
+    let segment: &[Sample] = &[(1.0, 0.0), (2.0, 1.0)];
+    let rows: [(&str, &[Sample], f64, usize); 4] = [
+        ("bezier(1,1+i,2+i,3-i)", cubic, 0.01, 100),
+        ("bezier(1,1+i,2+i,3-i,plot,tstep=0.25)", cubic, 0.25, 4),
+        ("bezier(1,1+i,2+i,3-i,plot,nstep=4)", cubic, 0.25, 4),
+        ("bezier(1,2+i,plot,tstep=0.5)", segment, 0.5, 2),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, controls, h, n)| {
+            let mut wrong = Vec::new();
+            match one_curve(input) {
+                Err(e) => wrong.push(e),
+                Ok((_, curve)) => {
+                    let run: Vec<&Point> = curve.runs.iter().flatten().collect();
+                    if curve.runs.len() != 1 || run.len() != n + 1 {
+                        let lengths: Vec<usize> = curve.runs.iter().map(Vec::len).collect();
+                        wrong.push(format!("runs {lengths:?}, {} samples expected", n + 1));
+                    }
+                    let mut t = 0.0;
+                    for z in &run {
+                        let b = bezier_at(controls, t);
+                        if !agrees(b.0, z.0) || !agrees(b.1, z.1) {
+                            wrong.push(format!("{z:?} at t = {t}, the curve {b:?}"));
+                        }
+                        t += h;
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Paper departures (C0163). Counts that flip with one ulp of the angle or
+/// a step: `dot_paper(1,pi/3,sqrt(3)/2,…)` (giac 10 items, a correctly
+/// rounded `pi/3` 11) and `line_paper(0.4,pi/3,…)` (giac 13, ours 12).
+/// `grid_paper(1)`: giac reads a lone argument as none (`ux = 0.5`, 46
+/// items, p6.out:12), ours as `ux = 1`: 21 horizontal lines, the frame, 11
+/// vertical lines. Ours: the kinds and attribute of the paper, every point
+/// in the window, the view the window, the count where it is ours to fix.
+#[test]
+fn paper_departures() {
+    type Row = (
+        &'static str,
+        &'static [&'static str],
+        i64,
+        f64,
+        Option<usize>,
+    );
+    let rows: [Row; 3] = [
+        (
+            "dot_paper(1,pi/3,sqrt(3)/2,x=-1..1,y=-1..1)",
+            &["segment", "point"],
+            235_405_368,
+            1.0,
+            None,
+        ),
+        (
+            "line_paper(0.4,pi/3,x=-1..1,y=-1..1)",
+            &["segment"],
+            56,
+            1.0,
+            None,
+        ),
+        ("grid_paper(1)", &["segment"], 56, 5.0, Some(36)),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, kinds, attr, side, count)| {
+            let mut wrong = Vec::new();
+            match graphic(input) {
+                Err(e) => wrong.push(e),
+                Ok((view, items)) => {
+                    if count.is_some_and(|c| c != items.len()) {
+                        wrong.push(format!("{} items", items.len()));
+                    }
+                    for item in &items {
+                        if !kinds.contains(&item.kind) || item.attr != attr {
+                            wrong.push(format!("{} attr {}", item.kind, item.attr));
+                        }
+                        for z in item.runs.iter().flatten() {
+                            if z.0.mid.abs() > side + 1e-12 || z.1.mid.abs() > side + 1e-12 {
+                                wrong.push(format!("outside the window: {z:?}"));
+                            }
+                        }
+                    }
+                    let window = [
+                        ("gl_x".to_owned(), vec![-side, side]),
+                        ("gl_y".to_owned(), vec![-side, side]),
+                    ];
+                    wrong.extend(view_differences(&window, &view));
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// `floor(x)` of a small `x ≥ 0`.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "x ≥ 0 and small"
+)]
+fn floor(x: f64) -> usize {
+    x.floor() as usize
+}
+
+/// `plotwav` departure: a clip longer than its width (500 columns, or
+/// `floor(dur/tstep + .5)`; p5.out:63, p6.out:6). giac draws three bands
+/// per column, dozens of items; ours one filled polygon (216 with the fill
+/// bit), the envelope through each column's maximum left to right then its
+/// minimum right to left, column `i` at `i·dur/width`. Ours: that polygon,
+/// every sample of column `i` (`floor(i·sc) .. floor((i+1)·sc)`, `sc =
+/// len/width`) between its two points within two 16-bit codes, the view
+/// `gl_x = 0 .. dur`. A sample is the input as `createwav` stores it: its
+/// peak at −1 dBFS, code `k` decoded `k/32768` (giac's: `0.5` of
+/// `[0,0.5,1,-0.5]` reads `0.445617675781`, p5.out:57).
+#[test]
+fn wav_envelopes() {
+    let sines: Vec<f64> = (0..1000).map(|k| (float(k) / 10.0).sin()).collect();
+    let short = [0.0, 0.5, 1.0, -0.5, 0.0, 0.25];
+    let rows: [(&str, &[f64], f64, usize); 2] = [
+        (
+            "plotwav(createwav(seq(sin(k/10.),k,0,999),samplerate=1000))",
+            &sines,
+            1000.0,
+            500,
+        ),
+        (
+            "plotwav(createwav([0,0.5,1,-0.5,0,0.25],samplerate=4),tstep=0.5)",
+            &short,
+            4.0,
+            3,
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, samples, rate, width)| {
+            let mut wrong = Vec::new();
+            match graphic(input) {
+                Err(e) => wrong.push(e),
+                Ok((view, items)) => {
+                    let dur = float(samples.len()) / rate;
+                    envelope(&items, samples, dur, width, &mut wrong);
+                    let window = [("gl_x".to_owned(), vec![0.0, dur])];
+                    wrong.extend(view_differences(&window, &view));
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// The checks of [`wav_envelopes`] on our items.
+fn envelope(items: &[Item], samples: &[f64], dur: f64, width: usize, wrong: &mut Vec<String>) {
+    const QUANTUM: f64 = 1.0 / 16384.0;
+    /// plotwav's colour.
+    const WAVE: i64 = 0xd8;
+    let polygon = match items {
+        [p] if p.kind == "polygon" && p.attr == WAVE | FILL && p.runs.len() == 1 => &p.runs[0],
+        _ => {
+            wrong.push(format!("not one polygon: {items:?}"));
+            return;
+        }
+    };
+    if polygon.len() != 2 * width {
+        wrong.push(format!("{} points, 2·{width} expected", polygon.len()));
+        return;
+    }
+    let peak = samples.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
+    let gain = 10_f64.powf(-0.05) / peak * 32767.0 / 32768.0;
+    let sc = float(samples.len()) / float(width);
+    for i in 0..width {
+        let (upper, lower) = (polygon[i], polygon[2 * width - 1 - i]);
+        let x = float(i) * dur / float(width);
+        if !agrees(x, upper.0) || !agrees(x, lower.0) {
+            wrong.push(format!("column {i}: {upper:?}, {lower:?}, at {x}"));
+        }
+        let chunk = floor(float(i) * sc)..floor(float(i + 1) * sc).min(samples.len());
+        for &s in &samples[chunk] {
+            let s = s * gain;
+            if s > upper.1.mid + QUANTUM || s < lower.1.mid - QUANTUM {
+                wrong.push(format!("column {i}: {s} outside {lower:?} .. {upper:?}"));
+            }
+        }
+    }
+}
+
+/// Refusals where giac answers: `plotparam` with `xstep` (giac ignores it
+/// and samples by default, p5.out:10), a reversed range and a list of lists
+/// (giac answers `[]`, p6.out:16, p5.out:9). Ours: the call stays, not a
+/// `Graphic`.
+#[test]
+fn refusals() {
+    let rows = [
+        "plotparam([t,t^2],t=0..1,xstep=0.5)",
+        "plotparam([t,t^2],t=1..0,tstep=0.5)",
+        "plotparam([[t,t^2],[t,t^3]],t=0..1,tstep=0.5)",
+    ];
+    let failures = rows
+        .iter()
+        .map(|&input| {
+            let wrong = match ours(input) {
+                Err(e) => vec![format!("ours: {e}")],
+                Ok(e) if e.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC) => {
+                    vec!["drawn".to_owned()]
+                }
+                Ok(_) => Vec::new(),
+            };
             (input, wrong)
         })
         .collect();
