@@ -35,7 +35,7 @@ use cas_num::ball::{Ball, Float, Jet, Mag};
 use super::rhs::Node;
 
 /// The points of the steps: `(t, y)`.
-pub(super) type Curve = Vec<(Ball, Vec<Ball>)>;
+pub(in crate::native) type Curve = Vec<(Ball, Vec<Ball>)>;
 
 /// The most steps of one integration.
 pub(super) const MAX_STEPS: usize = 4096;
@@ -195,7 +195,7 @@ fn length(taylor: &[Jet], n: usize, prec: u64) -> Float {
 
 /// The solution of `y′ = f(t, y)`, `y(t0) = y0`, at `t1`, with the points
 /// of the steps; `None` when the integration fails (§4).
-pub(super) fn integrate(
+pub(in crate::native) fn integrate(
     f: &[Node],
     t0: &Ball,
     y0: &[Ball],

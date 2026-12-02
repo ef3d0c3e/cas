@@ -1040,6 +1040,9 @@ PlotArea: plotarea areaplot
 # Contour and density plots (CAS-725), Xcas's.
 PlotContour: plotcontour contourplot DrwCtour
 PlotDensity: plotdensity densityplot
+# Slope fields and ODE curves (CAS-726), Xcas's.
+PlotField: plotfield fieldplot
+PlotOde: plotode odeplot
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black

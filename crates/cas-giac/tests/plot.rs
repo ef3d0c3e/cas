@@ -278,10 +278,23 @@ fn primitives(printed: &str) -> Result<(Vec<Primitive>, Vec<Equation>), String> 
         .and_then(|t| t.strip_suffix('"'))
         .ok_or_else(|| format!("not a string: {printed}"))?
         .replace("\"\"", "\"");
-    let items: Vec<&str> = match node(&text) {
+    let mut items: Vec<&str> = match node(&text) {
         Node::Call("", _) => split(&text[1..text.len() - 1]),
         _ => split(&text),
     };
+    // A field's `group[pnt(…), …]` holds primitives (plotfield, p10.out:8).
+    let mut k = 0;
+    while k < items.len() {
+        match items[k]
+            .strip_prefix("group[")
+            .and_then(|t| t.strip_suffix(']'))
+        {
+            Some(inner) if inner.starts_with("pnt(") => {
+                items.splice(k..=k, split(inner));
+            }
+            _ => k += 1,
+        }
+    }
     let mut found: Vec<Primitive> = Vec::new();
     let mut view = Vec::new();
     for item in items {
@@ -3040,5 +3053,264 @@ fn density_departures() {
         ),
     ];
     let failures = rows.iter().map(|r| (r.0, density_row(r))).collect();
+    report(failures);
+}
+
+/// T8's slope fields against giac (CAS-726; probes
+/// crates/cas-core/proto/plot/p2.cas:5-6, p10.cas:8-10, 12, 13, 15, 17,
+/// 18): one `vector` per grid point where `p` and `q` are finite (giac's
+/// `group[pnt(…), …]`), attribute and both ends.
+#[test]
+fn plot_fields() {
+    check(&[
+        ("plotfield(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[]),
+        ("plotfield([1,x],[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[]),
+        ("plotfield(x*y,[x=-1..1,y=-1..1])", &[]),
+        ("plotfield(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=0.5)", &[]),
+        (
+            "plotfield(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,normalize)",
+            &[],
+        ),
+        (
+            "plotfield([-y,x],[x=-1..1,y=-1..1],xstep=1,ystep=1,color=red)",
+            &[],
+        ),
+        ("plotfield(x*y,x=-1..1,y=-1..1,xstep=1,ystep=1)", &[]),
+        ("fieldplot(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[]),
+        ("plotfield(1/x,[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[]),
+        ("plotfield(x*y,[x=0..1,y=0..1],nstep=3)", &[]),
+    ]);
+}
+
+/// Our vectors against the field `f(x, y) = (p, q)` on the grid `xs × ys`
+/// (`x` outer), `e` giac's `min(hx, hy)/2`.
+fn on_field(
+    items: &[Item],
+    (xs, ys): (&[f64], &[f64]),
+    e: f64,
+    f: fn(f64, f64) -> (f64, f64),
+    wrong: &mut Vec<String>,
+) {
+    let grid: Vec<(f64, f64)> = xs
+        .iter()
+        .flat_map(|&x| ys.iter().map(move |&y| (x, y)))
+        .collect();
+    if items.len() != grid.len() {
+        wrong.push(format!("{} vectors, the grid {}", items.len(), grid.len()));
+        return;
+    }
+    for (item, &(x, y)) in items.iter().zip(&grid) {
+        let (p, q) = f(x, y);
+        let want = [(x, y), (x + e * p, y + e * q)];
+        let ok = item.kind == "vector"
+            && matches!(&item.runs[..], [run] if run.len() == 2
+                && run.iter().zip(want).all(|(o, w)| agrees(w.0, o.0) && agrees(w.1, o.1)));
+        if !ok {
+            wrong.push(format!("{item:?} at ({x}, {y})"));
+        }
+    }
+}
+
+/// Our one curve's samples: `n` of them from `lo` to `hi`, each `x + i*y`
+/// with `y` the closed form at `x`.
+fn on_solution(
+    item: &Item,
+    n: usize,
+    (lo, hi): (f64, f64),
+    y: fn(f64) -> f64,
+    wrong: &mut Vec<String>,
+) {
+    let samples: Vec<&Point> = item.runs.iter().flatten().collect();
+    if item.kind != "curve" || item.runs.len() != 1 || samples.len() != n {
+        wrong.push(format!(
+            "{} {} runs, {} samples",
+            item.kind,
+            item.runs.len(),
+            samples.len()
+        ));
+        return;
+    }
+    if !agrees(lo, samples[0].0) || !agrees(hi, samples[n - 1].0) {
+        wrong.push(format!("ends {:?} {:?}", samples[0].0, samples[n - 1].0));
+    }
+    for &&(x, v) in &samples {
+        if !agrees(y(x.mid), v) || x.mid.is_nan() {
+            wrong.push(format!("sample {:?}", (x, v)));
+        }
+    }
+}
+
+/// Whether `input` is left as it was (a refusal), or why not.
+fn left(input: &str) -> Vec<String> {
+    match ours(input) {
+        Err(e) => vec![format!("ours: {e}")],
+        Ok(e) if e.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC) => {
+            vec!["drawn".to_owned()]
+        }
+        Ok(_) => Vec::new(),
+    }
+}
+
+/// Departures of `plotfield`, ours checked (C0044). Class 6 `y'=x*y`
+/// (p10.out:14: giac reads the difference `y' - x*y` again and draws `q =
+/// -x*y`): ours `q = x*y`. Class 5 trailing ranges after `[x, y]` (p1.out:16:
+/// giac ignores them and draws `-5 .. 5`): ours on `[-1, 1]²`. `plotode =
+/// [0, 1]` (p10.out:16): the vectors as giac's, our curve on `e^(x²/2)`
+/// over `-1 .. 1` by 100 steps (giac's curve is its own, attribute 0).
+/// `plotfield(-y,x,[…])` (p10.out:11, giac "Invalid dimension"): ours
+/// refused too.
+#[test]
+fn plot_field_departures() {
+    let unit: &[f64] = &[-1.0, 0.0, 1.0];
+    let mut failures = Vec::new();
+    for (input, f) in [
+        (
+            "plotfield(y'=x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            (|x, y| (1.0, x * y)) as fn(f64, f64) -> (f64, f64),
+        ),
+        (
+            "plotfield(x*y,[x,y],xstep=1,ystep=1,x=-1..1,y=-1..1)",
+            |x, y| (1.0, x * y),
+        ),
+    ] {
+        let mut wrong = Vec::new();
+        match graphic(input) {
+            Ok((_, items)) => on_field(&items, (unit, unit), 0.5, f, &mut wrong),
+            Err(e) => wrong.push(e),
+        }
+        failures.push((input, wrong));
+    }
+    let input = "plotfield(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,plotode=[0,1])";
+    let mut wrong = Vec::new();
+    match graphic(input) {
+        Ok((_, items)) if items.len() == 10 => {
+            on_field(
+                &items[..9],
+                (unit, unit),
+                0.5,
+                |x, y| (1.0, x * y),
+                &mut wrong,
+            );
+            if let Some(giac) = giac() {
+                match answer(giac, input) {
+                    Ok((theirs, _)) if theirs.len() == 10 => {
+                        wrong.extend(differences(&theirs[..9], &items[..9]));
+                    }
+                    Ok((theirs, _)) => wrong.push(format!("giac's {} items", theirs.len())),
+                    Err(e) => wrong.push(e),
+                }
+            }
+            on_solution(
+                &items[9],
+                101,
+                (-1.0, 1.0),
+                |x| (x * x / 2.0).exp(),
+                &mut wrong,
+            );
+            if items[9].attr != 56 {
+                wrong.push(format!("curve attr {}", items[9].attr));
+            }
+        }
+        Ok((_, items)) => wrong.push(format!("{} items", items.len())),
+        Err(e) => wrong.push(e),
+    }
+    failures.push((input, wrong));
+    let input = "plotfield(-y,x,[x=-1..1,y=-1..1],xstep=1,ystep=1)";
+    failures.push((input, left(input)));
+    report(failures);
+}
+
+/// A `plotode` row: input, sample count, first and last abscissa, the
+/// closed form.
+type OdeRow = (&'static str, usize, (f64, f64), fn(f64) -> f64);
+
+/// `plotode`, class 6 (giac's curves repeat `i` and miss the solution,
+/// p10.out:2-4, p2.out:7): ours against the closed forms within our balls
+/// widened as §9. `y' = y` from `[0, 1]` (`e^x`) over `0 .. 1` by 0.5, as
+/// `odeplot` too, over `-1 .. 1` by 0.25; `y' = -y` over `0 .. 2` by 0.5;
+/// `color=red` by 100 steps, its word 1 as giac's; class 4 the default
+/// `-5 .. 5` (giac integrates 500 steps unbounded, p10.out:1); class 5 the
+/// system `[-y, x]` in `[t, x, y]` from `[0, 1, 0]` (`cos t + i sin t`;
+/// giac draws it in 3D, p10.out:5).
+#[test]
+fn plot_ode_departures() {
+    let rows: [OdeRow; 6] = [
+        (
+            "plotode(y,[x,y],[0,1],x=0..1,tstep=0.5)",
+            3,
+            (0.0, 1.0),
+            f64::exp,
+        ),
+        (
+            "odeplot(y,[x,y],[0,1],x=0..1,tstep=0.5)",
+            3,
+            (0.0, 1.0),
+            f64::exp,
+        ),
+        (
+            "plotode(y,[x,y],[0,1],x=-1..1,tstep=0.25)",
+            9,
+            (-1.0, 1.0),
+            f64::exp,
+        ),
+        (
+            "plotode(-y,[x,y],[0,1],x=0..2,tstep=0.5)",
+            5,
+            (0.0, 2.0),
+            |x| (-x).exp(),
+        ),
+        (
+            "plotode(y,[x,y],[0,1],x=0..1,color=red)",
+            101,
+            (0.0, 1.0),
+            f64::exp,
+        ),
+        ("plotode(y,[x,y],[0,1])", 101, (-5.0, 5.0), f64::exp),
+    ];
+    let mut failures = Vec::new();
+    for (input, n, ends, y) in rows {
+        let mut wrong = Vec::new();
+        match one_curve(input) {
+            Ok((_, curve)) => {
+                on_solution(&curve, n, ends, y, &mut wrong);
+                let word = if input.contains("color=red") { 1 } else { 56 };
+                if curve.attr != word {
+                    wrong.push(format!("attr {}", curve.attr));
+                }
+            }
+            Err(e) => wrong.push(e),
+        }
+        failures.push((input, wrong));
+    }
+    let input = "plotode(y,[x,y],[0,1],x=0..1,color=red)";
+    if let Some(giac) = giac() {
+        let wrong = match answer(giac, input) {
+            Ok((theirs, _)) if theirs.len() == 1 && theirs[0].attr == 1 => Vec::new(),
+            Ok((theirs, _)) => vec![format!("giac's {theirs:?}")],
+            Err(e) => vec![e],
+        };
+        failures.push((input, wrong));
+    }
+    let input = "plotode([-y,x],[t,x,y],[0,1,0],t=0..1,tstep=0.5)";
+    let mut wrong = Vec::new();
+    match one_curve(input) {
+        Ok((_, curve)) => {
+            let samples: Vec<&Point> = curve.runs.iter().flatten().collect();
+            let want: Vec<(f64, f64)> = [0.0, 0.5, 1.0_f64]
+                .iter()
+                .map(|t| (t.cos(), t.sin()))
+                .collect();
+            if samples.len() != want.len() {
+                wrong.push(format!("{} samples", samples.len()));
+            }
+            for (o, w) in samples.iter().zip(&want) {
+                if !agrees(w.0, o.0) || !agrees(w.1, o.1) {
+                    wrong.push(format!("sample {o:?}, want {w:?}"));
+                }
+            }
+        }
+        Err(e) => wrong.push(e),
+    }
+    failures.push((input, wrong));
     report(failures);
 }

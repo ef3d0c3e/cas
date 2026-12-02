@@ -439,6 +439,11 @@ impl Options {
         self.steps.iter().filter(move |s| s.0 == word).map(|s| &s.1)
     }
 
+    /// Every step option as given, in argument order.
+    pub(super) fn all_steps(&self) -> &[(Symbol, Expr)] {
+        &self.steps
+    }
+
     /// The later of `word = h` (its magnitude, nonzero; else `why`) and
     /// `nstep = n` (a positive integer), each given one checked.
     pub(super) fn steps(

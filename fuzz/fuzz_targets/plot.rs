@@ -29,7 +29,11 @@
 //! `xstep`/`ystep` at most 16 cells per axis (CAS-724); `imfplot` of a
 //! small matrix and its own options (CAS-724); `plotarea` of a random `f`
 //! over the same windows, `n` 0 to 64 and a method word or not, each curve
-//! at most 402 samples (CAS-725). The answer is an
+//! at most 402 samples (CAS-725); `plotfield` of a random `f` in `x` and
+//! `y` or a pair, `normalize`, `plotode =`, `xstep`/`ystep`/`nstep` (over
+//! the 4096-vector cap sometimes), and `plotode` of a random `y′ = f` or a
+//! system from small starts over the same windows, `tstep`/`nstep`, each
+//! curve at most 10000 samples (CAS-726). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -557,7 +561,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=18u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=20u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -599,6 +603,8 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
             let (head, args) = contour_density(u)?;
             (head, args, f64::INFINITY)
         }
+        19 => (Symbol::PLOT_FIELD, field(u)?, 10000.0),
+        20 => (Symbol::PLOT_ODE, ode(u)?, 10000.0),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -813,6 +819,102 @@ fn area(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
                 Symbol::SIMPSON,
             ];
             args.push(Expr::from(methods[u.choose_index(methods.len())?]));
+        }
+    }
+    Ok(args)
+}
+
+/// A random `f` of `x` and `y`, `implicit`'s.
+fn of_x_y(u: &mut Unstructured<'_>) -> Result<Expr> {
+    let y = Expr::from(Symbol::new("y"));
+    Ok(term(u, 2)? + term(u, 2)?.substitute(&[(x(), y)]))
+}
+
+/// `plotfield` (CAS-726): `f` of `x` and `y`, or a pair, on `x, y` or small
+/// ranges (a list or two arguments); `xstep`/`ystep` a sixteenth of the
+/// window at least (0 in 1 input in 8) or `nstep` up to 70 (past the
+/// 4096-vector cap); `normalize` and `plotode = [x0, y0]` sometimes; each
+/// curve at most 10000 samples (more than 101 when `x0` is outside).
+fn field(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let y = Expr::from(Symbol::new("y"));
+    let f = of_x_y(u)?;
+    let f = if u.ratio(1, 3)? { list(vec![f, of_x_y(u)?]) } else { f };
+    let mut args = vec![f];
+    let mut widths = [10i64, 10];
+    if u.ratio(1, 3)? {
+        args.push(list(vec![x(), y]));
+    } else {
+        let mut sides = Vec::new();
+        for (k, v) in [x(), y].into_iter().enumerate() {
+            let a = u.int_in_range(-3i64..=2)?;
+            widths[k] = u.int_in_range(1i64..=3)?;
+            sides.push(equation(v, range(Expr::from(a), Expr::from(a + widths[k]))));
+        }
+        if u.ratio(1, 2)? {
+            args.push(list(sides));
+        } else {
+            args.extend(sides);
+        }
+    }
+    if u.ratio(1, 3)? {
+        args.push(equation(Expr::from(Symbol::N_STEP), Expr::from(u.int_in_range(1i64..=70)?)));
+    } else {
+        for (step, width) in [Symbol::X_STEP, Symbol::Y_STEP].into_iter().zip(widths) {
+            let h = if u.ratio(1, 8)? {
+                Expr::from(0)
+            } else {
+                let n = u.int_in_range(1i64..=16)?;
+                Expr::from(Rational::new(Integer::from(width), Integer::from(n)))
+            };
+            args.push(equation(Expr::from(step), h));
+        }
+    }
+    if u.ratio(1, 4)? {
+        args.push(Expr::from(Symbol::NORMALIZE));
+    }
+    if u.ratio(1, 4)? {
+        args.push(equation(Expr::from(Symbol::PLOT_ODE), list(vec![small(u)?, small(u)?])));
+    }
+    Ok(args)
+}
+
+/// `plotode` (CAS-726): `y′ = f(x, y)` from `[x0, y0]`, or the system `[f,
+/// g]` in `[t, x, y]` from `[t0, x0, y0]`, small starts (a symbol in 1
+/// input in 16); over a window as `x = a .. b` (`t`) in 3 inputs in 4,
+/// `tstep` (a fiftieth of it at least, 0 sometimes) or `nstep` up to 50.
+fn ode(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let (t, y) = (Expr::from(Symbol::new("t")), Expr::from(Symbol::new("y")));
+    let mut start = vec![small(u)?, small(u)?];
+    if u.ratio(1, 16)? {
+        start[1] = Expr::from(Symbol::new("a"));
+    }
+    let system = u.ratio(1, 3)?;
+    let mut args = if system {
+        start.insert(0, small(u)?);
+        vec![
+            list(vec![of_x_y(u)?, of_x_y(u)?]),
+            list(vec![t.clone(), x(), y]),
+            list(start),
+        ]
+    } else {
+        vec![of_x_y(u)?, list(vec![x(), y]), list(start)]
+    };
+    let time = if system { t } else { x() };
+    let (mut a, mut b) = (-5.0, 5.0);
+    if u.ratio(3, 4)? {
+        (a, b) = window(u)?;
+        args.push(equation(time, range(end(a).0, end(b).0)));
+    }
+    match u.int_in_range(0..=3u8)? {
+        0 => {}
+        1 => args.push(equation(Expr::from(Symbol::N_STEP), Expr::from(u.int_in_range(1i64..=50)?))),
+        _ => {
+            let h = if u.ratio(1, 8)? {
+                0.0
+            } else {
+                (b - a).abs() / f64::from(u.int_in_range(1i32..=50)?)
+            };
+            args.push(equation(Expr::from(Symbol::T_STEP), double(h)));
         }
     }
     Ok(args)

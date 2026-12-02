@@ -1497,7 +1497,7 @@ ex: fsolve([x^2+y-2,x+y^2-2],[x,y],[2,2],newtonj_solver)
 giac: desolve deSolve dsolve
 sig: Eq,[TimeVar],FncVar
 doc: Solves a differential equation or a differential linear system with constant coefficients.
-see: Integrate D NDSolve
+see: Integrate D NDSolve PlotOde
 ex: desolve(y'+x*y=0)
 ex: desolve(y'+x*y=0,y)
 ex: desolve(y'+x*y=0,[0,1])
@@ -4735,7 +4735,7 @@ ex: evalf(sqrt(2)+pi,30)
 giac: odesolve
 sig: Expr,VectVar,VectInitCond,FinalVal,[tstep=Val,curve]
 doc: odesolve(f(t,y),[t,y],[t0,y0],t1)=odesolve(t0..t1,f,y0)=y(t1) for y approx sol of y'=f(t,y) and y(t0)=y0 with y=vector for systems.
-see: DSolve
+see: PlotOde PlotField DSolve
 ex: odesolve(sin(t*y),[t,y],[0,1],2)
 ex: odesolve(0..2,(t,y)->sin(t*y),1)
 ex: odesolve(0..pi,(t,v)->{[-v[1],v[0]]},[0,1])
@@ -5295,6 +5295,17 @@ see: PlotFunc PlotContour
 ex: plotdensity(x^2-y^2,[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)
 ex: plotdensity(x^2-y^2,[x=-2..2,y=-2..2],z=-2..2,xstep=0.1,ystep=0.1)
 
+[PlotField]
+giac: plotfield fieldplot
+sig: Expr,VectVar,[Opt]
+doc: plotfield(f(t,y),[t,y]) draws the plotfield of the diff equation y'=f(t,y).
+see: PlotOde NDSolve DSolve
+ex: plotfield(sin(t*y),[t=-5..5,y=-3..3],xstep=0.5,ystep=0.5)
+ex: plotfield(-t*y,[t,y])
+ex: plotfield(-t*y,[t,y],normalize)
+ex: plotfield(-t*y,[t,y],normalize,xstep=0.5,ystep=0.5)
+ex: plotfield(-t*y,[t=-6.868..6.868,y=-6.868..6.868],normalize)
+
 [PlotFunc]
 giac: plotfunc funcplot DrawFunc Graph
 sig: Expr,[Var(x) or VectVar] ,[Intg(color)]
@@ -5338,6 +5349,19 @@ doc: Draws the polygonal line through the points with abscissas 0,...,n and ordi
 ex: listplot([13,10,15,16])
 ex: listplot([1,13],[2,10],[3,15],[4,16])
 ex: listplot([[0,13],[2,10],[4,15]])
+
+[PlotOde]
+giac: plotode odeplot
+sig: Expr,VectVar,VectInitCond
+doc: plotode(f(t,y),[t,y],[t0,y0]) draws the solution of y'=f(t,y) and y(t0)=y0 or of the system [x'=g(t,x,y),y'=h(t,x,y)] with x(t0)=x0 and y(t0)=y0.
+see: PlotField NDSolve DSolve
+ex: plotode(sin(t*y),[t,y],[0,1])
+ex: plotode(sin(t*y),[t=-10..10,y],[0,1])
+ex: plotode(sin(t*y),[t=-3..3,y],[0,1],tstep=0.1,color=vert)
+ex: plotode([x-0.3*x*y, 0.3*x*y-y], [t,x,y],[0,0.3,0.7])
+ex: plotode([x-0.3*x*y, 0.3*x*y-y], [t,x,y],[0,0.3,0.7],plan)
+ex: plotode([-y+b,-1+(x-a)^2+(y-b)^2],[t=-3..3,x,y],[0,a+1,b+0.5],plan)
+ex: plotode(5*[-y,x],[t=0..1,x,y],[0,0.3,0.7],tstep=0.05,plan)
 
 [PlotParam]
 giac: plotparam paramplot DrawParm courbe_parametrique

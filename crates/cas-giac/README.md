@@ -1384,6 +1384,24 @@ the cells the lattice in row-major order, each word `FILL | (257 + k)`, `k` the 
 52, 104; `z = 0 .. 4`: 13, 26, 26, 39); giac's bands between its contour lines and colour bar are
 the departure.
 
+The same file, T8's `plotfield`, `fieldplot`, `plotode` and `odeplot` (CAS-726, plot.cc:11618-11946),
+probes crates/cas-core/proto/plot/p10.cas:1-18, p2.cas:5-7 and p1.cas:16-17. The decoder flattens
+giac's `group[pnt(…), …]` of a field into its primitives. `plot_fields` compares p2.cas:5-6 and
+p10.cas:8-10, 12, 13, 15 (as `fieldplot`), 17, 18 by the decoder: one `vector` per grid point where
+`p` and `q` are finite reals (giac's grid in `f64`: `xstep`, `ystep`, `nstep`, the default 15 x 15,
+`normalize`, `1/x` skipping `x = 0`), attribute (`color=red` 1) and both ends. Departures, ours
+checked only (C0044), by `plot_field_departures`: class 6 `plotfield(y'=x*y,…)` (giac reads the
+difference again and draws `q = -x*y`, p10.out:14; ours `q = x*y`); class 5
+`plotfield(x*y,[x,y],…,x=-1..1,y=-1..1)` (giac ignores the trailing ranges, p1.out:16; ours on
+`[-1, 1]²`); `plotode=[0,1]` (p10.out:16: the vectors as giac's, our curve on `e^(x²/2)` over
+`-1 .. 1` by 100 steps, attribute 56 where giac's is 0); `plotfield(-y,x,[…])` (giac "Invalid
+dimension", p10.out:11; ours refused, the call stays). `plot_ode_departures`, class 6 (giac's curves
+repeat `i` and miss the solution, p10.out:2-4, p2.out:7, p1.out:17): ours on the closed form within
+our balls widened as §9, `y'=y` from `[0,1]` over `0 .. 1` by 0.5 (also `odeplot`) and over `-1 ..
+1` by 0.25, `y'=-y` over `0 .. 2` by 0.5, `color=red` by 100 steps with giac's word 1; class 4 the
+default `-5 .. 5` by 100 steps (giac integrates 500 steps unbounded, p10.out:1); class 5 the system
+`[-y,x]` in `[t,x,y]` from `[0,1,0]` on `cos t + i sin t` (giac draws it in 3D, p10.out:5).
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

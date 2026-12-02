@@ -22,7 +22,7 @@
 
 pub(super) mod bvp;
 pub(super) mod rhs;
-mod taylor;
+pub(in crate::native) mod taylor;
 
 use cas_num::ball::Ball;
 
@@ -116,7 +116,7 @@ fn problem(e: &Expr) -> Option<Problem> {
 }
 
 /// A real ball of `e` at `prec` bits, by `N`'s value.
-fn real(ev: &Eval<'_>, e: &Expr, prec: u64) -> Option<Ball> {
+pub(in crate::native) fn real(ev: &Eval<'_>, e: &Expr, prec: u64) -> Option<Ball> {
     if let Some(q) = e.to_rational() {
         return Some(Ball::from_rational(&q, prec));
     }

@@ -107,9 +107,11 @@ mod area;
 mod colour;
 mod contour;
 mod density;
+mod field;
 mod imf;
 mod implicit;
 mod lines;
+mod ode;
 mod options;
 mod param;
 #[cfg(test)]
@@ -120,12 +122,14 @@ pub(super) use area::plot_area;
 pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
 pub(super) use contour::plot_contour;
 pub(super) use density::plot_density;
+pub(super) use field::plot_field;
 pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
     axis, dot_paper, frame_2d, grid_paper, legend, line, line_horz, line_paper, line_vert,
     ox_2d_unit_vector, oy_2d_unit_vector, plot_seq, triangle_paper,
 };
+pub(super) use ode::plot_ode;
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 pub(super) use wav::{plot_spectrum, plot_wav};
 
@@ -396,7 +400,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 23] = [
+const HEADS: [Symbol; 25] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -420,6 +424,8 @@ const HEADS: [Symbol; 23] = [
     Symbol::PLOT_AREA,
     Symbol::PLOT_CONTOUR,
     Symbol::PLOT_DENSITY,
+    Symbol::PLOT_FIELD,
+    Symbol::PLOT_ODE,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

@@ -3031,3 +3031,319 @@ fn contour_density_nesting() {
         assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
     }
 }
+
+// Slope fields and ODE curves (CAS-726, CAS-DOC-63 §1, §5).
+
+/// A vector item: attribute, `z1`, `z2` as `(re, im)`.
+type Vector = (i64, (f64, f64), (f64, f64));
+
+/// The vectors of a `PlotField` graphic.
+fn field_vectors(g: &Expr) -> Vec<Vector> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items
+        .iter()
+        .filter(|v| v.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC_VECTOR))
+        .map(|v| {
+            let a = v.args();
+            assert_eq!(a.len(), 4, "{v:?}");
+            (a[0].as_i64().expect("a word"), parts(&a[2]), parts(&a[3]))
+        })
+        .collect()
+}
+
+/// giac's grids (crates/cas-core/proto/plot/p2.out:5-6, .run/2.6/t8
+/// p10.out:8-18): `xstep`, `ystep` and `nstep` counts, `x*y`'s first
+/// vectors, the default 15 x 15, `1/x` skipping `x = 0`, `normalize`.
+#[test]
+fn field_shape() {
+    let ctx = Context::new();
+    let square = "List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]";
+    let one = "Equation[XStep, 1], Equation[YStep, 1]";
+    let g = eval(&ctx, &format!("PlotField[Times[x, y], {square}, {one}]"));
+    let v = field_vectors(&g);
+    assert_eq!(v.len(), 9);
+    assert_eq!(v[0], (56, (-1.0, -1.0), (-0.5, -0.5)));
+    assert_eq!(v[8], (56, (1.0, 1.0), (1.5, 1.5)));
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[0], read("Equation[GlX, Range[-1, 1]]"));
+    assert_eq!(view[1], read("Equation[GlY, Range[-1, 1]]"));
+    let g = eval(&ctx, &format!("PlotField[List[1, x], {square}, {one}]"));
+    assert_eq!(field_vectors(&g)[1], (56, (-1.0, 0.0), (-0.5, -0.5)));
+    let g = eval(
+        &ctx,
+        &format!("PlotField[Times[x, y], {square}, Equation[XStep, 1], Equation[YStep, 0.5]]"),
+    );
+    let v = field_vectors(&g);
+    assert_eq!(v.len(), 15);
+    assert_eq!(v[0], (56, (-1.0, -1.0), (-0.75, -0.75)));
+    let g = eval(&ctx, &format!("PlotField[Times[x, y], {square}]"));
+    assert_eq!(field_vectors(&g).len(), 225);
+    let g = eval(
+        &ctx,
+        "PlotField[Times[x, y], List[Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]], Equation[NStep, 3]]",
+    );
+    assert_eq!(field_vectors(&g).len(), 16);
+    let g = eval(&ctx, &format!("PlotField[Power[x, -1], {square}, {one}]"));
+    assert_eq!(field_vectors(&g).len(), 6);
+    let g = eval(
+        &ctx,
+        &format!("PlotField[Times[x, y], {square}, {one}, Normalize]"),
+    );
+    let v = field_vectors(&g);
+    assert_eq!(v.len(), 9);
+    assert!(near(v[0].1, (-1.176_776_695_3, -1.176_776_695_3)), "{v:?}");
+    assert!(
+        near(v[0].2, (-0.823_223_304_703, -0.823_223_304_703)),
+        "{v:?}"
+    );
+    assert_eq!(v[1], (56, (-1.25, 0.0), (-0.75, 0.0)));
+}
+
+/// The forms: `x = a .. b, y = c .. d` apart, `[x, y]` with trailing
+/// ranges (giac ignores them), an equation `y′ = g` as `g`, `color =`.
+#[test]
+fn field_forms() {
+    let ctx = Context::new();
+    let one = "Equation[XStep, 1], Equation[YStep, 1]";
+    let ranges = "Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]";
+    let want = eval(
+        &ctx,
+        &format!("PlotField[Times[x, y], List[{ranges}], {one}]"),
+    );
+    let want = field_vectors(&want);
+    for input in [
+        format!("PlotField[Times[x, y], {ranges}, {one}]"),
+        format!("PlotField[Times[x, y], List[x, y], {one}, {ranges}]"),
+        format!("PlotField[Equation[z, Times[x, y]], List[{ranges}], {one}]"),
+    ] {
+        assert_eq!(field_vectors(&eval(&ctx, &input)), want, "{input}");
+    }
+    let g = eval(
+        &ctx,
+        &format!("PlotField[List[Times[-1, y], x], List[{ranges}], {one}, Equation[Color, Red]]"),
+    );
+    let v = field_vectors(&g);
+    assert_eq!(v[0], (1, (-1.0, -1.0), (-0.5, -1.5)));
+    assert_eq!(v[4], (1, (0.0, 0.0), (0.0, 0.0)));
+}
+
+/// `plotode = [0, 1]` over the field: `y′ = x y`, `e^(x²/2)` on `-1 .. 1`.
+#[test]
+fn field_with_curves() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotField[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], Equation[XStep, 1], Equation[YStep, 1], Equation[PlotOde, List[0, 1]]]",
+    );
+    assert_eq!(field_vectors(&g).len(), 9);
+    assert_eq!(graphic(&g).expect("a graphic").items.len(), 10);
+    let curve = runs(&g, 9);
+    assert_eq!(curve.len(), 1);
+    assert_eq!(curve[0].len(), 101);
+    for &(x, y) in &curve[0] {
+        assert!((y - (x * x / 2.0).exp()).abs() < 1e-9, "{x} {y}");
+    }
+    assert_eq!(curve[0][0].0, -1.0);
+    assert_eq!(curve[0][100].0, 1.0);
+}
+
+#[test]
+fn field_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    let square = "List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]";
+    refused(
+        &ctx,
+        "PlotField[Times[x, y], List[x, y], Equation[NStep, 100]]",
+        "plotfield: too many vectors (at most 4096)",
+    );
+    refused(&ctx, "PlotField[Times[x, y]]", bad);
+    refused(
+        &ctx,
+        "PlotField[Times[x, y], Equation[x, Range[1, -1]], Equation[y, Range[-1, 1]]]",
+        "plot: empty range",
+    );
+    refused(&ctx, &format!("PlotField[Times[-1, y], x, {square}]"), bad);
+    refused(
+        &ctx,
+        &format!("PlotField[Times[x, y], {square}, Equation[TStep, 1]]"),
+        bad,
+    );
+    refused(
+        &ctx,
+        &format!("PlotField[Times[x, y], {square}, Equation[XStep, 0]]"),
+        "nonzero",
+    );
+    refused(&ctx, &format!("PlotField[Times[x, y], {square}, 3]"), bad);
+    refused(
+        &ctx,
+        &format!("PlotField[Times[x, y], {square}, Equation[PlotOde, 1]]"),
+        bad,
+    );
+}
+
+/// An ODE curve's samples as `(re, im)`, its only run.
+fn ode_run(ctx: &Context, input: &str) -> Vec<(f64, f64)> {
+    let g = eval(ctx, input);
+    let r = runs(&g, 0);
+    assert_eq!(r.len(), 1, "{input}");
+    r.into_iter().next().unwrap_or_default()
+}
+
+/// `y′ = y` from `y(0) = 1` (`e^x`), forward, both ways and from outside
+/// the range; `y′ = -y`; the system `[-y, x]` (`cos t + i sin t`); the
+/// default `-5 .. 5` by 100 steps; `color =`, `odeplot`'s attribute 56.
+#[test]
+fn ode_shape() {
+    let ctx = Context::new();
+    let close = |found: &[(f64, f64)], want: &[(f64, f64)], input: &str| {
+        assert_eq!(found.len(), want.len(), "{input}: {found:?}");
+        for (f, w) in found.iter().zip(want) {
+            let tol = 1e-9 * w.1.abs().max(1.0);
+            assert!(
+                (f.0 - w.0).abs() < tol && (f.1 - w.1).abs() < tol,
+                "{input}: {f:?} {w:?}"
+            );
+        }
+    };
+    let exp = |xs: &[f64]| xs.iter().map(|&x| (x, x.exp())).collect::<Vec<_>>();
+    let input =
+        "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[0, 1]], Equation[TStep, 0.5]]";
+    close(&ode_run(&ctx, input), &exp(&[0.0, 0.5, 1.0]), input);
+    let input =
+        "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[-1, 1]], Equation[TStep, 0.25]]";
+    let xs: Vec<f64> = (0..9).map(|k| -1.0 + f64::from(k) * 0.25).collect();
+    close(&ode_run(&ctx, input), &exp(&xs), input);
+    let input = "PlotOde[y, List[x, y], List[2, 1], Equation[x, Range[0, 1]], Equation[NStep, 2]]";
+    let want: Vec<(f64, f64)> = [0.0, 0.5, 1.0, 1.5, 2.0]
+        .iter()
+        .map(|&x: &f64| (x, (x - 2.0).exp()))
+        .collect();
+    close(&ode_run(&ctx, input), &want, input);
+    let input = "PlotOde[Times[-1, y], List[x, y], List[0, 1], Equation[x, Range[0, 2]], Equation[TStep, 0.5]]";
+    let want: Vec<(f64, f64)> = (0..5)
+        .map(|k| f64::from(k) * 0.5)
+        .map(|x| (x, (-x).exp()))
+        .collect();
+    close(&ode_run(&ctx, input), &want, input);
+    let input = "PlotOde[List[Times[-1, y], x], List[t, x, y], List[0, 1, 0], Equation[t, Range[0, 1]], Equation[TStep, 0.5]]";
+    let want: Vec<(f64, f64)> = [0.0, 0.5, 1.0_f64]
+        .iter()
+        .map(|t| (t.cos(), t.sin()))
+        .collect();
+    close(&ode_run(&ctx, input), &want, input);
+    let found = ode_run(&ctx, "PlotOde[y, List[x, y], List[0, 1]]");
+    assert_eq!(found.len(), 101);
+    assert_eq!((found[0].0, found[100].0), (-5.0, 5.0));
+    let words = |input: &str| {
+        let g = eval(&ctx, input);
+        graphic(&g).expect("a graphic").items[0].args()[0].as_i64()
+    };
+    assert_eq!(
+        words("PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[0, 1]], Equation[Color, Red]]"),
+        Some(1)
+    );
+    assert_eq!(
+        words("PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[0, 1]]]"),
+        Some(56)
+    );
+}
+
+#[test]
+fn ode_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    let range = "Equation[x, Range[0, 1]]";
+    refused(
+        &ctx,
+        &format!("PlotOde[y, List[x, y], List[0, a], {range}]"),
+        "initial condition",
+    );
+    refused(
+        &ctx,
+        &format!("PlotOde[f[x, y], List[x, y], List[0, 1], {range}]"),
+        "right side",
+    );
+    refused(
+        &ctx,
+        &format!("PlotOde[y, List[x, y], List[0, 1], {range}, Equation[TStep, 0]]"),
+        "nonzero",
+    );
+    refused(
+        &ctx,
+        &format!("PlotOde[y, List[x, y], List[0, 1], {range}, Equation[NStep, 20000]]"),
+        "too many samples",
+    );
+    refused(
+        &ctx,
+        &format!("PlotOde[y, List[x, y], List[0, 1], {range}, Equation[XStep, 1]]"),
+        bad,
+    );
+    refused(&ctx, "PlotOde[y, List[x, y]]", bad);
+    refused(&ctx, "PlotOde[y, List[x, y], List[0, 1, 2]]", bad);
+    refused(&ctx, "PlotOde[List[y, x], List[x, y], List[0, 1]]", bad);
+    refused(&ctx, "PlotOde[y, List[x, x], List[0, 1]]", bad);
+    refused(
+        &ctx,
+        "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[1, 0]]]",
+        "plot: empty range",
+    );
+}
+
+/// `y′ = y²` from `y(0) = 1` blows up at 1, inside the second segment: the
+/// run ends at 0.8, warned.
+#[test]
+fn ode_blow_up() {
+    let ctx = Context::new();
+    let input = "PlotOde[Power[y, 2], List[x, y], List[0, 1], Equation[x, Range[0, 1.6]], Equation[NStep, 2]]";
+    let (found, report) = ctx.eval_with(&read(input), &EvalOptions::default());
+    let g = found.unwrap();
+    let r = runs(&g, 0);
+    assert_eq!(r[0].len(), 2, "{r:?}");
+    assert!(format!("{:?}", report.warnings).contains("integration failed"));
+}
+
+#[test]
+fn field_ode_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in [
+        "PlotField[Times[x, y], List[x, y], Equation[NStep, 2]]",
+        "PlotOde[y, List[x, y], List[0, 1]]",
+    ] {
+        let e = read(input);
+        assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted), "{input}");
+    }
+    interrupt.reset();
+    let g = eval(&ctx, "PlotOde[y, List[x, y], List[0, 1]]");
+    assert!(graphic(&g).is_some());
+}
+
+/// C0118: each nested 30 deep is refused at once at each level, under 2 s;
+/// at depth 1 the plot answers.
+#[test]
+fn field_ode_nesting() {
+    let ctx = Context::new();
+    for (head, rest) in [
+        ("PlotField", "List[x, y], Equation[NStep, 2]"),
+        (
+            "PlotOde",
+            "List[x, y], List[0, 1], Equation[x, Range[0, 1]], Equation[NStep, 2]",
+        ),
+    ] {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}, {rest}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(&ctx, &format!("{head}[x, {rest}]"));
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+}
