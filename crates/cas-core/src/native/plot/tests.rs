@@ -1806,7 +1806,7 @@ fn colormap_drawing() {
     assert_eq!(found[200], (Symbol::GRAPHIC_TEXT, 771_751_936));
     assert_eq!(
         corners(&g, 0),
-        [(0.0, 0.0), (1.0, 0.0), (1.0, 12.0), (0.0, 12.0), (0.0, 0.0)]
+        [(0.0, 0.0), (1.0, 0.0), (1.0, 12.0), (0.0, 12.0)]
     );
     let parts = graphic(&g).unwrap();
     assert_eq!(parts.items[200].args()[1].as_str(), Some("viridis"));
@@ -1829,13 +1829,7 @@ fn colormap_drawing() {
     assert_eq!(found[202], (Symbol::GRAPHIC_POLYGON, 1_073_743_890));
     assert_eq!(
         corners(&g, 201),
-        [
-            (0.0, -15.0),
-            (1.0, -15.0),
-            (1.0, -3.0),
-            (0.0, -3.0),
-            (0.0, -15.0)
-        ]
+        [(0.0, -15.0), (1.0, -15.0), (1.0, -3.0), (0.0, -3.0)]
     );
     assert_eq!(
         graphic(&g).unwrap().items[401].args()[1].as_str(),

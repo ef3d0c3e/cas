@@ -28,8 +28,11 @@
 //! an index decoded (black when unassigned), a non-index `undef` (giac's
 //! for `rgb2hsv(red)`); the result `[round(360 h), round(100 s), round(100
 //! v)]`. `hsv2rgb([h, s, v])`: integers over 360, 100, 100, or reals; in
-//! [0, 1]; the result rounded from `255 x`. `round` is half away from zero
-//! (probed: `hsv2rgb([0, 0, 50])` is `[128, 128, 128]`).
+//! [0, 1]; the result rounded from `255 x`. `round` is giac's `floor(x +
+//! .5)` (probed: `hsv2rgb([0, 0, 50])` is `[128, 128, 128]`, `round(-2.5)`
+//! -2). The arithmetic is giac's in `gen` doubles ([`kept`]): a double
+//! through a `gen` loses its low 5 bits, so `hsv2rgb([0.3, 0.5, 0.7])` is
+//! `[107, 178, 89]` (`255*0.7` below 178.5), where `f64` gives 179.
 //!
 //! `rgb2xyz([r, g, b])`: integers over 255 or doubles, in [0, 1], CIE XYZ
 //! under sRGB companding (Bruce Lindbloom's equations) moved from the D65
@@ -49,9 +52,9 @@
 //! `t`: the palette's 36 entries, the two around `35 t` blended in XYZ, as
 //! a 565 word; `"default"` and `"rainbow"` giac's rainbow indices. The
 //! drawing: `Graphic[e, {gl_x, gl_y, axes = 0, gl_ortho = 1}, items]`, 200
-//! `GraphicPolygon[2^30 + c, "", {A, B, C, D, A}]`, `A = i + i*y`, `C = i +
-//! 1 + i*(y + 12)`, then the name (`"viridis (IR)"` modified) as
-//! `GraphicText[7 << 25 | 1 << 29, name, i*(y + 12)]`; a list of maps with
+//! `GraphicPolygon[2^30 + c, "", {A, B, C, D}]` (giac repeats `A` to close;
+//! ours is closed implicitly), `A = i + i*y`, `C = i + 1 + i*(y + 12)`,
+//! then the name (`"viridis (IR)"` modified) as `GraphicText[7 << 25 | 1 << 29, name, i*(y + 12)]`; a list of maps with
 //! `display` stacks them 15 apart (`y = 0, -15, …`); the view the box
 //! widened 5% each side. `"discrete"` or `"polychrome"`: the 36 polychrome
 //! colours, then a name (`"vivid red"`), a word of names (`"red"`: those
@@ -689,6 +692,20 @@ fn undef() -> Expr {
     Expr::from(Symbol::INDETERMINATE)
 }
 
+/// A double as giac's `gen` keeps it: 64-bit giac (`SMARTPTR64`, no
+/// `DOUBLEVAL`, gen.h:32, :747) stores the type in the low 5 bits of the
+/// double's pattern, so every double through a `gen` (a parsed decimal, a
+/// `gen` operation's result) loses them, truncated toward zero (probed:
+/// `255*0.7-178.5` is `-2^-40`, `round(255*0.7)` 178, p8.cas, p7.cas).
+fn kept(x: f64) -> f64 {
+    f64::from_bits(x.to_bits() & !31)
+}
+
+/// giac's `_round` on a double: `floor(x + 0.5)` (`round(-2.5)` is -2).
+fn round(x: f64) -> i64 {
+    (x + 0.5).floor() as i64
+}
+
 /// A machine integer (giac's `_INT_`).
 fn machine_int(e: &Expr) -> Option<i64> {
     e.as_i64().filter(|n| i32::try_from(*n).is_ok())
@@ -755,7 +772,7 @@ fn triple(ev: &Eval<'_>, v: &[Expr]) -> Result<Colour, &'static str> {
     let doubles = abc.iter().any(|x| matches!(x.view(), View::Ball(_)));
     for (k, x) in abc.iter().enumerate() {
         n[k] = if doubles {
-            let f = (255.0 * real(ev, x).ok_or(SIZE)? + 0.5).floor();
+            let f = kept(kept(255.0 * kept(real(ev, x).ok_or(SIZE)?)) + 0.5).floor();
             let f = Some(f).filter(|f| (-2_147_483_648.0..2_147_483_648.0).contains(f));
             f.map(|f| f as i64).ok_or(SIZE)?
         } else {
@@ -816,18 +833,24 @@ pub(in crate::native) fn rgb(ev: &mut Eval<'_>, e: &Expr) -> Native {
     }
 }
 
-/// giac's `rgb2hsv` (misc.cc:10530-10546): `[h/360, s, v]`.
+/// giac's `rgb2hsv` (misc.cc:10530-10546): `[h/360, s, v]`, each `gen`
+/// operation's double through [`kept`].
 fn to_hsv([r, g, b]: [f64; 3]) -> [f64; 3] {
     let v = r.max(g).max(b);
     if v == 0.0 {
         return [0.0; 3];
     }
     let x = r.min(g).min(b);
-    let s = (v - x) / v;
+    let d = kept(v - x);
+    let s = kept(d / v);
     if s == 0.0 {
         return [0.0, 0.0, v];
     }
-    let (rr, gg, bb) = ((v - r) / (v - x), (v - g) / (v - x), (v - b) / (v - x));
+    let (rr, gg, bb) = (
+        kept(kept(v - r) / d),
+        kept(kept(v - g) / d),
+        kept(kept(v - b) / d),
+    );
     #[allow(clippy::float_cmp, reason = "giac's is_zero on doubles is exact")]
     let h = if r == v {
         if g == x { 5.0 + bb } else { 1.0 - gg }
@@ -838,18 +861,21 @@ fn to_hsv([r, g, b]: [f64; 3]) -> [f64; 3] {
     } else {
         5.0 - rr
     };
-    [h / 6.0, s, v]
+    [kept(kept(h) / 6.0), s, v]
 }
 
-/// giac's `hsv2rgb` (misc.cc:10548-10564).
+/// giac's `hsv2rgb` (misc.cc:10548-10564), each `gen` operation's double
+/// through [`kept`].
 fn to_rgb([h, s, v]: [f64; 3]) -> [f64; 3] {
     if s == 0.0 {
         return [v; 3];
     }
-    let h = 6.0 * h.clamp(0.0, 1.0);
+    let h = kept(6.0 * h.clamp(0.0, 1.0));
     let i = h.floor();
-    let f = h - i;
-    let (m, n, k) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    let f = kept(h - i);
+    let m = kept(v * kept(1.0 - s));
+    let n = kept(v * kept(1.0 - kept(s * f)));
+    let k = kept(v * kept(1.0 - kept(s * kept(1.0 - f))));
     match i as i64 {
         1 => [n, v, m],
         2 => [m, v, k],
@@ -860,12 +886,14 @@ fn to_rgb([h, s, v]: [f64; 3]) -> [f64; 3] {
     }
 }
 
-/// `round(scale x)` each, half away from zero (giac's `_round` on doubles).
+/// giac's `_round(scale*x)` each: the product a `gen` double, then
+/// [`round`].
 fn rounded(v: [f64; 3], scale: [f64; 3]) -> Expr {
-    ints([0, 1, 2].map(|k| (scale[k] * v[k]).round() as i64))
+    ints([0, 1, 2].map(|k| round(kept(scale[k] * v[k]))))
 }
 
-/// Integers scaled by `scale`, or reals by `real`; `None` when neither.
+/// Integers scaled by `scale` (C doubles), or reals by `real` (giac's
+/// `evalf_double`, through [`kept`]); `None` when neither.
 fn scaled(
     ev: &Eval<'_>,
     v: &[Expr],
@@ -877,7 +905,7 @@ fn scaled(
     if let Some(n) = all {
         return Some([0, 1, 2].map(|k| n[k] as f64 / scale[k]));
     }
-    let r: Option<Vec<f64>> = v.iter().map(|x| reals(ev, x)).collect();
+    let r: Option<Vec<f64>> = v.iter().map(|x| reals(ev, x).map(kept)).collect();
     let r = r?;
     Some([r[0], r[1], r[2]])
 }
@@ -894,7 +922,7 @@ pub(in crate::native) fn hsv(ev: &mut Eval<'_>, e: &Expr) -> Native {
         && let Some(w) = options::colour(a)
     {
         return Ok(Some(match index2rgb(w) {
-            Some(c) => to_degrees(c.map(|x| x as f64 / 255.0)),
+            Some(c) => to_degrees(c.map(|x| kept(x as f64 / 255.0))),
             None => undef(),
         }));
     }
@@ -911,8 +939,9 @@ pub(in crate::native) fn hsv(ev: &mut Eval<'_>, e: &Expr) -> Native {
             n[1].clamp(0, 100) as f64 / 100.0,
             n[2].clamp(0, 100) as f64 / 100.0,
         ]
+        .map(kept)
     } else {
-        let r: Option<Vec<f64>> = v.iter().map(|x| real(ev, x)).collect();
+        let r: Option<Vec<f64>> = v.iter().map(|x| real(ev, x).map(kept)).collect();
         let Some(r) = r else {
             return refuse(ev, e, TYPE);
         };
@@ -922,7 +951,8 @@ pub(in crate::native) fn hsv(ev: &mut Eval<'_>, e: &Expr) -> Native {
         }
         r
     };
-    let n = to_rgb(hsv).map(|x| (255.0 * x + 0.5).floor() as i64);
+    // `_rgb` of the doubles: `floor(255*x + .5)` in `gen` operations.
+    let n = to_rgb(hsv).map(|x| kept(kept(255.0 * x) + 0.5).floor() as i64);
     Ok(Some(Expr::from(word565(n))))
 }
 
@@ -942,10 +972,12 @@ pub(in crate::native) fn rgb2hsv(ev: &mut Eval<'_>, e: &Expr) -> Native {
             if !unit(rgb) {
                 return refuse(ev, e, SIZE);
             }
-            rgb
+            rgb.map(kept)
         }
         None => match colour_of(ev, args) {
-            Ok(Colour::Index(c)) => index2rgb(c).unwrap_or([0; 3]).map(|x| x as f64 / 255.0),
+            Ok(Colour::Index(c)) => index2rgb(c)
+                .unwrap_or([0; 3])
+                .map(|x| kept(x as f64 / 255.0)),
             Ok(_) => return Ok(Some(undef())),
             Err(why) => return refuse(ev, e, why),
         },
@@ -967,7 +999,7 @@ pub(in crate::native) fn hsv2rgb(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if !unit(hsv) {
         return refuse(ev, e, SIZE);
     }
-    Ok(Some(rounded(to_rgb(hsv), [255.0; 3])))
+    Ok(Some(rounded(to_rgb(hsv.map(kept)), [255.0; 3])))
 }
 
 /// sRGB companding and its inverse (plot.cc:17441-17446).
@@ -1038,7 +1070,9 @@ pub(in crate::native) fn rgb2xyz(ev: &mut Eval<'_>, e: &Expr) -> Native {
         -x * 0.002_404_7 + y * 0.002_644_6 + z * 0.918_087_3,
     ];
     Ok(Some(list(
-        xyz.iter().map(|v| double(v.clamp(0.0, 1.0))).collect(),
+        xyz.iter()
+            .map(|v| double(kept(v.clamp(0.0, 1.0))))
+            .collect(),
     )))
 }
 
@@ -1050,7 +1084,7 @@ pub(in crate::native) fn xyz2rgb(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if v.len() != 3 {
         return refuse(ev, e, DIMENSION);
     }
-    let r: Option<Vec<f64>> = v.iter().map(machine).collect();
+    let r: Option<Vec<f64>> = v.iter().map(|x| machine(x).map(kept)).collect();
     let Some(r) = r else {
         return refuse(ev, e, NUMBERS);
     };
@@ -1063,7 +1097,7 @@ pub(in crate::native) fn xyz2rgb(ev: &mut Eval<'_>, e: &Expr) -> Native {
         -x * 0.038_246_7 + y * 1.028_840_6 + z * 0.009_406,
         x * 0.002_606_8 - y * 0.003_033_2 + z * 1.089_256_5,
     ]);
-    Ok(Some(rounded(rgb, [255.0; 3])))
+    Ok(Some(rounded(rgb.map(kept), [255.0; 3])))
 }
 
 /// giac's `blend` in doubles (plot.cc:17532-17538).
@@ -1237,7 +1271,8 @@ fn drawing(e: &Expr, pals: &[i64]) -> Expr {
             let c = colormap_color(pal, i as f64 / N as f64);
             let (a, b) = (pt(i, y), pt(i + 1, y));
             let (c2, d) = (pt(i + 1, 12 + y), pt(i, 12 + y));
-            let corners = vec![a.clone(), b, c2, d, a];
+            // giac repeats `a` to close; ours is closed implicitly.
+            let corners = vec![a, b, c2, d];
             items.push(item(
                 Symbol::GRAPHIC_POLYGON,
                 FILL + c,

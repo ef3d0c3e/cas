@@ -163,8 +163,8 @@ fn sample(text: &str) -> Result<Sample, String> {
     Ok((re, im))
 }
 
-/// giac's attribute word: an integer, `--n` read as `n`, a negative one as
-/// its 32-bit word.
+/// giac's attribute word: an integer, `--n` read as `n` (`hidden_name`'s
+/// `--2147483648` is 2^31), a negative one as its 32-bit word.
 fn word(s: &str) -> Result<i64, String> {
     let n: i64 = s
         .strip_prefix("--")
@@ -203,7 +203,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     let labelled = matches!(attr, Node::Call("", parts) if parts.len() > 1);
     let (attr, mut legend_text) = match attr {
         Node::Atom(a) => (word(a)?, String::new()),
-        // `[word, legend, legend]` (legend(1+i,"A",quadrant2)).
+        // `[word]` (`color=[red]` on one curve, giac keeps the list) or
+        // `[word, legend, legend]` (legend(1+i,"A",quadrant2)); a list of
+        // several words (`frame_2d(color=[red,blue])`) is no row's.
         Node::Call("", parts) => match &parts[..] {
             [Node::Atom(a)] => (word(a)?, String::new()),
             [Node::Atom(a), l, ..] => (word(a)?, legend(l)?),
@@ -408,12 +410,26 @@ fn value(e: &Expr) -> Option<Part> {
     })
 }
 
-/// Our view equation named as giac prints it (`gl_x`, `gl_y`, `axes`).
+/// Our view equation named as giac prints it (`gl_x`, `gl_y`, `axes`,
+/// `gl_ortho`) or as given (`title`, `labels`, the other `gl_*` settings;
+/// `gl_showaxes` is stored as `axes`).
 fn view_entry<'a>(view: &'a Expr, name: &str) -> Option<&'a Expr> {
     let symbol = match name {
         "gl_x" => Symbol::GL_X,
         "gl_y" => Symbol::GL_Y,
-        "axes" => Symbol::AXES,
+        "axes" | "gl_showaxes" => Symbol::AXES,
+        "title" => Symbol::TITLE,
+        "labels" => Symbol::LABELS,
+        "gl_ortho" => Symbol::GL_ORTHO,
+        "gl_xtick" => Symbol::GL_XTICK,
+        "gl_ytick" => Symbol::GL_YTICK,
+        "gl_shownames" => Symbol::GL_SHOWNAMES,
+        "gl_x_axis_unit" => Symbol::GL_X_AXIS_UNIT,
+        "gl_y_axis_unit" => Symbol::GL_Y_AXIS_UNIT,
+        "gl_x_axis_color" => Symbol::GL_X_AXIS_COLOR,
+        "gl_y_axis_color" => Symbol::GL_Y_AXIS_COLOR,
+        "gl_x_axis_name" => Symbol::GL_X_AXIS_NAME,
+        "gl_y_axis_name" => Symbol::GL_Y_AXIS_NAME,
         _ => return None,
     };
     view.args().iter().find_map(|e| match e.args() {
@@ -1405,6 +1421,543 @@ fn refusals() {
                     vec!["drawn".to_owned()]
                 }
                 Ok(_) => Vec::new(),
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// giac's colour words.
+const COLOURS: [&str; 18] = [
+    "black", "white", "red", "green", "blue", "yellow", "magenta", "cyan", "orange", "purple",
+    "pink", "grey", "brown", "olive", "teal", "navy", "gold", "violet",
+];
+
+/// giac's line styles (`dashdot_line`, not `dash_dot_line`, which giac
+/// leaves a name).
+const LINE_STYLES: [&str; 7] = [
+    "solid_line",
+    "dash_line",
+    "dashdot_line",
+    "dashdotdot_line",
+    "cap_flat_line",
+    "cap_round_line",
+    "cap_square_line",
+];
+
+/// giac's point styles.
+const POINT_STYLES: [&str; 8] = [
+    "rhombus_point",
+    "plus_point",
+    "invisible_point",
+    "square_point",
+    "cross_point",
+    "triangle_point",
+    "star_point",
+    "point_point",
+];
+
+/// The attribute options giac and ours read alike on one item: a colour,
+/// sums and products of words, `thickness`, `style` (a word or'ed in,
+/// `style=point` ignored), `hidden_name` (giac's `--2147483648`), a list
+/// of one colour (giac keeps `[1]`), every colour word, line and point
+/// width, line and point style, fill and quadrant.
+fn attribute_options() -> Vec<String> {
+    let mut options: Vec<String> = [
+        "color=red",
+        "display=red+line_width_3",
+        "display=red+2*line_width_2",
+        "thickness=3",
+        "style=point",
+        "display=hidden_name",
+        "display=filled",
+        "display=[red]",
+    ]
+    .map(String::from)
+    .to_vec();
+    options.extend(COLOURS.iter().map(|c| format!("color={c}")));
+    for k in 1..=7 {
+        options.push(format!("display=line_width_{k}"));
+        options.push(format!("display=point_width_{k}"));
+    }
+    for s in LINE_STYLES {
+        options.push(format!("style={s}"));
+        options.push(format!("display={s}"));
+    }
+    options.extend(POINT_STYLES.iter().map(|p| format!("display={p}")));
+    options.extend((1..=6).map(|k| format!("display=filled_{k}")));
+    options.extend((1..=4).map(|k| format!("display=quadrant{k}")));
+    options
+}
+
+/// Attribute options (CAS-723, CAS-DOC-63 §1; probes .run/2.6/t5/c3
+/// p1.cas, p5.cas, T5.c1's q1.cas), the word compared as an integer: each
+/// of [`attribute_options`] on `plotfunc`, `plotparam`, `plotlist` and
+/// `plotpolar` (three samples each); `legend` on `plotfunc` and `plotlist`
+/// (giac drops it on `plotparam` and `plotpolar`, a departure); over two
+/// curves giac's `A + k` rule (`display=red`: 1, 2; `thickness=3`: 131128,
+/// 131129), a list per curve and 56 past it, `legend=["a","b"]`; the
+/// papers, `plotwav` and `plotspectrum` under a colour or `thickness`
+/// (giac honours them there).
+#[test]
+fn attributes() {
+    const ONE: &[&[usize]] = &[&[3]];
+    const TWO: &[&[usize]] = &[&[3], &[3]];
+    let templates = [
+        "plotfunc(x^2,x=-1..1,xstep=1,@)",
+        "plotparam([t,t^2],t=-1..1,tstep=1,@)",
+        "plotlist([1,4,9],@)",
+        "plotpolar(t,t=0..1,tstep=0.5,@)",
+    ];
+    let mut rows: Vec<(String, &[&[usize]])> = Vec::new();
+    for t in templates {
+        for o in attribute_options() {
+            rows.push((t.replace('@', &o), ONE));
+        }
+    }
+    for t in ["plotfunc(x^2,x=-1..1,xstep=1,@)", "plotlist([1,4,9],@)"] {
+        for o in [r#"legend="f""#, r#"display=red,legend="f",color=blue"#] {
+            rows.push((t.replace('@', o), ONE));
+        }
+    }
+    for o in [
+        "color=[red,blue]",
+        "display=red",
+        "thickness=3",
+        "style=dash_line",
+        "display=red+line_width_3",
+        "color=[red],thickness=2",
+        "thickness=2,color=[red]",
+        "display=[red,blue],thickness=2",
+        "thickness=2,display=[red,blue]",
+        r#"legend=["a","b"]"#,
+    ] {
+        rows.push((format!("plotfunc([x^2,x^3],x=-1..1,xstep=1,{o})"), TWO));
+    }
+    let others: [(&str, &[&[usize]]); 5] = [
+        (
+            "plotwav(createwav([0,0.5,1,-0.5],samplerate=4),color=red)",
+            &[&[4]],
+        ),
+        (
+            "plotspectrum(createwav([0,0.5,1,-0.5],samplerate=4),color=red)",
+            &[&[4], &[4]],
+        ),
+        ("grid_paper(0.5,3*pi/4,0.5,x=0..1,y=0..1,color=red)", &[]),
+        ("dot_paper(1,pi/2,1,x=0..2,y=0..2,color=red)", &[]),
+        ("line_paper(0.5,pi/2,x=0..1,y=0..1,thickness=2)", &[]),
+    ];
+    rows.extend(others.map(|(input, probed)| (input.to_owned(), probed)));
+    let rows: Vec<(&str, &[&[usize]])> = rows.iter().map(|(s, p)| (s.as_str(), *p)).collect();
+    check(&rows);
+}
+
+/// T5's small commands (CAS-723; probes .run/2.6/t5/p7.cas, c3/p3.cas,
+/// p5.cas): `Ox_2d_unit_vector`, `Oy_2d_unit_vector` (giac's `vector`) and
+/// `frame_2d` (both, cut by a comma), bare and under options; `legend` at
+/// a point (giac's label `[word,"A","A"]`, ours a text; a sum's position,
+/// `x, y`, strings joined, a word or `display=` or'ed in); `colormap(…,
+/// display)`: 200 filled strips (giac's `group` closed by its first point)
+/// and the name, giac's `axes=0`, `gl_ortho=1` against our view.
+#[test]
+fn small_commands() {
+    const ONE: &[&[usize]] = &[&[2]];
+    const TWO: &[&[usize]] = &[&[2], &[2]];
+    const LABEL: &[&[usize]] = &[&[1]];
+    check(&[
+        ("Ox_2d_unit_vector()", ONE),
+        ("Oy_2d_unit_vector()", ONE),
+        ("frame_2d()", TWO),
+        ("Ox_2d_unit_vector(color=red)", ONE),
+        ("Oy_2d_unit_vector(color=red)", ONE),
+        ("Ox_2d_unit_vector(display=red+line_width_2)", ONE),
+        ("Ox_2d_unit_vector(thickness=3)", ONE),
+        ("Oy_2d_unit_vector(display=filled)", ONE),
+        ("Ox_2d_unit_vector(legend=\"a\")", ONE),
+        ("frame_2d(display=blue)", TWO),
+        ("frame_2d(thickness=3)", TWO),
+        ("frame_2d(display=dash_line)", TWO),
+        ("frame_2d(legend=\"a\")", TWO),
+        ("legend(1+i,\"A\")", LABEL),
+        ("legend(1+i,\"A\",quadrant2)", LABEL),
+        ("legend(1+i,\"A\",red)", LABEL),
+        ("legend(1+i,\"A\",display=red)", LABEL),
+        ("legend(2,3,\"B\")", LABEL),
+        ("legend(-1.5+2*i,\"x\",\"y\")", LABEL),
+        ("colormap(\"viridis\",display)", &[]),
+        ("colormap(\"magma\",display)", &[]),
+        ("colormap([\"viridis\",\"magma\"],display)", &[]),
+    ]);
+}
+
+/// `axis(a,b,c,d)` (p3.cas, p5.cas): giac's sequence `gl_x=(a .. b),
+/// gl_y=(c .. d)` against our list of the two equations.
+#[test]
+fn axis_bounds() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let rows = ["axis(-2,4,-1,6)", "axis(0,1.5,-3,3.0)"];
+    let failures = rows
+        .iter()
+        .map(|&input| {
+            let wrong = match (answer(giac, input), ours(input)) {
+                (Ok((items, theirs)), Ok(mine)) => {
+                    let mut wrong = view_differences(&theirs, &mine);
+                    let list = mine.head().and_then(Expr::as_symbol) == Some(Symbol::LIST);
+                    if !items.is_empty() || !list || mine.args().len() != theirs.len() {
+                        wrong.push(format!("ours {mine:?}, giac's {theirs:?}"));
+                    }
+                    wrong
+                }
+                (Err(e), _) => vec![e],
+                (_, Err(e)) => vec![format!("ours: {e}")],
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// giac's value and ours alike: lists element by element, integers
+/// exactly, decimals within 1e-9 relative, anything else the same
+/// expression.
+fn close(g: &Expr, o: &Expr) -> bool {
+    if let (Some(a), Some(b)) = (g.as_i64(), o.as_i64()) {
+        return a == b;
+    }
+    if let (View::Ball(a), View::Ball(b)) = (g.view(), o.view()) {
+        let (a, b) = (a.mid().to_f64(), b.mid().to_f64());
+        return (a - b).abs() <= 1e-9 * a.abs().max(1.0);
+    }
+    let list = |e: &Expr| e.head().and_then(Expr::as_symbol) == Some(Symbol::LIST);
+    if list(g) && list(o) {
+        return g.args().len() == o.args().len()
+            && g.args().iter().zip(o.args()).all(|(a, b)| close(a, b));
+    }
+    g == o
+}
+
+/// The colour functions (CAS-723, CAS-DOC-63 §6; probes p7.cas,
+/// c3/p4.cas), giac's value against ours by [`close`]; giac's
+/// colour-subtyped integers compared after `+0`. `rgb`: integers (clamped
+/// at 255, 2048 added below 512), the 888 format, doubles, a mix, hex
+/// strings (short, long, empty: 56), one integer (FLTK-free indices kept,
+/// 383 .. 511 `undef`, from 512 its bytes); `hsv` of integers (hue mod 360)
+/// and reals; `rgb2hsv` (an integer through `rgb`, then decoded:
+/// `rgb2hsv(63488)` is `[120,100,97]`), `hsv2rgb`, `rgb2xyz`, `xyz2rgb`;
+/// `colormap` by name, index and colour word, `(name, t)`, `(name, n)`,
+/// `inv` and `reverse` after the name, `"default"` and `"rainbow"` (giac's
+/// rainbow indices), `"discrete"` by itself, a name, a word, a list and
+/// indices mod 36. Not a row: `rgb2hsv(rgb(0,255,0))`, where giac's
+/// colour-subtyped 2016 answers `undef`.
+#[test]
+fn colour_values() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let rows = [
+        "rgb(255,0,0)",
+        "rgb(255,0,0)+0",
+        "rgb(0,128,255)+0",
+        "rgb([10,20,30])+0",
+        "rgb(1,2,3)+0",
+        "rgb(0,0,8)+0",
+        "rgb(255,128,0,888)+0",
+        "rgb(1,0,0,888)+0",
+        "rgb(0.5,0.25,1.0)+0",
+        "rgb(1.0,0.0,0.0)+0",
+        "rgb(0.2,128,0.7)+0",
+        "rgb(\"#ff8000\")+0",
+        "rgb(\"#000000\")+0",
+        "rgb(\"#abc\")+0",
+        "rgb(\"#1234567\")+0",
+        "rgb(\"\")+0",
+        "rgb(1000)+0",
+        "rgb(1000)",
+        "rgb(5)+0",
+        "rgb(300)+0",
+        "rgb(511)",
+        "rgb(512)+0",
+        "rgb(16777215)+0",
+        "rgb(70000)+0",
+        "hsv(120,100,100)+0",
+        "hsv(0,100,100)+0",
+        "hsv(400,50,50)+0",
+        "hsv([240,100,50])+0",
+        "hsv(0.5,0.5,0.5)+0",
+        "hsv(0.0,1.0,1.0)+0",
+        "rgb2hsv([255,128,0])",
+        "rgb2hsv([0.2,0.4,0.6])",
+        "rgb2hsv([0,0,0])",
+        "rgb2hsv([255,255,255])",
+        "rgb2hsv(63488)",
+        "hsv2rgb([200,50,80])",
+        "hsv2rgb([0.3,0.5,0.7])",
+        "hsv2rgb([0,0,50])",
+        "hsv2rgb([360,100,100])",
+        "hsv2rgb([120,100,100])",
+        "rgb2xyz([255,0,0])",
+        "rgb2xyz([0.2,0.4,0.6])",
+        "rgb2xyz([0,0,0])",
+        "rgb2xyz([255,255,255])",
+        "rgb2xyz([10,200,30])",
+        "xyz2rgb([0.3,0.4,0.5])",
+        "xyz2rgb([0.0,0.0,0.0])",
+        "xyz2rgb([1.0,1.0,1.0])",
+        "xyz2rgb([0.1,0.05,0.2])",
+        "colormap(\"viridis\")",
+        "colormap(\"magma\")",
+        "colormap(\"default\")",
+        "colormap(\"rainbow\")",
+        "colormap(5)",
+        "colormap(red)",
+        "colormap(blue)",
+        "colormap(grey)",
+        "colormap(\"viridis\",0.5)+0",
+        "colormap(\"viridis\",0.0)+0",
+        "colormap(\"viridis\",1.0)+0",
+        "colormap(\"magma\",0.3)+0",
+        "colormap(\"viridis\",4)",
+        "colormap(\"jet\",5)",
+        "colormap(red,4)",
+        "colormap(green,3)",
+        "colormap(\"viridis\",inv)",
+        "colormap(\"viridis\",reverse,4)",
+        "colormap(\"viridis\",inv,4)",
+        "colormap(\"viridis\",inv,reverse,3)",
+        "colormap(\"viridis\",reverse,0.25)+0",
+        "colormap(\"discrete\")",
+        "colormap(\"discrete\",\"vivid red\")",
+        "colormap(\"discrete\",\"red\")",
+        "colormap(\"discrete\",[0,1,2])",
+        "colormap(\"discrete\",3,40)",
+        "colormap(\"default\",0.5)+0",
+        "colormap(\"rainbow\",3)",
+    ];
+    let failures = rows
+        .iter()
+        .map(|&input| {
+            let wrong = match (giac.value(input), ours(input)) {
+                (Ok(g), Ok(o)) if close(&g, &o) => Vec::new(),
+                (Ok(g), Ok(o)) => vec![format!("ours {o:?}, giac's {g:?}")],
+                (Err(e), _) => vec![format!("giac: {e}")],
+                (_, Err(e)) => vec![format!("ours: {e}")],
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Calls left as they are, by their head. Where giac errors too (p4.cas,
+/// p3.cas): `rgb` of a negative channel, `colormap` with a modifier first
+/// or `"discrete"` drawn, `axis` of two bounds. Departure, class 5 (§9):
+/// `axis` with `gl_z`'s bounds (giac answers `gl_z=…`, p5.cas), ours 2D
+/// only.
+#[test]
+fn colour_refusals() {
+    let rows = [
+        ("rgb(300,-5,7)", Symbol::RGB),
+        ("colormap(inv,\"viridis\")", Symbol::COLORMAP),
+        ("colormap(reverse,\"viridis\")", Symbol::COLORMAP),
+        ("colormap(\"discrete\",display)", Symbol::COLORMAP),
+        ("axis(-2,4)", Symbol::AXIS),
+        ("axis(-1,1,-1,1,-1,1)", Symbol::AXIS),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, head)| {
+            let wrong = match ours(input) {
+                Err(e) => vec![format!("ours: {e}")],
+                Ok(e) if e.head().and_then(Expr::as_symbol) == Some(head) => Vec::new(),
+                Ok(e) => vec![format!("answered {e:?}")],
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// A departure row: the input, our items' attribute words and legends.
+type Drawn = (&'static str, &'static [i64], &'static [&'static str]);
+
+/// Each row's items against its attribute words and legends, ours only.
+fn drawn(rows: &[Drawn]) {
+    let failures = rows
+        .iter()
+        .map(|&(input, attrs, legends)| {
+            let wrong = match graphic(input) {
+                Err(e) => vec![e],
+                Ok((_, items)) => {
+                    let a: Vec<i64> = items.iter().map(|i| i.attr).collect();
+                    let l: Vec<&str> = items.iter().map(|i| i.legend.as_str()).collect();
+                    if a == attrs && l == legends {
+                        Vec::new()
+                    } else {
+                        vec![format!("attributes {a:?}, legends {l:?}")]
+                    }
+                }
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Option departures, class 5 (§9, display settings; probes p1.cas,
+/// p3.cas, p5.cas, p6.cas), ours checked only (C0044). A bare word is
+/// read as `display=` it (giac ignores it, `plotlist` errors). A scalar
+/// `legend` over several curves gives each one (giac drops it), and
+/// `plotparam`, `plotpolar`, `bezier` keep a legend (giac drops it). A
+/// legend list gives item `k` the `k`-th, a colour list item `k` its
+/// `k`-th (giac keeps the list on every item). `Line`, `LineHorz`,
+/// `LineVert` honour colour and thickness (giac keeps 56); `plotwav` and
+/// `plotspectrum` honour `thickness` (giac errors). `legend`'s sum of
+/// words is or'ed in (giac prints it into the text: `"A4194305"`).
+#[test]
+fn option_departures() {
+    drawn(&[
+        ("plotfunc(x^2,x=-1..1,xstep=1,red)", &[1], &[""]),
+        (
+            "plotfunc(x^2,x=-1..1,xstep=1,dash_line+red)",
+            &[4_194_305],
+            &[""],
+        ),
+        ("plotparam([t,t^2],t=-1..1,tstep=1,red)", &[1], &[""]),
+        ("plotlist([1,4,9],red)", &[1], &[""]),
+        ("plotpolar(t,t=0..1,tstep=0.5,red)", &[1], &[""]),
+        (
+            "plotfunc([x^2,x^3],x=-1..1,xstep=1,legend=\"a\")",
+            &[56, 57],
+            &["a", "a"],
+        ),
+        (
+            "plotparam([t,t^2],t=-1..1,tstep=1,legend=\"f\")",
+            &[56],
+            &["f"],
+        ),
+        (
+            "plotparam([t,t^2],t=-1..1,tstep=1,display=red,legend=\"f\",color=blue)",
+            &[4],
+            &["f"],
+        ),
+        ("plotpolar(t,t=0..1,tstep=0.5,legend=\"f\")", &[56], &["f"]),
+        ("bezier(0,1,plot,legend=\"a\")", &[56], &["a"]),
+        (
+            "plotfunc(x^2,x=-1..1,xstep=1,legend=[\"a\",\"b\"])",
+            &[56],
+            &["a"],
+        ),
+        ("plotlist([1,4,9],legend=[\"a\",\"b\"])", &[56], &["a"]),
+        ("frame_2d(legend=[\"a\",\"b\"])", &[56, 56], &["a", "b"]),
+        ("frame_2d(color=[red,blue])", &[1, 4], &["", ""]),
+        ("LineHorz(1,color=red)", &[1], &[""]),
+        ("LineVert(1,color=red)", &[1], &[""]),
+        ("Line(-1,-2,1,2,color=red)", &[1], &[""]),
+        ("LineVert(1,thickness=3)", &[131_128], &[""]),
+        ("LineHorz(1,display=red+dash_line)", &[4_194_305], &[""]),
+        (
+            "plotwav(createwav([0,0.5,1,-0.5],samplerate=4),thickness=2)",
+            &[65_752],
+            &[""],
+        ),
+        (
+            "plotspectrum(createwav([0,0.5,1,-0.5],samplerate=4),thickness=2)",
+            &[1_073_807_579, 1_073_807_579],
+            &["", ""],
+        ),
+        ("legend(1+i,\"A\",red+dash_line)", &[239_075_329], &["A"]),
+    ]);
+}
+
+/// View settings, class 5 (§9): giac keeps them outside the object
+/// (`string(…)` unchanged, p3.cas, p6.cas); ours holds each as given, by
+/// name (`gl_showaxes` as `axes`), compared with the value read alone.
+#[test]
+fn view_settings() {
+    type Row = (&'static str, &'static [(&'static str, &'static str)]);
+    let rows: [Row; 4] = [
+        (
+            "plotfunc(x^2,x=-1..1,xstep=1,title=\"T\",axes=0,labels=[\"a\",\"b\"],gl_ortho=true)",
+            &[
+                ("title", "\"T\""),
+                ("axes", "0"),
+                ("labels", "[\"a\",\"b\"]"),
+                ("gl_ortho", "true"),
+            ],
+        ),
+        (
+            "plotfunc(x^2,x=-1..1,xstep=1,gl_xtick=0.5,gl_ytick=1,gl_shownames=true,\
+             gl_x_axis_name=\"u\",gl_y_axis_unit=\"m\")",
+            &[
+                ("gl_xtick", "0.5"),
+                ("gl_ytick", "1"),
+                ("gl_shownames", "true"),
+                ("gl_x_axis_name", "\"u\""),
+                ("gl_y_axis_unit", "\"m\""),
+            ],
+        ),
+        (
+            "plotparam([t,t^2],t=-1..1,tstep=1,gl_showaxes=false,gl_x_axis_color=red,\
+             gl_y_axis_name=\"v\",gl_x_axis_unit=2,gl_y_axis_color=blue)",
+            &[
+                ("gl_showaxes", "false"),
+                ("gl_x_axis_color", "red"),
+                ("gl_y_axis_name", "\"v\""),
+                ("gl_x_axis_unit", "2"),
+                ("gl_y_axis_color", "blue"),
+            ],
+        ),
+        (
+            "plotfunc(x^2,x=-1..1,xstep=1,gl_x=-2..2,gl_y=-1..3)",
+            &[("gl_x", "-2..2"), ("gl_y", "-1..3")],
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, settings)| {
+            let mut wrong = Vec::new();
+            match graphic(input) {
+                Err(e) => wrong.push(e),
+                Ok((view, _)) => {
+                    for &(name, value) in settings {
+                        let expected = ours(value).map_err(|e| e.to_string());
+                        match (view_entry(&view, name), expected) {
+                            (Some(mine), Ok(v)) if *mine == v => {}
+                            (mine, v) => wrong.push(format!("{name}: {mine:?}, given {v:?}")),
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// libgiac has no FLTK colormap (§9 class 6: giac's answer is wrong where
+/// Xcas answers): `rgb(red)`, `hsv(red)` `undef`, `rgb2xyz(red)` an error,
+/// `rgb2hsv(5)` `[0,0,0]` (p6.cas). Ours decodes the index by FLTK 1.3's
+/// table: against the value read alone by [`close`].
+#[test]
+fn fltk_colours() {
+    let rows = [
+        ("rgb(red)", "[255,0,0]"),
+        ("hsv(red)", "[360,100,100]"),
+        ("rgb2hsv(5)", "[300,100,100]"),
+        (
+            "rgb2xyz(red)",
+            "[0.43849582859,0.222853758543,0.0173208088957]",
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, expected)| {
+            let wrong = match (ours(input), ours(expected)) {
+                (Ok(o), Ok(e)) if close(&e, &o) => Vec::new(),
+                (o, e) => vec![format!("ours {o:?}, expected {e:?}")],
             };
             (input, wrong)
         })

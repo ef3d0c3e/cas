@@ -29,6 +29,20 @@
 //! finite, and under uniform steps each parametric or Bézier curve at most
 //! giac's `n + 1` samples (`n = int((b - a)/h + .5)` or `nstep`).
 //!
+//! Every call above also draws 0 to 3 options (CAS-723): `display` or
+//! `color` of a word, a sum or multiple of words, an integer or a list of
+//! them, `thickness` 0 to 8, `style`, `legend` (a string, a list or a
+//! number), `title`, `axes`, `labels`, `gl_ortho`, `gl_shownames`,
+//! `gl_showaxes`, `gl_xtick`, `gl_ytick`, `gl_x_axis_unit`, a bare word,
+//! and for T4's commands `gl_x`/`gl_y` windows; every item's attribute word
+//! is an integer in `0 .. 2^32`, the view at least `gl_x` and `gl_y`. One
+//! input in 4 instead calls `rgb`, `hsv`, `rgb2hsv`, `hsv2rgb`, `rgb2xyz`,
+//! `xyz2rgb` or `colormap` on 0 to 4 random arguments (integers small,
+//! edge or huge, doubles, hex and map strings, colour words, triples,
+//! `inv`/`reverse`/`display`, lists of map names, counts up to 50): the
+//! same answer twice, and a drawing at most 40000 items with finite balls
+//! and attribute words in range.
+//!
 //! Cost: by the caps one call is at most about 200000 evaluations of `f`;
 //! `f` is at most 3 deep and step counts above 64 come from 1 input in 4 at most.
 //! A clip is longer than 64 samples in 1 input in 4.
@@ -351,6 +365,174 @@ fn spectrum(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
     Ok(args)
 }
 
+/// Attribute words: colours, widths, styles, fill, quadrants, `hidden_name`.
+const WORDS: [Symbol; 16] = [
+    Symbol::BLACK,
+    Symbol::RED,
+    Symbol::BLUE,
+    Symbol::ORANGE,
+    Symbol::VIOLET,
+    Symbol::LINE_WIDTH_2,
+    Symbol::LINE_WIDTH_7,
+    Symbol::POINT_WIDTH_5,
+    Symbol::DASH_LINE,
+    Symbol::CAP_ROUND_LINE,
+    Symbol::STAR_POINT,
+    Symbol::FILLED,
+    Symbol::FILLED_3,
+    Symbol::QUADRANT_2,
+    Symbol::QUADRANT_4,
+    Symbol::HIDDEN_NAME,
+];
+
+fn word(u: &mut Unstructured<'_>) -> Result<Expr> {
+    Ok(Expr::from(WORDS[u.choose_index(WORDS.len())?]))
+}
+
+/// An attribute value: a word, a sum or a multiple of words, or (`int`)
+/// an integer, possibly out of range.
+fn attribute(u: &mut Unstructured<'_>, int: bool) -> Result<Expr> {
+    Ok(match u.int_in_range(0..=3u8)? {
+        0 => word(u)?,
+        1 => word(u)? + word(u)?,
+        2 => Expr::from(u.int_in_range(1i64..=3)?) * word(u)?,
+        _ if int => Expr::from([0i64, 1, 56, 255, -1, 1 << 31, 1 << 32][u.choose_index(7)?]),
+        _ => word(u)? + word(u)? + word(u)?,
+    })
+}
+
+/// 0 to 3 display and view options; `windows` adds `gl_x`/`gl_y`.
+fn options(u: &mut Unstructured<'_>, windows: bool) -> Result<Vec<Expr>> {
+    let eq = |s: Symbol, v: Expr| equation(Expr::from(s), v);
+    let mut args = Vec::new();
+    for _ in 0..u.int_in_range(0u8..=3)? {
+        args.push(match u.int_in_range(0..=11u8)? {
+            0 => eq([Symbol::DISPLAY, Symbol::COLOR][u.choose_index(2)?], attribute(u, true)?),
+            1 => {
+                let mut each = Vec::new();
+                for _ in 0..u.int_in_range(0u8..=3)? {
+                    each.push(attribute(u, true)?);
+                }
+                eq(Symbol::COLOR, list(each))
+            }
+            2 => eq(Symbol::THICKNESS, Expr::from(u.int_in_range(0i64..=8)?)),
+            3 => eq(Symbol::STYLE, attribute(u, true)?),
+            4 => eq(
+                Symbol::LEGEND,
+                match u.int_in_range(0..=2u8)? {
+                    0 => Expr::string("a"),
+                    1 => list(vec![Expr::string("a"), Expr::string("b")]),
+                    _ => small(u)?,
+                },
+            ),
+            5 => eq(Symbol::TITLE, Expr::string("T")),
+            6 => eq(Symbol::AXES, Expr::from(u.int_in_range(0i64..=3)?)),
+            7 => eq(Symbol::LABELS, list(vec![Expr::string("x"), Expr::string("y")])),
+            8 => {
+                let s = [Symbol::GL_ORTHO, Symbol::GL_SHOWNAMES, Symbol::GL_SHOWAXES];
+                eq(s[u.choose_index(3)?], Expr::from(Symbol::TRUE))
+            }
+            9 => {
+                let s = [Symbol::GL_XTICK, Symbol::GL_YTICK, Symbol::GL_X_AXIS_UNIT];
+                eq(s[u.choose_index(3)?], small(u)?)
+            }
+            10 if windows => {
+                let a = u.int_in_range(-5i64..=4)?;
+                let b = a + u.int_in_range(-1i64..=5)?;
+                let s = [Symbol::GL_X, Symbol::GL_Y][u.choose_index(2)?];
+                eq(s, range(Expr::from(a), Expr::from(b)))
+            }
+            _ => attribute(u, false)?,
+        });
+    }
+    Ok(args)
+}
+
+/// Asserts every item's attribute word an integer in `0 .. 2^32`.
+fn attributes(items: &Expr, call: &Expr) {
+    for item in items.args() {
+        let attr = item.args().first().and_then(Expr::as_i64);
+        assert!(attr.is_some_and(|a| (0..1i64 << 32).contains(&a)), "{call:?}: item {item:?}");
+    }
+}
+
+/// An argument of a colour function.
+fn colour_argument(u: &mut Unstructured<'_>) -> Result<Expr> {
+    Ok(match u.int_in_range(0..=9u8)? {
+        0 => Expr::from(u.int_in_range(-300i64..=300)?),
+        1 => {
+            let edges: [i64; 12] =
+                [255, 382, 383, 511, 512, 1000, 65535, 70000, 16_777_215, 1 << 31, -(1 << 31),
+                    1 << 40];
+            Expr::from(edges[u.choose_index(edges.len())?])
+        }
+        2 => double(f64::from(u.int_in_range(-4i32..=12)?) / 8.0),
+        3 => {
+            let s = [
+                "", "#ff8000", "#abc", "#1234567", "-1", "viridis", "magma", "jet", "default",
+                "rainbow", "discrete", "polychrome", "red", "vivid red", "nope",
+            ];
+            Expr::string(s[u.choose_index(s.len())?])
+        }
+        4 => word(u)?,
+        5 => {
+            let mut v = Vec::new();
+            for _ in 0..u.int_in_range(2u8..=4)? {
+                v.push(if u.ratio(1, 2)? {
+                    Expr::from(u.int_in_range(-1i64..=400)?)
+                } else {
+                    double(f64::from(u.int_in_range(-1i32..=9)?) / 8.0)
+                });
+            }
+            list(v)
+        }
+        6 => Expr::from([Symbol::INVERSE, Symbol::REVERSE, Symbol::DISPLAY][u.choose_index(3)?]),
+        7 => {
+            let names = ["viridis", "magma", "jet", "discrete", "nope"];
+            let mut v = Vec::new();
+            for _ in 0..u.int_in_range(0u8..=3)? {
+                v.push(Expr::string(names[u.choose_index(names.len())?]));
+            }
+            list(v)
+        }
+        8 => Expr::from(u.int_in_range(0i64..=50)?),
+        _ => small(u)?,
+    })
+}
+
+/// A colour function (CAS-723) of 0 to 4 random arguments: the same
+/// answer twice; a drawing at most 40000 items, finite, attributes in range.
+fn colours(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
+    let heads = [
+        Symbol::RGB,
+        Symbol::HSV,
+        Symbol::RGB2HSV,
+        Symbol::HSV2RGB,
+        Symbol::RGB2XYZ,
+        Symbol::XYZ2RGB,
+        Symbol::COLORMAP,
+    ];
+    let head = heads[u.choose_index(heads.len())?];
+    let mut args = Vec::new();
+    for _ in 0..u.int_in_range(0u8..=4)? {
+        args.push(colour_argument(u)?);
+    }
+    let call = Expr::call(head, args);
+    let first = ctx.eval(&call);
+    assert_eq!(first, ctx.eval(&call), "{call:?} twice");
+    if let Ok(r) = first
+        && is_head(&r, Symbol::GRAPHIC)
+    {
+        let [_, _, items] = r.args() else {
+            panic!("{call:?}: malformed {r:?}");
+        };
+        assert!(items.args().len() <= 40000, "{call:?}: {} items", items.args().len());
+        finite(items, &call);
+        attributes(items, &call);
+    }
+    Ok(())
+}
+
 /// Asserts every ball under `e` finite.
 fn finite(e: &Expr, call: &Expr) {
     match e.view() {
@@ -406,6 +588,8 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         9 | 10 => (Symbol::PLOT_WAV, wav(u)?, f64::INFINITY),
         _ => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
     };
+    let mut args = args;
+    args.extend(options(u, true)?);
     let call = Expr::call(head, args);
     let Ok(r) = ctx.eval(&call) else {
         return Ok(());
@@ -419,6 +603,7 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
     assert!(is_head(items, Symbol::LIST), "{call:?}: items {items:?}");
     assert!(items.args().len() <= 40000, "{call:?}: {} items", items.args().len());
     finite(items, &call);
+    attributes(items, &call);
     for curve in items.args().iter().filter(|c| is_head(c, Symbol::GRAPHIC_CURVE)) {
         let [_, _, runs] = curve.args() else {
             panic!("{call:?}: curve {curve:?}");
@@ -441,7 +626,9 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     limits.terms = 1 << 8;
     limits.stack = 0;
     ctx.set_limits(limits);
-    if u.ratio(1, 2)? {
+    if u.ratio(1, 4)? {
+        colours(&mut ctx, u)
+    } else if u.ratio(1, 2)? {
         curves(&mut ctx, u)
     } else {
         functions(&mut ctx, u)
@@ -482,6 +669,7 @@ fn functions(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         Steps::N(n) => args.push(equation(Expr::from(Symbol::N_STEP), Expr::from(n))),
         Steps::X(h) => args.push(equation(Expr::from(Symbol::X_STEP), double(h))),
     }
+    args.extend(options(u, false)?);
     let call = Expr::call(head, args);
     let first = ctx.eval(&call);
     assert_eq!(first, ctx.eval(&call), "{call:?} twice");
@@ -496,8 +684,9 @@ fn functions(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         panic!("{call:?}: malformed {r:?}");
     };
     assert!(is_head(command, head), "{call:?}: command {command:?}");
-    assert!(is_head(view, Symbol::LIST) && view.args().len() == 2, "{call:?}: view {view:?}");
+    assert!(is_head(view, Symbol::LIST) && view.args().len() >= 2, "{call:?}: view {view:?}");
     assert!(is_head(items, Symbol::LIST), "{call:?}: items {items:?}");
+    attributes(items, &call);
     let inverse = head == Symbol::DRAW_INV;
     if !inverse {
         let gl_x = equation(Expr::from(Symbol::GL_X), range(a, b));

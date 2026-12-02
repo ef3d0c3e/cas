@@ -1288,6 +1288,44 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   duration. Refusals where giac answers: `plotparam` with `xstep` (giac ignores it), a reversed
   range and a list of lists (giac `[]`): the call stays.
 
+The same file, T5's options and colours (CAS-723, CAS-DOC-63 §1, §6, §9), probes
+.run/2.6/t5/p7.cas and .run/2.6/t5/c3/p1-p8.cas. The decoder also reads an attribute slot that is a
+one-word list (`color=[red]` on one curve: `[1]`), giac's sequence of `gl_*=` equations, and our view
+settings by giac's name (`title`, `labels`, `gl_ortho`, `gl_xtick`, `gl_ytick`, `gl_shownames`,
+`gl_x_axis_*`, `gl_y_axis_*`; `gl_showaxes` as `axes`). Rows:
+- `attributes`: each of 72 options (a colour, `red+line_width_3`, `red+2*line_width_2`,
+  `thickness=3`, `style=point` ignored, `hidden_name` as `--2147483648`, `filled`, `[red]`, the 18
+  colour words, `line_width_1..7`, `point_width_1..7`, the seven line styles as `style=` and as
+  `display=` (giac spells `dashdot_line`, `dashdotdot_line`), the eight point styles, `filled_1..6`,
+  `quadrant1..4`) on `plotfunc`, `plotparam`, `plotlist` and `plotpolar`; `legend` on `plotfunc` and
+  `plotlist`; over two curves giac's `A+k` (`display=red`: 1, 2), a list per curve and 56 past it,
+  `thickness` before or after a list, `legend=["a","b"]`; `grid_paper`, `dot_paper`, `line_paper`,
+  `plotwav` and `plotspectrum` under a colour or `thickness` (giac honours them);
+- `small_commands`: `Ox_2d_unit_vector`, `Oy_2d_unit_vector`, `frame_2d` bare and under options;
+  `legend` (giac's label `[word,"A","A"]`, ours a text; `x,y`, joined strings, a word or `display=`);
+  `colormap(…,display)` of one and two maps (giac's filled strips closed by their first point, the
+  name, `axes=0`, `gl_ortho=1`); `axis_bounds`: giac's `gl_x=…,gl_y=…` sequence against our list;
+- `colour_values` (giac's value against ours: lists element by element, integers exactly, decimals
+  within 1e-9; colour-subtyped answers after `+0`): `rgb` (integers, 888, doubles, a mix, hex strings,
+  one integer to 70000, `rgb(511)` undef), `hsv`, `rgb2hsv`, `hsv2rgb`, `rgb2xyz`, `xyz2rgb`,
+  `colormap` (name, index, colour word, `t`, `n`, `inv`/`reverse` after the name, `"default"`,
+  `"rainbow"`, `"discrete"` five ways). Not a row: `rgb2hsv(rgb(0,255,0))` (giac's colour-subtyped
+  2016 answers undef). `colour_refusals`: where giac errors too (`rgb` of a negative channel, a
+  modifier first, `"discrete"` drawn, `axis` of two bounds) the call stays.
+- Departures, ours checked only (C0044). Class 5, display settings: a bare word read as `display=`
+  (giac ignores it, `plotlist` errors); a scalar `legend` over two curves on each (giac drops it);
+  `plotparam`, `plotpolar`, `bezier` keep a legend (giac drops it); a legend or colour list per item
+  (giac keeps the list on every item); `Line`, `LineHorz`, `LineVert` honour colour and thickness
+  (giac 56); `plotwav`, `plotspectrum` honour `thickness` (giac errors); `legend`'s sum of words or'ed
+  in (giac prints it into the text); `axis` with `gl_z`'s bounds refused (giac answers); the view
+  settings `title`, `axes`, `labels`, `gl_ortho`, `gl_xtick`, `gl_ytick`, `gl_shownames`,
+  `gl_showaxes`, `gl_x_axis_*`, `gl_y_axis_*`, `gl_x`, `gl_y` (giac keeps them outside the object):
+  ours holds each as given. Class 6, libgiac without FLTK: `rgb(red)`, `hsv(red)` (giac undef),
+  `rgb2xyz(red)` (an error), `rgb2hsv(5)` (`[0,0,0]`): ours decodes FLTK 1.3's colormap.
+- Doubles as giac's: 64-bit giac keeps a double in a `gen` without its low 5 bits (`255*0.7-178.5` is
+  `-2^-40`) and `round` is `floor(x+.5)`, so colour.rs truncates every `gen` double of the colour
+  functions; `hsv2rgb([0.3,0.5,0.7])` is giac's `[107,178,89]`.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
