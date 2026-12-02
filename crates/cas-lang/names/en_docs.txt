@@ -5272,6 +5272,31 @@ ex: plotfunc(x^2-y^2,[x,y],xstep=0.5,ystep=0.3)
 ex: plotfunc(x^2+y^2,[x=-1..1,y=-2..2],nstep=900)
 ex: plotfunc((x+i*y)^2,[x=-1..1,y=-2..2],nstep=900,affichage=rempli)
 
+[PlotImplicit]
+giac: plotimplicit implicitplot
+sig: Expr,Var1,Var2
+doc: plotimplicit(f(x,y),x,y) or plotimplicit(f(x,y),[x,y]) draws graph of f(x,y)=0.
+see: Unfactored PlotInequation
+ex: plotimplicit(x^2+y^2-1,x,y)
+ex: plotimplicit(x^4+y^4=x^2-y^2)
+ex: plotimplicit(x^2+y^2-1,x,y,unfactored)
+ex: plotimplicit(x^2+4*y^3-1)
+ex: plotimplicit(x^2+4*y^3-k)$(k=-5..5)
+ex: plotimplicit(y^3=x^3-x^2,x,y,xstep=0.1,ystep=0.1)
+ex: plotimplicit(y^3=x^3-x^2,[x,y],xstep=0.1,ystep=0.1)
+ex: plotimplicit((x+5)^2+(y+4)^2-1,x=-6..-4,y=-5..-3)
+ex: plotimplicit((x+5)^2+(y+4)^2-1,[x=-6..-4,y=-5..-3])
+
+[PlotInequation]
+giac: plotinequation inequationplot
+sig: Expr,[x=xrange,y=yrange],[xstep],[ystep]
+doc: Shows the graph of the solutions of inequalities with 2 variables.
+see: PlotFunc PlotImplicit
+ex: plotinequation(x^2-y^2<3)
+ex: plotinequation(x^2-y^2<3,[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)
+ex: plotinequation(3-(x^2-y^2),[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)
+ex: plotinequation([x+y>3,x^2<y],[x,y],xstep=0.2,ystep=0.2)
+
 [PlotList]
 giac: listplot plotlist
 sig: Lst(l)||Mtrx(M)
@@ -7484,6 +7509,7 @@ ex: f(x):=x*exp(x);g:=unapply(diff(f(x),x),x)
 giac: unfactored sans_factoriser
 sig: Opt.
 doc: Option of the plotimplicit command.
+see: PlotImplicit
 ex: plotimplicit(x^2+y^2-1,x,y,unfactored)
 ex: plotimplicit(x^2+y^2-1,[x,y],unfactored)
 ex: plotimplicit(x^2+y^2+z^2-1,x,y,z,xstep=0.2,ystep=0.2,zstep=0.2,unfactored)

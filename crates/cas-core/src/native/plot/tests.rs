@@ -1995,3 +1995,220 @@ fn legend_lists() {
         "legend should be",
     );
 }
+
+// Implicit curves and inequalities (CAS-724, CAS-DOC-63 §3).
+
+/// A `GraphicCells` list of rectangles `{x0, x1, y0, y1}`.
+fn rects(cells: &Expr) -> Vec<[f64; 4]> {
+    cells
+        .args()
+        .iter()
+        .map(|r| {
+            let v: Vec<f64> = r.args().iter().map(|e| parts(e).0).collect();
+            [v[0], v[1], v[2], v[3]]
+        })
+        .collect()
+}
+
+/// `x^2 + y^2 = 1` on `-5 .. 5` at steps 1 (4 levels, cells 0.625): a curve
+/// (56, no legend) whose points lie on a lattice line and near the circle,
+/// then the undecided cells (decided and values empty); the view the
+/// window, no `gl_ortho`. `f = g` and `unfactored` answer too.
+#[test]
+fn implicit_shape() {
+    let ctx = Context::new();
+    let steps = "Equation[XStep, 1], Equation[YStep, 1]";
+    let g = eval(
+        &ctx,
+        &format!("PlotImplicit[Plus[Power[x, 2], Power[y, 2], -1], x, y, {steps}]"),
+    );
+    assert_eq!(
+        kinds(&g),
+        [(Symbol::GRAPHIC_CURVE, 56), (Symbol::GRAPHIC_CELLS, 56)]
+    );
+    let lattice: Vec<f64> = (0..=16)
+        .map(|k| -5.0 + 10.0 * (f64::from(k) / 16.0))
+        .collect();
+    let points: Vec<(f64, f64)> = runs(&g, 0).into_iter().flatten().collect();
+    assert!(points.len() >= 8, "{points:?}");
+    for &(x, y) in &points {
+        assert!(lattice.contains(&x) || lattice.contains(&y), "{x} {y}");
+        assert!((x.hypot(y) - 1.0).abs() < 0.625 * 2.0_f64.sqrt(), "{x} {y}");
+    }
+    let parts = graphic(&g).unwrap();
+    let cells = &parts.items[1];
+    assert_eq!(cells.args()[1].as_str(), Some(""));
+    assert!(cells.args()[2].args().is_empty() && cells.args()[4].args().is_empty());
+    assert_eq!(parts.view.len(), 2);
+    assert_eq!(parts.view[0].args()[1], read("Range[-5, 5]"));
+    assert_eq!(parts.view[1].args()[1], read("Range[-5, 5]"));
+    for input in [
+        format!("PlotImplicit[Equation[Plus[Power[x, 2], Power[y, 2]], 1], x, y, {steps}]"),
+        format!("PlotImplicit[Plus[x, y], List[x, y], Unfactored, {steps}]"),
+    ] {
+        assert_eq!(kinds(&eval(&ctx, &input)).len(), 2, "{input}");
+    }
+}
+
+/// `x + y < 1` on `[-1, 1]^2` at steps 1 (2 x 2 cells): the lower left cell
+/// is proven, the other three undecided (`x + y - 1` reaches 0 on each
+/// closed cell), in row-major order; attr `56 | FILL_POLYGON`, the view
+/// `{gl_x, gl_y, gl_ortho = 1}`.
+#[test]
+fn inequation_shape() {
+    let ctx = Context::new();
+    let window = "List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+                  Equation[XStep, 1], Equation[YStep, 1]";
+    let g = eval(
+        &ctx,
+        &format!("PlotInequation[Less[Plus[x, y], 1], {window}]"),
+    );
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_CELLS, 1_073_741_880)]);
+    let parts = graphic(&g).unwrap();
+    let cells = &parts.items[0];
+    assert_eq!(rects(&cells.args()[2]), [[-1.0, 0.0, -1.0, 0.0]]);
+    assert_eq!(
+        rects(&cells.args()[3]),
+        [
+            [0.0, 1.0, -1.0, 0.0],
+            [-1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0]
+        ]
+    );
+    assert!(cells.args()[4].args().is_empty());
+    assert_eq!(parts.view.len(), 3);
+    assert_eq!(parts.view[2], read("Equation[GlOrtho, 1]"));
+    // A list: one item each, giac's 56 + k; `and`, `or`, `not` and a bare
+    // expression (`>= 0`) decide the same cells.
+    let g = eval(
+        &ctx,
+        &format!("PlotInequation[List[Greater[Plus[x, y], 1], Less[x, y]], {window}]"),
+    );
+    assert_eq!(
+        kinds(&g),
+        [
+            (Symbol::GRAPHIC_CELLS, 1_073_741_880),
+            (Symbol::GRAPHIC_CELLS, 1_073_741_881)
+        ]
+    );
+    let lower_left = |input: &str| {
+        let g = eval(&ctx, &format!("PlotInequation[{input}, {window}]"));
+        rects(&graphic(&g).unwrap().items[0].args()[2])
+    };
+    let proven = [[-1.0, 0.0, -1.0, 0.0]];
+    assert_eq!(lower_left("Plus[1, Times[-1, x], Times[-1, y]]"), proven);
+    assert_eq!(
+        lower_left("And[Less[x, Power[2, -1]], Less[y, Power[2, -1]]]"),
+        proven
+    );
+    assert_eq!(
+        lower_left("Or[And[Less[x, Power[2, -1]], Less[y, Power[2, -1]]], Greater[x, 5]]"),
+        proven
+    );
+    assert_eq!(
+        lower_left("Not[GreaterEqual[Plus[x, y], Power[2, -1]]]"),
+        proven
+    );
+    // An implicit list: a curve and its cells each, 56 and 57.
+    let g = eval(
+        &ctx,
+        &format!("PlotImplicit[List[Plus[x, y], Plus[x, Times[-1, y]]], {window}]"),
+    );
+    let attrs: Vec<i64> = kinds(&g).into_iter().map(|k| k.1).collect();
+    assert_eq!(attrs, [56, 56, 57, 57]);
+}
+
+/// The budget (32768 evaluations): `0` is never dropped, so levels 0 to 7
+/// (4^0 + … + 4^7 = 21845 cells; `x` 9 levels, `y` 7) are enclosed, then
+/// 10923 cells of level 8 split in two along `x`; the 21845 level-8 cells
+/// left and the 21846 children are undecided at their size.
+#[test]
+fn implicit_budget() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotImplicit[0, x, y, Equation[XStep, Times[10, Power[512, -1]]], \
+         Equation[YStep, Times[10, Power[128, -1]]]]",
+    );
+    assert!(runs(&g, 0).is_empty());
+    let cells = rects(&graphic(&g).unwrap().items[1].args()[3]);
+    assert_eq!(cells.len(), 43691);
+    let wide = cells
+        .iter()
+        .filter(|c| close(c[1] - c[0], 10.0 / 256.0))
+        .count();
+    let narrow = cells
+        .iter()
+        .filter(|c| close(c[1] - c[0], 10.0 / 512.0))
+        .count();
+    assert_eq!((wide, narrow), (21845, 21846));
+    assert!(cells.iter().all(|c| close(c[3] - c[2], 10.0 / 128.0)));
+}
+
+#[test]
+fn implicit_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    refused(&ctx, "PlotImplicit[x, x, x]", bad);
+    refused(&ctx, "PlotImplicit[x, x]", bad);
+    refused(&ctx, "PlotImplicit[x, x, y, z]", bad);
+    refused(&ctx, "PlotImplicit[x, 3]", bad);
+    refused(&ctx, "PlotInequation[]", bad);
+    refused(
+        &ctx,
+        "PlotImplicit[x, Equation[x, Range[1, 1]], y]",
+        "plot: empty range",
+    );
+    refused(
+        &ctx,
+        "PlotInequation[Less[x, y], x, y, Equation[XStep, 0]]",
+        "xstep should be a nonzero real",
+    );
+    refused(
+        &ctx,
+        "PlotImplicit[x, x, y, Equation[YStep, 0]]",
+        "ystep should be a nonzero real",
+    );
+}
+
+#[test]
+fn implicit_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in ["PlotImplicit[Plus[x, y]]", "PlotInequation[Less[x, y]]"] {
+        let e = read(input);
+        assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted), "{input}");
+    }
+    interrupt.reset();
+    let g = eval(
+        &ctx,
+        "PlotInequation[Less[x, y], Equation[XStep, 5], Equation[YStep, 5]]",
+    );
+    assert!(graphic(&g).is_some());
+}
+
+/// C0118: each nested 30 deep is refused at once at each level, under 2 s;
+/// at depth 1 a held head in `f` still answers.
+#[test]
+fn implicit_nesting() {
+    let ctx = Context::new();
+    for head in ["PlotImplicit", "PlotInequation"] {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(
+            &ctx,
+            &format!("{head}[{head}[], x, y, Equation[XStep, 5], Equation[YStep, 5]]"),
+        );
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+}

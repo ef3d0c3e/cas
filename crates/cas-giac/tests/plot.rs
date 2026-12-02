@@ -1963,3 +1963,494 @@ fn fltk_colours() {
         .collect();
     report(failures);
 }
+
+/// Our lattice answer (CAS-724, §3): the crossing segments (each pair of
+/// consecutive samples of a curve's run), the proven and undecided cells
+/// `[x0, x1, y0, y1]` of every `GraphicCells`, the attribute words in
+/// order, and the view.
+struct Lattice {
+    segments: Vec<[(f64, f64); 2]>,
+    proven: Vec<Vec<[f64; 4]>>,
+    undecided: Vec<[f64; 4]>,
+    attrs: Vec<i64>,
+    view: Expr,
+}
+
+/// A list of rectangles `{x0, x1, y0, y1}`.
+fn rectangles(cells: &Expr) -> Result<Vec<[f64; 4]>, String> {
+    cells
+        .args()
+        .iter()
+        .map(|r| match &points(r.args())?[..] {
+            [a, b, c, d] => Ok([a.0.mid, b.0.mid, c.0.mid, d.0.mid]),
+            _ => Err(format!("not a cell: {r:?}")),
+        })
+        .collect()
+}
+
+/// Our `plotimplicit` or `plotinequation` read as a [`Lattice`].
+fn lattice(input: &str) -> Result<Lattice, String> {
+    let g = ours(input).map_err(|e| format!("ours: {e}"))?;
+    if g.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC) || g.args().len() != 3 {
+        return Err(format!("not a graphic: {g:?}"));
+    }
+    let mut l = Lattice {
+        segments: Vec::new(),
+        proven: Vec::new(),
+        undecided: Vec::new(),
+        attrs: Vec::new(),
+        view: g.args()[1].clone(),
+    };
+    for item in g.args()[2].args() {
+        let args = item.args();
+        let attr = args.first().and_then(Expr::as_i64);
+        let attr = attr.ok_or_else(|| format!("attribute: {item:?}"))?;
+        l.attrs.push(attr);
+        match item.head().and_then(Expr::as_symbol) {
+            Some(Symbol::GRAPHIC_CURVE) if args.len() == 3 => {
+                for run in args[2].args() {
+                    let run = points(run.args())?;
+                    for w in run.windows(2) {
+                        l.segments
+                            .push([(w[0].0.mid, w[0].1.mid), (w[1].0.mid, w[1].1.mid)]);
+                    }
+                }
+            }
+            Some(Symbol::GRAPHIC_CELLS) if args.len() == 5 => {
+                l.proven.push(rectangles(&args[2])?);
+                l.undecided.extend(rectangles(&args[3])?);
+            }
+            _ => return Err(format!("not a lattice item: {item:?}")),
+        }
+    }
+    Ok(l)
+}
+
+/// Whether `p` lies in the closed rectangle `r`.
+fn inside(p: (f64, f64), r: &[f64; 4]) -> bool {
+    r[0] <= p.0 && p.0 <= r[1] && r[2] <= p.1 && p.1 <= r[3]
+}
+
+/// The distance from `p` to the segment `s`.
+#[allow(clippy::many_single_char_names, reason = "x, y, p, s, t of §3")]
+fn distance(p: (f64, f64), s: &[(f64, f64); 2]) -> f64 {
+    let (a, b) = (s[0], s[1]);
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx * dx + dy * dy;
+    let t = if len > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+}
+
+/// An interval of doubles, for the test's own enclosure of `f` over a cell
+/// (natural interval extension, widened by a relative 1e-12).
+#[derive(Clone, Copy, Debug)]
+struct Interval(f64, f64);
+
+impl Interval {
+    fn add(self, o: Self) -> Self {
+        Self(self.0 + o.0, self.1 + o.1)
+    }
+    fn mul(self, o: Self) -> Self {
+        let p = [self.0 * o.0, self.0 * o.1, self.1 * o.0, self.1 * o.1];
+        Self(
+            p.iter().copied().fold(f64::INFINITY, f64::min),
+            p.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        )
+    }
+    fn pow(self, n: i32) -> Self {
+        let (a, b) = (self.0.powi(n), self.1.powi(n));
+        if n % 2 == 0 && self.0 <= 0.0 && 0.0 <= self.1 {
+            Self(0.0, a.max(b))
+        } else {
+            Self(a.min(b), a.max(b))
+        }
+    }
+    fn constant(c: f64) -> Self {
+        Self(c, c)
+    }
+    fn holds(self, v: f64) -> bool {
+        let m = 1e-12 * self.0.abs().max(self.1.abs()).max(1.0);
+        self.0 - m <= v && v <= self.1 + m
+    }
+}
+
+/// A closed-form curve: `f` on doubles and on intervals, and points on it.
+struct Closed {
+    f: fn(f64, f64) -> f64,
+    enclosure: fn(Interval, Interval) -> Interval,
+    points: fn() -> Vec<(f64, f64)>,
+}
+
+fn circle() -> Closed {
+    Closed {
+        f: |x, y| x * x + y * y - 1.0,
+        enclosure: |x, y| x.pow(2).add(y.pow(2)).add(Interval::constant(-1.0)),
+        points: || {
+            (0..400)
+                .map(|k| {
+                    let t = f64::from(k) * std::f64::consts::TAU / 400.0;
+                    (t.cos(), t.sin())
+                })
+                .collect()
+        },
+    }
+}
+
+/// The folium of Descartes `x^3 + y^3 = 3xy`: `(3t/(1+t^3), 3t^2/(1+t^3))`.
+fn folium() -> Closed {
+    Closed {
+        f: |x, y| x.powi(3) + y.powi(3) - 3.0 * x * y,
+        enclosure: |x, y| {
+            x.pow(3)
+                .add(y.pow(3))
+                .add(x.mul(y).mul(Interval::constant(-3.0)))
+        },
+        points: || {
+            (-400..=400)
+                .map(|k| f64::from(k) / 40.0)
+                .filter(|t| (1.0 + t.powi(3)).abs() > 1e-3)
+                .map(|t| {
+                    let d = 1.0 + t.powi(3);
+                    (3.0 * t / d, 3.0 * t * t / d)
+                })
+                .collect()
+        },
+    }
+}
+
+/// `x^4 + y^4 = 1`: `(sgn(c)·sqrt|c|, sgn(s)·sqrt|s|)`, `c, s` the cosine
+/// and sine.
+fn quartic() -> Closed {
+    Closed {
+        f: |x, y| x.powi(4) + y.powi(4) - 1.0,
+        enclosure: |x, y| x.pow(4).add(y.pow(4)).add(Interval::constant(-1.0)),
+        points: || {
+            (0..400)
+                .map(|k| {
+                    let t = f64::from(k) * std::f64::consts::TAU / 400.0;
+                    let r = |v: f64| v.signum() * v.abs().sqrt();
+                    (r(t.cos()), r(t.sin()))
+                })
+                .collect()
+        },
+    }
+}
+
+/// A curve row: input, window `[x0, x1, y0, y1]`, finest cells per axis.
+type CurveRow = (&'static str, [f64; 4], [f64; 2], fn() -> Closed);
+
+/// Class 3 checks of a curve row (§9, C0006): every closed-form point in
+/// the window lies in an undecided cell or within one finest cell's
+/// diagonal of a crossing segment; every segment endpoint's `f` lies in the
+/// test's enclosure of `f` over a finest cell holding it.
+#[allow(clippy::many_single_char_names, reason = "x, y, p, s, t of §3")]
+fn curve_rows(rows: &[CurveRow]) {
+    let failures = rows
+        .iter()
+        .map(|&(input, w, n, closed)| {
+            let mut wrong = Vec::new();
+            let c = closed();
+            match lattice(input) {
+                Err(e) => wrong.push(e),
+                Ok(l) => {
+                    let (dx, dy) = ((w[1] - w[0]) / n[0], (w[3] - w[2]) / n[1]);
+                    let diagonal = dx.hypot(dy) * (1.0 + 1e-9);
+                    let window = |p: (f64, f64)| inside(p, &w);
+                    let mut missed = 0;
+                    for p in (c.points)().into_iter().filter(|&p| window(p)) {
+                        let drawn = l.undecided.iter().any(|r| inside(p, r))
+                            || l.segments.iter().any(|s| distance(p, s) <= diagonal);
+                        if !drawn {
+                            missed += 1;
+                            if missed <= 3 {
+                                wrong.push(format!("{p:?} not drawn"));
+                            }
+                        }
+                    }
+                    let cell = |v: f64, lo: f64, d: f64, count: f64| {
+                        ((v - lo) / d).floor().clamp(0.0, count - 1.0)
+                    };
+                    for p in l.segments.iter().flatten() {
+                        let (i, j) = (cell(p.0, w[0], dx, n[0]), cell(p.1, w[2], dy, n[1]));
+                        let x = Interval(w[0] + i * dx, w[0] + (i + 1.0) * dx);
+                        let y = Interval(w[2] + j * dy, w[2] + (j + 1.0) * dy);
+                        if !(c.enclosure)(x, y).holds((c.f)(p.0, p.1)) {
+                            wrong.push(format!("endpoint {p:?}: f outside its cell's"));
+                            break;
+                        }
+                    }
+                    if l.segments.is_empty() && l.undecided.is_empty() {
+                        wrong.push("nothing drawn".to_owned());
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Class 3, curves against closed forms (§3, §9, C0006): the circle, the
+/// folium of Descartes and `x^4 + y^4 = 1` on `-2 .. 2` (256 cells per
+/// axis), `f = g` read as `f - g`.
+#[test]
+fn implicit_curves() {
+    let w = [-2.0, 2.0, -2.0, 2.0];
+    curve_rows(&[
+        (
+            "plotimplicit(x^2+y^2=1,[x=-2..2,y=-2..2])",
+            w,
+            [256.0, 256.0],
+            circle,
+        ),
+        (
+            "plotimplicit(x^3+y^3-3*x*y,x=-2..2,y=-2..2)",
+            w,
+            [256.0, 256.0],
+            folium,
+        ),
+        (
+            "plotimplicit(x^4+y^4-1,x=-2..2,y=-2..2)",
+            w,
+            [256.0, 256.0],
+            quartic,
+        ),
+    ]);
+}
+
+/// Class 3 departures, curves (§3, §9), ours checked (C0044): giac answers
+/// `x^2+y^2-1` as a circle (`circle(pnt[group[-1,1],0,2*pi])`, p7.out:1),
+/// ours subdivides `-5 .. 5`; giac answers `[]` for `x^4+y^4-1` at steps 1
+/// (.run/2.6/probes/p2.out:9), ours draws it on 4 x 4 cells.
+#[test]
+fn implicit_departures() {
+    curve_rows(&[
+        (
+            "plotimplicit(x^2+y^2-1,x,y)",
+            [-5.0, 5.0, -5.0, 5.0],
+            [256.0, 256.0],
+            circle,
+        ),
+        (
+            "plotimplicit(x^4+y^4-1,x=-2..2,y=-2..2,xstep=1,ystep=1)",
+            [-2.0, 2.0, -2.0, 2.0],
+            [4.0, 4.0],
+            quartic,
+        ),
+    ]);
+}
+
+/// Class 3 (§9): giac's own points (its `group`s) inside the window lie in
+/// our drawn cells (undecided, or holding a crossing segment's midpoint)
+/// widened by one cell: `x^4+y^4-1` on `-2 .. 2` (p7.out:3; ours 256 cells
+/// per axis) and the folium at steps 1 (p2.out:10; ours 4 x 4 cells).
+#[test]
+#[allow(clippy::many_single_char_names, reason = "x, y, p, s, t of §3")]
+fn implicit_giac_points() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let w = [-2.0, 2.0, -2.0, 2.0];
+    let rows: [(&str, usize); 2] = [
+        ("plotimplicit(x^4+y^4-1,x=-2..2,y=-2..2)", 256),
+        (
+            "plotimplicit(x^3+y^3-3*x*y,x=-2..2,y=-2..2,xstep=1,ystep=1)",
+            4,
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, n)| {
+            let mut wrong = Vec::new();
+            match (answer(giac, input), lattice(input)) {
+                (Err(e), _) | (_, Err(e)) => wrong.push(e),
+                (Ok((theirs, _)), Ok(l)) => {
+                    #[allow(clippy::cast_precision_loss, reason = "n ≤ 256")]
+                    let (d, top) = ((w[1] - w[0]) / n as f64, (n - 1) as f64);
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "clamped to 0 .. n"
+                    )]
+                    let index = |v: f64, lo: f64| ((v - lo) / d).floor().clamp(0.0, top) as usize;
+                    let mut drawn = vec![vec![false; n]; n];
+                    for r in &l.undecided {
+                        let (i0, i1) = (index(r[0] + d / 4.0, w[0]), index(r[1] - d / 4.0, w[0]));
+                        let (j0, j1) = (index(r[2] + d / 4.0, w[2]), index(r[3] - d / 4.0, w[2]));
+                        for row in &mut drawn[i0..=i1] {
+                            for c in &mut row[j0..=j1] {
+                                *c = true;
+                            }
+                        }
+                    }
+                    for s in &l.segments {
+                        let m = (f64::midpoint(s[0].0, s[1].0), f64::midpoint(s[0].1, s[1].1));
+                        drawn[index(m.0, w[0])][index(m.1, w[2])] = true;
+                    }
+                    let points: Vec<Sample> = theirs
+                        .iter()
+                        .flat_map(|p| p.runs.iter().flatten().copied())
+                        .filter(|&p| inside(p, &w))
+                        .collect();
+                    if points.is_empty() {
+                        wrong.push("giac's points: none in the window".to_owned());
+                    }
+                    for p in points {
+                        let (i, j) = (index(p.0, w[0]), index(p.1, w[2]));
+                        let near = (i.saturating_sub(1)..=(i + 1).min(n - 1)).any(|a| {
+                            (j.saturating_sub(1)..=(j + 1).min(n - 1)).any(|b| drawn[a][b])
+                        });
+                        if !near {
+                            wrong.push(format!("giac's {p:?} not near a drawn cell"));
+                            break;
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Three-valued, with a margin: `Some(true)` when `a < b` clearly,
+/// `Some(false)` when `a > b` clearly, `None` near the boundary.
+fn less(a: f64, b: f64) -> Option<bool> {
+    let m = 1e-9 * a.abs().max(b.abs()).max(1.0);
+    if a < b - m {
+        Some(true)
+    } else if a > b + m {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn and(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (Some(true), Some(true)) => Some(true),
+        _ => None,
+    }
+}
+
+fn or(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(true), _) | (_, Some(true)) => Some(true),
+        (Some(false), Some(false)) => Some(false),
+        _ => None,
+    }
+}
+
+/// An inequation row: input, window `[x0, x1, y0, y1]`, each entry's
+/// inequation (three-valued, [`less`]).
+type InequationRow = (
+    &'static str,
+    [f64; 4],
+    &'static [fn(f64, f64) -> Option<bool>],
+);
+
+/// Class 3 checks of inequation rows (§9): one item per entry, attribute
+/// `(56 + k) | FILL`, `gl_ortho = 1` in the view; on a 50 x 50 grid of the
+/// window every point in a true cell satisfies the inequation, and every
+/// point that satisfies it lies in a true or undecided cell (points within
+/// 1e-9 of the boundary skipped).
+fn inequation_rows(rows: &[InequationRow]) {
+    let failures = rows
+        .iter()
+        .map(|&(input, w, tests)| {
+            let mut wrong = Vec::new();
+            match lattice(input) {
+                Err(e) => wrong.push(e),
+                Ok(l) => {
+                    let attrs: Vec<i64> = (0..tests.len())
+                        .map(|k| (56 + i64::try_from(k).unwrap_or(0)) | FILL)
+                        .collect();
+                    if l.attrs != attrs {
+                        wrong.push(format!("attributes {:?}", l.attrs));
+                    }
+                    if view_entry(&l.view, "gl_ortho").and_then(Expr::as_i64) != Some(1) {
+                        wrong.push(format!("view {:?}", l.view));
+                    }
+                    if l.proven.len() == tests.len() {
+                        for (k, (proven, test)) in l.proven.iter().zip(tests).enumerate() {
+                            let all: Vec<[f64; 4]> =
+                                proven.iter().chain(&l.undecided).copied().collect();
+                            for a in 0..50 {
+                                for b in 0..50 {
+                                    let p = (
+                                        w[0] + (f64::from(a) + 0.5) * (w[1] - w[0]) / 50.0,
+                                        w[2] + (f64::from(b) + 0.5) * (w[3] - w[2]) / 50.0,
+                                    );
+                                    match test(p.0, p.1) {
+                                        Some(false) if proven.iter().any(|r| inside(p, r)) => {
+                                            wrong.push(format!("entry {k}: {p:?} true, fails"));
+                                        }
+                                        Some(true) if !all.iter().any(|r| inside(p, r)) => {
+                                            wrong
+                                                .push(format!("entry {k}: {p:?} holds, not drawn"));
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        wrong.push(format!("{} cell items", l.proven.len()));
+                    }
+                }
+            }
+            wrong.truncate(5);
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Class 3, inequations against their definitions (§3, §9, C0006): a half
+/// plane, a disc, a list (giac's p7.cas:5, 56 and 57 with the fill bit),
+/// an `and`/`or`; and the departures, ours checked (C0044): `x+y<1` on the
+/// default window (giac a filled polygon with `gl_y=-7.5..7.5`,
+/// `gl_ortho=1`, p7.out:7), the bare `1-x-y` read as `1-x-y >= 0` (giac a
+/// line, p7.out:6).
+#[test]
+fn inequations() {
+    let unit = [-1.0, 1.0, -1.0, 1.0];
+    let two = [-2.0, 2.0, -2.0, 2.0];
+    inequation_rows(&[
+        (
+            "plotinequation(x+y<1,[x=-1..1,y=-1..1])",
+            unit,
+            &[|x, y| less(x + y, 1.0)],
+        ),
+        (
+            "plotinequation(x^2+y^2<1,x=-2..2,y=-2..2)",
+            two,
+            &[|x, y| less(x * x + y * y, 1.0)],
+        ),
+        (
+            "plotinequation([x+y>1,x<y],[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            unit,
+            &[|x, y| less(1.0, x + y), |x, y| less(x, y)],
+        ),
+        (
+            "plotinequation((x>0 and y>0) or x^2+y^2<1,x=-2..2,y=-2..2)",
+            two,
+            &[|x, y| or(and(less(0.0, x), less(0.0, y)), less(x * x + y * y, 1.0))],
+        ),
+        (
+            "plotinequation(x+y<1)",
+            [-5.0, 5.0, -5.0, 5.0],
+            &[|x, y| less(x + y, 1.0)],
+        ),
+        (
+            "plotinequation(1-x-y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            unit,
+            &[|x, y| less(x + y, 1.0)],
+        ),
+    ]);
+}

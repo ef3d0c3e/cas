@@ -104,6 +104,7 @@ use crate::symbol::Symbol;
 use crate::trace::Warning;
 
 mod colour;
+mod implicit;
 mod lines;
 mod options;
 mod param;
@@ -112,6 +113,7 @@ mod tests;
 mod wav;
 
 pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
+pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
     axis, dot_paper, frame_2d, grid_paper, legend, line, line_horz, line_paper, line_vert,
     ox_2d_unit_vector, oy_2d_unit_vector, plot_seq, triangle_paper,
@@ -406,6 +408,8 @@ fn nested(e: &Expr) -> bool {
             Symbol::TRIANGLE_PAPER,
             Symbol::PLOT_WAV,
             Symbol::PLOT_SPECTRUM,
+            Symbol::PLOT_IMPLICIT,
+            Symbol::PLOT_INEQUATION,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))
@@ -781,6 +785,18 @@ enum Enclosure {
     Unknown,
 }
 
+/// The ball holding `[a, b]`, when both are finite.
+fn ball(a: f64, b: f64) -> Option<Ball> {
+    let (a, b) = (
+        Ball::exact(Float::from_f64(a)?),
+        Ball::exact(Float::from_f64(b)?),
+    );
+    let half = Integer::from(-1);
+    let mid = a.add(&b, 53).mul_2exp(&half);
+    let h = b.sub(&a, 53).mul_2exp(&half);
+    Some(mid.add_error(&Mag::from_float(h.mid()).add(h.rad())))
+}
+
 /// `f`'s `part` over the ball holding `[a, b]`.
 fn enclose(
     ev: &mut Eval<'_>,
@@ -790,14 +806,9 @@ fn enclose(
     b: f64,
     part: Part,
 ) -> Result<Enclosure, EvalError> {
-    let (Some(a), Some(b)) = (Float::from_f64(a), Float::from_f64(b)) else {
+    let Some(ball) = ball(a, b) else {
         return Ok(Enclosure::Unknown);
     };
-    let (a, b) = (Ball::exact(a), Ball::exact(b));
-    let half = Integer::from(-1);
-    let mid = a.add(&b, 53).mul_2exp(&half);
-    let h = b.sub(&a, 53).mul_2exp(&half);
-    let ball = mid.add_error(&Mag::from_float(h.mid()).add(h.rad()));
     let y = evaluate(ev, f, var, Expr::from(ball))?;
     // A part of a number is a real ball, classified as one.
     let y = match (part, complex_ball(&y)) {

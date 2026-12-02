@@ -224,6 +224,9 @@ builtins! {
     // Sound clip plots (CAS-722).
     PLOT_WAV = "PlotWav" [PROTECTED];
     PLOT_SPECTRUM = "PlotSpectrum" [PROTECTED];
+    // Implicit curves and inequalities (CAS-724).
+    PLOT_IMPLICIT = "PlotImplicit" [PROTECTED];
+    PLOT_INEQUATION = "PlotInequation" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.

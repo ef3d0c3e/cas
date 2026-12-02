@@ -24,8 +24,11 @@
 //! `x =`/`y =` windows); `plotwav` and `plotspectrum` of a `createwav` of
 //! at most 2048 samples in one or two channels at a random sample rate
 //! (a range in samples or seconds, `tstep`; a band positional or as
-//! `frequencies`, `bins`). The answer is an error, the call left, or a
-//! `Graphic` of three arguments, at most 40000 items, every ball under them
+//! `frequencies`, `bins`); `plotimplicit` and `plotinequation` of a random
+//! `f` in `x` and `y` (a relation, `and`/`or`, bare; a list), small windows,
+//! `xstep`/`ystep` at most 16 cells per axis (CAS-724). The answer is an
+//! error, the call left, or a `Graphic` of three arguments, at most 40000
+//! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
 //! giac's `n + 1` samples (`n = int((b - a)/h + .5)` or `nstep`).
 //!
@@ -551,7 +554,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=13u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=14u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -586,7 +589,11 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
             (papers[u.choose_index(4)?], paper(u)?, f64::INFINITY)
         }
         9 | 10 => (Symbol::PLOT_WAV, wav(u)?, f64::INFINITY),
-        _ => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
+        11..=13 => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
+        _ => {
+            let (head, args) = implicit(u)?;
+            (head, args, f64::INFINITY)
+        }
     };
     let mut args = args;
     args.extend(options(u, true)?);
@@ -614,6 +621,70 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         assert!(n <= cap, "{call:?}: {samples} samples, cap {cap}");
     }
     Ok(())
+}
+
+/// `plotimplicit` or `plotinequation` (CAS-724): `f` of `x` and `y` (a
+/// random `f` in `x` plus one in `y`), `f = c`, or for an inequation a
+/// relation of `f`, its `and`/`or` with a half plane, or `f` bare; a list of
+/// it sometimes. Window `x, y` (`-5 .. 5`) or small ranges, as two
+/// arguments or a list; `xstep` and `ystep` at least a sixteenth of the
+/// window (0 in 1 input in 8), so at most 16 x 16 finest cells.
+fn implicit(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
+    let y = Expr::from(Symbol::new("y"));
+    let f = term(u, 2)? + term(u, 2)?.substitute(&[(x(), y.clone())]);
+    let inequation = u.ratio(1, 2)?;
+    let f = if inequation {
+        let heads = [Symbol::LESS, Symbol::LESS_EQUAL, Symbol::GREATER, Symbol::GREATER_EQUAL];
+        let head = heads[u.choose_index(4)?];
+        match u.int_in_range(0..=3u8)? {
+            0 => f,
+            1 => Expr::call(
+                Symbol::AND,
+                [Expr::call(head, [f, small(u)?]), Expr::call(Symbol::LESS, [x(), small(u)?])],
+            ),
+            2 => Expr::call(
+                Symbol::OR,
+                [
+                    Expr::call(head, [f, small(u)?]),
+                    Expr::call(Symbol::GREATER, [y.clone(), small(u)?]),
+                ],
+            ),
+            _ => Expr::call(head, [f, small(u)?]),
+        }
+    } else if u.ratio(1, 3)? {
+        equation(f, small(u)?)
+    } else {
+        f
+    };
+    let f = if u.ratio(1, 4)? { list(vec![f.clone(), f]) } else { f };
+    let mut args = vec![f];
+    let mut widths = [10i64, 10];
+    if u.ratio(1, 3)? {
+        args.extend([x(), y]);
+    } else {
+        let mut sides = Vec::new();
+        for (k, v) in [x(), y].into_iter().enumerate() {
+            let a = u.int_in_range(-3i64..=2)?;
+            widths[k] = u.int_in_range(1i64..=3)?;
+            sides.push(equation(v, range(Expr::from(a), Expr::from(a + widths[k]))));
+        }
+        if u.ratio(1, 2)? {
+            args.push(list(sides));
+        } else {
+            args.extend(sides);
+        }
+    }
+    for (step, width) in [Symbol::X_STEP, Symbol::Y_STEP].into_iter().zip(widths) {
+        let h = if u.ratio(1, 8)? {
+            Expr::from(0)
+        } else {
+            let n = u.int_in_range(1i64..=16)?;
+            Expr::from(Rational::new(Integer::from(width), Integer::from(n)))
+        };
+        args.push(equation(Expr::from(step), h));
+    }
+    let head = if inequation { Symbol::PLOT_INEQUATION } else { Symbol::PLOT_IMPLICIT };
+    Ok((head, args))
 }
 
 fn run(u: &mut Unstructured<'_>) -> Result<()> {

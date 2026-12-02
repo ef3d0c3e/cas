@@ -1030,6 +1030,9 @@ TrianglePaper: triangle_paper
 # Sound clip plots (CAS-722), Xcas's.
 PlotWav: plotwav
 PlotSpectrum: plotspectrum
+# Implicit curves and inequalities (CAS-724), Xcas's.
+PlotImplicit: plotimplicit implicitplot
+PlotInequation: plotinequation inequationplot
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black

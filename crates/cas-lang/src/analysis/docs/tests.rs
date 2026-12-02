@@ -2,7 +2,7 @@ use super::{OVERLAY, Source, docs, kept, records};
 use crate::names::{Names, Target};
 
 /// The examples hidden at load, pinned from CI's first run (CI 46158840992).
-const HIDDEN: usize = 141; // was 135; 2.6 T5 (CAS-723) added giac display/colour names whose aide examples use geometry or `:=` in calls (CI 46808942704)
+const HIDDEN: usize = 142; // was 141; 2.6 T6 (CAS-724): plotimplicit's aide example with giac's `$` (unlexed); was 135 before 2.6 T5 (CAS-723, CI 46808942704)
 
 /// The first 20 hidden examples, in the order of the files.
 const FIRST_HIDDEN: [&str; 20] = [

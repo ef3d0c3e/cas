@@ -1326,6 +1326,27 @@ settings by giac's name (`title`, `labels`, `gl_ortho`, `gl_xtick`, `gl_ytick`, 
   `-2^-40`) and `round` is `floor(x+.5)`, so colour.rs truncates every `gen` double of the colour
   functions; `hsv2rgb([0.3,0.5,0.7])` is giac's `[107,178,89]`.
 
+The same file, T6's implicit curves and inequations (CAS-724, CAS-DOC-63 §3, §9 class 3), probes
+crates/cas-core/proto/plot/p7.cas and .run/2.6/probes p1, p2. Ours is read as a lattice: each curve's
+runs as segments, each `GraphicCells` as its proven and undecided cells. Every row is class 3 (C0006),
+checked against closed forms, not compared with giac's lattice:
+- `implicit_curves`: `x^2+y^2=1` (`(cos t, sin t)`), the folium `x^3+y^3-3*x*y` (`(3t/(1+t^3),
+  3t^2/(1+t^3))`) and `x^4+y^4-1` on `-2..2`: every closed-form point in the window lies in an
+  undecided cell or within one finest-cell diagonal of a crossing segment; every segment endpoint's
+  `f` lies in the test's interval enclosure of `f` over a finest cell holding it;
+- `inequations`: `x+y<1`, `x^2+y^2<1`, the list `[x+y>1,x<y]` (giac's 56 and 57 with the fill bit),
+  `(x>0 and y>0) or x^2+y^2<1`: one item per entry, attribute `(56+k)|2^30`, `gl_ortho=1`; on a
+  50x50 grid every point in a true cell satisfies the inequation and every point that satisfies it
+  lies in a true or undecided cell;
+- `implicit_giac_points`: giac's own points inside the window, for `x^4+y^4-1` on `-2..2` (p7.out:3)
+  and the folium at `xstep=1,ystep=1` (p2.out:10), lie in our drawn cells widened by one cell.
+- Departures, ours checked only (C0044), class 3: `plotimplicit(x^2+y^2-1,x,y)` (giac a circle,
+  p7.out:1; ours subdivides `-5..5`), `plotimplicit(x^4+y^4-1,x=-2..2,y=-2..2,xstep=1,ystep=1)` (giac
+  `[]`, p2.out:9; ours 4x4 cells), both by `implicit_curves`' checks; `plotinequation(x+y<1)` (giac a
+  filled polygon with `gl_y=-7.5..7.5`, `gl_ortho=1`, p7.out:7) and the bare
+  `plotinequation(1-x-y,[x=-1..1,y=-1..1],xstep=1,ystep=1)` read as `1-x-y>=0` (giac a line,
+  p7.out:6), both by `inequations`' checks.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
