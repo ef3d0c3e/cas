@@ -175,3 +175,4 @@ C0171 | giac plotfield and plotode: grid, scaling, quirks | giac,plot,oracle,plo
 C0172 | giac plotproba: layout, words, column-sum order | giac,plot,oracle,plotproba,markov | 2026-12-02 | 26/T8 | T8.c2 giac source + probes
 C0173 | Step budget per call, not per segment, for integrators in samplers | fuzz,timeout,ode,plot,budget,ndsolve | 2026-12-02 | 26/T8 | T8.c3 CAS-726 plot fuzz timeout
 C0174 | Interrupt a cas/plot deterministically: keep an undefined call, define it as a spin in the same run | lsp,thread,test,interrupt,plot,cas-lsp | 2026-12-02 | 2.6/T9 | T9.c2 42108751, CI 46893530685
+C0175 | A ball times an exact algebraic stays a product: approximate a numeric input's symbolic fallback | balls,eigenvalues,fuzz,contagion | 2026-12-02 | 2.6/T10 | CAS-733
