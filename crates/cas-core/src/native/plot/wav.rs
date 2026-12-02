@@ -332,9 +332,11 @@ pub(in crate::native) fn plot_spectrum(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let (mut lfreq, mut ufreq) = (0, sr / 2);
     if let Some((lo, hi)) = band {
         (lfreq, ufreq) = (lfreq.max(lo), ufreq.min(hi));
-        if lfreq >= ufreq {
-            return refuse(ev, e, "plotspectrum: invalid frequency range");
-        }
+    }
+    // Also without a band: a rate of 1 leaves no band below 1/2 Hz, where
+    // giac divides by a zero width (fuzz plot, CAS-722).
+    if lfreq >= ufreq {
+        return refuse(ev, e, "plotspectrum: invalid frequency range");
     }
     let codes = if c.channels.len() > 1 {
         mono(&c)

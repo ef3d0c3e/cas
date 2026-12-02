@@ -1307,6 +1307,12 @@ fn spectrum_refusals() {
         refused(&ctx, &format!("PlotSpectrum[{MONO}, {option}]"), why);
     }
     refused(&ctx, "PlotSpectrum[]", "plotspectrum: too few arguments");
+    // A rate of 1 has no band (fuzz plot crash-789b6c7b: a zero width).
+    refused(
+        &ctx,
+        "PlotSpectrum[SoundClip[1, 16, List[0, 7301, 14602]]]",
+        "plotspectrum: invalid frequency range",
+    );
     refused(
         &ctx,
         "PlotSpectrum[List[1]]",
