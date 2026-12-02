@@ -1426,8 +1426,13 @@ has no bucket, two buckets, or a named entry is gone. The ledger's own list is k
 bucketed below. Build tasks: T3 Algebra, T4 Expressions/Calculus/Integers, T5
 Language/Polynomials/Statistics/Infrastructure, T6 Signal processing.
 - Out of scope, 913 entries. New module, 565 (units 216, geometry 128, graph theory 221): these
-  modules don't exist yet (gen 2). Plotting, 157 (turtle, graphics, plot display variants): we have no
-  graphics. Syntax, 103 (operators, keywords, French control words): another syntax, not part of the language
+  modules don't exist yet (gen 2). Plotting, 157 (turtle, graphics, plot display variants): 2.6 and 2.7
+  build G1-G4 (Lific CAS-DOC-63 §10 holds each entry's status). Out of gen 2, each with its reason in §10:
+  G5 turtle graphics and animations (30: a turtle screen of their own; a time axis), G6 geometry (17: its own
+  area), the 13 pixel-screen entries and interactive_plotode (R249: a shared screen outside any
+  expression; mouse clicks), switch_axes and xyztrange (R257: Xcas's global graphic configuration),
+  erase3d, gnuplot and gl_rotation (2.7 plan, Developer decides 1: the 3D screen, an external program, an
+  animation's axis), and the French spellings (R112). Syntax, 103 (operators, keywords, French control words): another syntax, not part of the language
   (CAS-DOC-7). I/O, 82 (files, TI screens and folders, GUI, debugger, sound and images): no I/O in a
   library engine. ML/music/geodesy, 6 (`neural_network`, `train`, its options, `tonnetz`,
   `geodetic2ecef`, `ecef2geodetic`): not a planned area.

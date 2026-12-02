@@ -177,3 +177,4 @@ C0173 | Step budget per call, not per segment, for integrators in samplers | fuz
 C0174 | Interrupt a cas/plot deterministically: keep an undefined call, define it as a spin in the same run | lsp,thread,test,interrupt,plot,cas-lsp | 2026-12-02 | 2.6/T9 | T9.c2 42108751, CI 46893530685
 C0175 | A ball times an exact algebraic stays a product: approximate a numeric input's symbolic fallback | balls,eigenvalues,fuzz,contagion | 2026-12-02 | 2.6/T10 | CAS-733
 C0176 | Time a CI-cached fuzz corpus's replay per input: env-gated trace + replay mode | fuzz,inited,replay,timing,corpus,ci,lang_session | 2026-12-02 | 2.6/T10 | replay 46916759767
+C0177 | aide_cas lists aliases libgiac does not register (pie): probe each spelling | giac,alias,aide,oracle,names,plot | 2026-12-02 | 2.7/T1 | stats2.cas:16 pie unevaluated

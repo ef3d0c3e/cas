@@ -52,6 +52,10 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   `c1/q1`, `c3/p1`..`p8`), moved from scratch in 2.6/T11. The `.out` answers are not committed
   (`.gitignore`): regenerate one with `scripts/caseval.py <f>.cas 30 > <f>.out`. Cited by Lific CAS-DOC-63 (the plotting design page), the 2.6 plot oracle rows
   (`crates/cas-giac/tests/plot.rs`), `src/native/plot/tests.rs`, C0160 and C0164.
+  2.7 (T1, 2026-12-02): `s3d.cas`, `s3d2.cas`, `stats.cas` the 2.7 planner's (surfaces, grids, space curves,
+  3D options and frames; the statistics plots), `stats2.cas` T1's (median and quartiles, axis's z form,
+  regression legends, plotcdf's discrete laws, pie, bar and pie layouts, default grids). Cited by
+  CAS-DOC-63 §13-§16 and the 2.7 rows.
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256
