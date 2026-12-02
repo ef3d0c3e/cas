@@ -33,7 +33,9 @@
 //! `y` or a pair, `normalize`, `plotode =`, `xstep`/`ystep`/`nstep` (over
 //! the 4096-vector cap sometimes), and `plotode` of a random `y′ = f` or a
 //! system from small starts over the same windows, `tstep`/`nstep`, each
-//! curve at most 10000 samples (CAS-726). The answer is an
+//! curve at most 10000 samples (CAS-726); `plotproba` of a small matrix
+//! (ragged sometimes), a legend row, names, positions or strings
+//! (CAS-726). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -561,7 +563,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=20u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=21u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -605,6 +607,7 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         }
         19 => (Symbol::PLOT_FIELD, field(u)?, 10000.0),
         20 => (Symbol::PLOT_ODE, ode(u)?, 10000.0),
+        21 => (Symbol::PLOT_PROBA, proba(u)?, f64::INFINITY),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -915,6 +918,45 @@ fn ode(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
                 (b - a).abs() / f64::from(u.int_in_range(1i32..=50)?)
             };
             args.push(equation(Expr::from(Symbol::T_STEP), double(h)));
+        }
+    }
+    Ok(args)
+}
+
+/// `plotproba` (CAS-726): a matrix of 1 to 9 rows of `n` small numbers
+/// (`n` 1 to 9 in 1 input in 8, ragged then sometimes), a legend row of
+/// strings or names in 1 input in 4, then nothing, a list of names or small
+/// positions (a wrong size in 1 input in 8), or a string list.
+fn proba(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let rows = u.int_in_range(1usize..=9)?;
+    let n = if u.ratio(1, 8)? { u.int_in_range(1usize..=9)? } else { rows };
+    let mut m = (0..rows).map(|_| imf_row(u, n)).collect::<Result<Vec<_>>>()?;
+    let names = |u: &mut Unstructured<'_>, k: usize| -> Result<Vec<Expr>> {
+        (0..k)
+            .map(|i| {
+                Ok(if u.ratio(1, 2)? {
+                    Expr::string(&format!("s{i}"))
+                } else {
+                    Expr::from(Symbol::new(&format!("s{i}")))
+                })
+            })
+            .collect()
+    };
+    if u.ratio(1, 4)? {
+        let row = list(names(u, n)?);
+        if u.ratio(1, 2)? { m.insert(0, row) } else { m.push(row) }
+    }
+    let mut args = vec![list(m)];
+    let k = if u.ratio(1, 8)? { u.int_in_range(0usize..=9)? } else { rows };
+    match u.int_in_range(0..=3u8)? {
+        0 | 1 => {}
+        2 => args.push(list((0..k).map(|_| small(u)).collect::<Result<Vec<_>>>()?)),
+        _ => {
+            let mut v = names(u, k)?;
+            if u.ratio(1, 2)? {
+                v.iter_mut().for_each(|e| *e = Expr::from(Symbol::new("p")));
+            }
+            args.push(list(v));
         }
     }
     Ok(args)

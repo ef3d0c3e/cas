@@ -1402,6 +1402,15 @@ our balls widened as §9, `y'=y` from `[0,1]` over `0 .. 1` by 0.5 (also `odeplo
 default `-5 .. 5` by 100 steps (giac integrates 500 steps unbounded, p10.out:1); class 5 the system
 `[-y,x]` in `[t,x,y]` from `[0,1,0]` on `cos t + i sin t` (giac draws it in 3D, p10.out:5).
 
+The same file, T8's `plotproba` (CAS-726, misc.cc:6564-6757), probes
+crates/cas-core/proto/plot/p4.cas:13 and p10.cas:19-24. `plot_probas` compares every row by the
+decoder (giac's arc `circle(…)` read as kind `arc`, no geometry): the view (`axes=0`, `gl_x`,
+`gl_y`), each state's point (attribute word with the quadrant bits, label, position by parts), and
+per transition in giac's order (its column-sum test, then the transpose) the attribute word and
+legend. Class 5, ours checked: giac's arc is our vector between two distinct states' points; giac
+prints a string legend quoted (`"x":1/2`, p10.out:23), ours by its content (`x:1/2`), so giac's
+labels are compared without quotes.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

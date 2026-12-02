@@ -429,6 +429,15 @@ impl Options {
         }
     }
 
+    /// The words of a colour list given for exactly `n` items, else `None`
+    /// (giac's `attributs[0]` as a list, plotproba's vertex colours).
+    pub(super) fn each(&self, n: usize) -> Option<Vec<i64>> {
+        match self.word(0, 0) {
+            Word::Each(v) if v.len() == n => Some(v),
+            Word::One(_) | Word::Each(_) => None,
+        }
+    }
+
     /// Whether `legend =` is given.
     pub(super) fn has_legend(&self) -> bool {
         self.legend.is_some()

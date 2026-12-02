@@ -234,9 +234,10 @@ builtins! {
     // Contour and density plots (CAS-725).
     PLOT_CONTOUR = "PlotContour" [PROTECTED];
     PLOT_DENSITY = "PlotDensity" [PROTECTED];
-    // Slope fields and ODE curves (CAS-726).
+    // Slope fields, ODE curves and Markov graphs (CAS-726).
     PLOT_FIELD = "PlotField" [PROTECTED];
     PLOT_ODE = "PlotOde" [PROTECTED];
+    PLOT_PROBA = "PlotProba" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.

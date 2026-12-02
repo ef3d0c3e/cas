@@ -114,6 +114,7 @@ mod lines;
 mod ode;
 mod options;
 mod param;
+mod proba;
 #[cfg(test)]
 mod tests;
 mod wav;
@@ -131,6 +132,7 @@ pub(super) use lines::{
 };
 pub(super) use ode::plot_ode;
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
+pub(super) use proba::plot_proba;
 pub(super) use wav::{plot_spectrum, plot_wav};
 
 type Native = Result<Option<Expr>, EvalError>;
@@ -400,7 +402,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 25] = [
+const HEADS: [Symbol; 26] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -426,6 +428,7 @@ const HEADS: [Symbol; 25] = [
     Symbol::PLOT_DENSITY,
     Symbol::PLOT_FIELD,
     Symbol::PLOT_ODE,
+    Symbol::PLOT_PROBA,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

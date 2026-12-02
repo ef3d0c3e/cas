@@ -3347,3 +3347,283 @@ fn field_ode_nesting() {
         assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
     }
 }
+
+// Markov graphs (CAS-726, CAS-DOC-63 §1, §5).
+
+/// A `PlotProba` item: kind (`point` or `vector`), attribute, legend, its
+/// points as `(re, im)`.
+type ProbaItem = (&'static str, i64, String, Vec<(f64, f64)>);
+
+fn proba_items(g: &Expr) -> Vec<ProbaItem> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items
+        .iter()
+        .map(|v| {
+            let kind = match v.head().and_then(Expr::as_symbol) {
+                Some(Symbol::GRAPHIC_POINT) => "point",
+                Some(Symbol::GRAPHIC_VECTOR) => "vector",
+                _ => panic!("not a proba item: {v:?}"),
+            };
+            let a = v.args();
+            let word = a[0].as_i64().expect("a word");
+            let legend = a[1].as_str().expect("a legend").to_owned();
+            (kind, word, legend, a[2..].iter().map(parts).collect())
+        })
+        .collect()
+}
+
+/// The ends of the view's `k`-th range.
+fn proba_view(g: &Expr, k: usize) -> (f64, f64) {
+    let view = &graphic(g).expect("a graphic").view;
+    let range = &view[k].args()[1];
+    (parts(&range.args()[0]).0, parts(&range.args()[1]).0)
+}
+
+/// `(attr, legend)` of each item.
+fn proba_words(g: &Expr) -> Vec<(i64, String)> {
+    proba_items(g).into_iter().map(|i| (i.1, i.2)).collect()
+}
+
+fn proba_want(rows: &[(i64, &str)]) -> Vec<(i64, String)> {
+    rows.iter().map(|(w, s)| (*w, (*s).to_owned())).collect()
+}
+
+/// giac's answers (crates/cas-core/proto/plot/p4.out:13, .run/2.6/t8
+/// p10.out:19-24): the view, the states' words, labels and points, the
+/// transitions in giac's order after its transpose (column sums first).
+#[test]
+fn proba_shape() {
+    let ctx = Context::new();
+    let half = "Power[2, -1]";
+    let g = eval(
+        &ctx,
+        &format!("PlotProba[List[List[{half}, {half}], List[1, 0]]]"),
+    );
+    assert_eq!(proba_view(&g, 0), (-0.5, 1.5));
+    assert_eq!(proba_view(&g, 1), (-0.5, 0.5));
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 0]"));
+    let items = proba_items(&g);
+    assert_eq!(items.len(), 4);
+    assert_eq!(
+        items[0],
+        ("point", 536_870_912, "A:1/2".to_owned(), vec![(0.0, 0.0)])
+    );
+    assert_eq!(
+        items[1],
+        ("point", 805_306_403, "B".to_owned(), vec![(1.0, 0.0)])
+    );
+    assert_eq!(
+        items[2],
+        ("vector", 35, "1".to_owned(), vec![(0.0, 0.0), (1.0, 0.0)])
+    );
+    assert_eq!(
+        items[3],
+        ("vector", 0, "1/2".to_owned(), vec![(1.0, 0.0), (0.0, 0.0)])
+    );
+    let g = eval(&ctx, "PlotProba[List[List[0, 1], List[1, 0]]]");
+    assert_eq!(
+        proba_words(&g),
+        proba_want(&[(536_870_912, "A"), (805_306_403, "B"), (35, "1"), (0, "1")])
+    );
+    let g = eval(
+        &ctx,
+        "PlotProba[List[List[Power[3, -1], Times[2, Power[3, -1]], 0], List[0, Power[2, -1], Power[2, -1]], List[1, 0, 0]]]",
+    );
+    assert_eq!(
+        proba_words(&g),
+        proba_want(&[
+            (536_870_912, "A:1/3"),
+            (805_306_403, "B:1/2"),
+            (11, "C"),
+            (11, "1"),
+            (0, "2/3"),
+            (35, "1/2"),
+        ])
+    );
+    let items = proba_items(&g);
+    assert!(near(items[2].3[0], (0.5, 0.866_025_403_784)), "{items:?}");
+    assert_eq!(proba_view(&g, 1), (-0.5, 1.0));
+    let g = eval(&ctx, "PlotProba[List[List[0.5, 0.5], List[0.25, 0.75]]]");
+    assert_eq!(
+        proba_words(&g),
+        proba_want(&[
+            (536_870_912, "A:0.5"),
+            (805_306_403, "B:0.75"),
+            (35, "0.25"),
+            (0, "0.5")
+        ])
+    );
+    let q = "Power[4, -1]";
+    let g = eval(
+        &ctx,
+        &format!(
+            "PlotProba[List[List[{q}, {q}, {q}, {q}], List[1, 0, 0, 0], List[0, 1, 0, 0], List[0, 0, 1, 0]]]"
+        ),
+    );
+    assert_eq!(
+        proba_words(&g),
+        proba_want(&[
+            (536_870_912, "A:1/4"),
+            (805_306_403, "B"),
+            (11, "C"),
+            (58, "D"),
+            (35, "1"),
+            (0, "1/4"),
+            (11, "1"),
+            (0, "1/4"),
+            (58, "1"),
+            (0, "1/4"),
+        ])
+    );
+    assert!(near(proba_items(&g)[3].3[0], (0.5, 0.288_675_134_595)));
+}
+
+/// Names and positions, the legend row (last, first, the `r x (r + 1)`
+/// form, a string list), colour lists, more states with positions, a
+/// double printed as giac's `1.0`, the matrix warning.
+#[test]
+fn proba_forms() {
+    let ctx = Context::new();
+    let half = "Power[2, -1]";
+    let m = format!("List[List[{half}, {half}], List[1, 0]]");
+    let labels = |input: &str| -> Vec<String> {
+        let g = eval(&ctx, input);
+        proba_items(&g).into_iter().take(2).map(|i| i.2).collect()
+    };
+    assert_eq!(
+        labels(&format!("PlotProba[{m}, List[a, b]]")),
+        ["a:1/2", "b"]
+    );
+    assert_eq!(
+        labels(&format!(
+            "PlotProba[List[List[{half}, {half}], List[1, 0], List[\"x\", \"y\"]]]"
+        )),
+        ["x:1/2", "y"]
+    );
+    assert_eq!(
+        labels(&format!(
+            "PlotProba[List[List[\"x\", \"y\"], List[{half}, {half}], List[1, 0]]]"
+        )),
+        ["x:1/2", "y"]
+    );
+    assert_eq!(
+        labels(&format!(
+            "PlotProba[List[List[{half}, {half}, \"x\"], List[1, 0, \"y\"]]]"
+        )),
+        ["x:1/2", "y"]
+    );
+    assert_eq!(
+        labels(&format!("PlotProba[{m}, List[\"x\", \"y\"]]")),
+        ["x:1/2", "y"]
+    );
+    let g = eval(&ctx, &format!("PlotProba[{m}, List[2, Complex[1, 1]]]"));
+    let items = proba_items(&g);
+    assert_eq!(items[0].3, vec![(2.0, 0.0)]);
+    assert_eq!(items[1].3, vec![(1.0, 1.0)]);
+    assert_eq!(items[2].3, vec![(2.0, 0.0), (1.0, 1.0)]);
+    let g = eval(
+        &ctx,
+        &format!("PlotProba[{m}, Equation[Color, List[Red, Blue]]]"),
+    );
+    let w: Vec<i64> = proba_items(&g).iter().map(|i| i.1).collect();
+    assert_eq!(w, [536_870_913, 805_306_372, 4, 1]);
+    let g = eval(&ctx, &format!("PlotProba[{m}, Equation[Color, Red]]"));
+    let w: Vec<i64> = proba_items(&g).iter().map(|i| i.1).collect();
+    assert_eq!(w, [536_870_912, 805_306_403, 35, 0]);
+    let g = eval(&ctx, "PlotProba[List[List[0.0, 1.0], List[1.0, 0.0]]]");
+    assert_eq!(proba_items(&g)[2].2, "1.0");
+    let eight: Vec<String> = (0..8)
+        .map(|i| {
+            let row: Vec<&str> = (0..8)
+                .map(|j| if j == (i + 1) % 8 { "1" } else { "0" })
+                .collect();
+            format!("List[{}]", row.join(", "))
+        })
+        .collect();
+    let places: Vec<String> = (0..8).map(|i| i.to_string()).collect();
+    let g = eval(
+        &ctx,
+        &format!(
+            "PlotProba[List[{}], List[{}]]",
+            eight.join(", "),
+            places.join(", ")
+        ),
+    );
+    let items = proba_items(&g);
+    assert_eq!(items.len(), 16);
+    assert_eq!(items[7].2, "H");
+    assert_eq!(items[7].1, 0);
+    let input = "PlotProba[List[List[1, 1], List[1, 1]]]";
+    let (found, report) = ctx.eval_with(&read(input), &EvalOptions::default());
+    assert!(graphic(&found.unwrap()).is_some());
+    assert!(format!("{:?}", report.warnings).contains("not a graph matrix"));
+}
+
+#[test]
+fn proba_refusals() {
+    let ctx = Context::new();
+    let m = "List[List[0, 1], List[1, 0]]";
+    let bad = "plotproba: a square matrix";
+    refused(&ctx, "PlotProba[List[List[1]]]", "at least 2 states");
+    refused(&ctx, "PlotProba[List[1, 2]]", bad);
+    refused(&ctx, "PlotProba[List[List[0, 1], List[1]]]", bad);
+    refused(
+        &ctx,
+        "PlotProba[List[List[0, 1, 0, 0], List[1, 0, 0, 0]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "PlotProba[List[List[0, a], List[1, 0]]]",
+        "real numbers",
+    );
+    refused(
+        &ctx,
+        "PlotProba[List[List[0, Complex[0, 1]], List[1, 0]]]",
+        "real numbers",
+    );
+    refused(
+        &ctx,
+        &format!("PlotProba[{m}, List[a]]"),
+        "one name or position",
+    );
+    refused(
+        &ctx,
+        &format!("PlotProba[{m}, List[a, f[x]]]"),
+        "one name or position",
+    );
+    refused(&ctx, &format!("PlotProba[{m}, 3]"), bad);
+    let eight: Vec<String> = (0..8)
+        .map(|_| format!("List[{}]", ["0"; 8].join(", ")))
+        .collect();
+    refused(
+        &ctx,
+        &format!("PlotProba[List[{}]]", eight.join(", ")),
+        "more than 7 states",
+    );
+}
+
+/// C0118 and the interrupt: nested 30 deep refused at once at each level,
+/// under 2 s; an interrupted session answers the error.
+#[test]
+fn proba_nesting_interrupted() {
+    let mut ctx = Context::new();
+    let mut text = String::from("x");
+    for _ in 0..30 {
+        text = format!("PlotProba[{text}]");
+    }
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let g = eval(&ctx, "PlotProba[List[List[0, 1], List[1, 0]]]");
+    assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    let e = read("PlotProba[List[List[0, 1], List[1, 0]]]");
+    assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted));
+}

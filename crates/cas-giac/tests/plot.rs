@@ -46,7 +46,8 @@ struct Primitive {
     /// `curve`, `group` (a segment or polyline), `polygon` (a filled
     /// `group` closed by repeating its first point, the repeat dropped),
     /// `line` (two points an infinite line, more a polyline), `vector`,
-    /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`).
+    /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`),
+    /// `arc` (plotproba's `circle`, no runs).
     kind: &'static str,
     /// The attribute word, `--2147483648` read as `2^31`.
     attr: i64,
@@ -254,6 +255,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
         Node::Call("group", points) => ("group", String::new(), samples(points)?),
         Node::Call("line", points) => ("line", String::new(), samples(points)?),
         Node::Call("vector", points) => ("vector", String::new(), samples(points)?),
+        // plotproba's transition arc `circle(pnt[group[…], 0, 0.6, 2])`
+        // (p10.out:19): its geometry is class 5, not read.
+        Node::Call("circle", _) => ("arc", String::new(), Vec::new()),
         Node::Atom(p) if labelled => ("label", String::new(), vec![sample(p)?]),
         Node::Atom(p) => ("point", String::new(), vec![sample(p)?]),
         Node::Call(..) => return Err(format!("object: {object:?}")),
@@ -3312,5 +3316,75 @@ fn plot_ode_departures() {
         Err(e) => wrong.push(e),
     }
     failures.push((input, wrong));
+    report(failures);
+}
+
+/// T8's Markov graphs against giac (CAS-726, misc.cc:6564-6757; probes
+/// crates/cas-core/proto/plot/p4.cas:13, p10.cas:19-24): the view
+/// (`axes=0`, `gl_x`, `gl_y`), every state's point (attribute word, label,
+/// position by parts), and per transition in giac's order its attribute
+/// word and legend. Class 5 (§9): giac's arc `arc(l_i, l_j, 0.6)` is ours a
+/// vector between two distinct states' points, checked ours; giac prints a
+/// string legend quoted (p10.out:23 `"x":1/2`), ours by its content
+/// (`x:1/2`): giac's labels are compared without their quotes.
+#[test]
+fn plot_probas() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let mut failures = Vec::new();
+    for input in [
+        "plotproba([[1/2,1/2],[1,0]])",
+        "plotproba([[0,1],[1,0]])",
+        "plotproba([[1/3,2/3,0],[0,1/2,1/2],[1,0,0]])",
+        "plotproba([[0.5,0.5],[0.25,0.75]])",
+        "plotproba([[1/2,1/2],[1,0]],[a,b])",
+        "plotproba([[1/2,1/2],[1,0],[\"x\",\"y\"]])",
+        "plotproba([[1/4,1/4,1/4,1/4],[1,0,0,0],[0,1,0,0],[0,0,1,0]])",
+    ] {
+        let mut wrong = Vec::new();
+        match (answer(giac, input), graphic(input)) {
+            (Ok((mut theirs, equations)), Ok((view, mine))) => {
+                wrong.extend(view_differences(&equations, &view));
+                for t in &mut theirs {
+                    t.legend.retain(|c| c != '"');
+                }
+                let split = |kind: &str| theirs.iter().position(|t| t.kind != kind);
+                let n = split("point").unwrap_or(theirs.len());
+                let (points, arcs) = theirs.split_at(n);
+                let m = mine.iter().take_while(|i| i.kind == "point").count();
+                let (states, vectors) = mine.split_at(m);
+                wrong.extend(differences(points, states));
+                if arcs.len() != vectors.len() || arcs.iter().any(|a| a.kind != "arc") {
+                    wrong.push(format!(
+                        "{} vectors, giac's {:?}",
+                        vectors.len(),
+                        arcs.iter().map(|a| a.kind).collect::<Vec<_>>()
+                    ));
+                }
+                let at = |p: &Point| {
+                    states.iter().position(|s| {
+                        let q = s.runs[0][0];
+                        q.0.mid.to_bits() == p.0.mid.to_bits()
+                            && q.1.mid.to_bits() == p.1.mid.to_bits()
+                    })
+                };
+                for (k, (a, v)) in arcs.iter().zip(vectors).enumerate() {
+                    if v.kind != "vector" || a.attr != v.attr || a.legend != v.legend {
+                        wrong.push(format!(
+                            "edge {k}: {} {} {:?}, giac's {} {:?}",
+                            v.kind, v.attr, v.legend, a.attr, a.legend
+                        ));
+                    }
+                    let ends: Vec<Option<usize>> = v.runs.iter().flatten().map(at).collect();
+                    if !matches!(ends[..], [Some(i), Some(j)] if i != j) {
+                        wrong.push(format!("edge {k}: ends {ends:?}"));
+                    }
+                }
+            }
+            (Err(e), _) | (_, Err(e)) => wrong.push(e),
+        }
+        failures.push((input, wrong));
+    }
     report(failures);
 }
