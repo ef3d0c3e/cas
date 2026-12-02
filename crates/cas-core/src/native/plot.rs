@@ -103,6 +103,7 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 use crate::trace::Warning;
 
+mod area;
 mod colour;
 mod imf;
 mod implicit;
@@ -113,6 +114,7 @@ mod param;
 mod tests;
 mod wav;
 
+pub(super) use area::plot_area;
 pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
 pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
@@ -413,6 +415,7 @@ fn nested(e: &Expr) -> bool {
             Symbol::PLOT_IMPLICIT,
             Symbol::PLOT_INEQUATION,
             Symbol::IMF_PLOT,
+            Symbol::PLOT_AREA,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))

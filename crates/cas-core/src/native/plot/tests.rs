@@ -2469,3 +2469,270 @@ fn imf_nesting() {
     let g = eval(&ctx, "ImfPlot[List[List[1, 2]]]");
     assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
 }
+
+// Areas under a curve (CAS-725).
+
+/// The polygon of a `PlotArea` graphic: attribute, legend, vertices.
+fn area_polygon(g: &Expr) -> (i64, String, Vec<(f64, f64)>) {
+    let parts_of = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    let p = &parts_of.items[0];
+    assert_eq!(
+        p.head().and_then(Expr::as_symbol),
+        Some(Symbol::GRAPHIC_POLYGON)
+    );
+    let [attr, legend, vertices] = p.args() else {
+        panic!("polygon: {p:?}");
+    };
+    (
+        attr.as_i64().expect("an attribute"),
+        legend.as_str().expect("a legend").to_owned(),
+        vertices.args().iter().map(parts).collect(),
+    )
+}
+
+/// The vertices agree with giac's within 1e-12.
+fn same_vertices(found: &[(f64, f64)], giac: &[(f64, f64)], input: &str) {
+    assert_eq!(found.len(), giac.len(), "{input}: {found:?}");
+    for (f, g) in found.iter().zip(giac) {
+        assert!(
+            (f.0 - g.0).abs() < 1e-12 && (f.1 - g.1).abs() < 1e-12,
+            "{input}: {found:?}"
+        );
+    }
+}
+
+/// `(n and method, giac's legend, giac's vertices without the repeated
+/// `b`)`, p9.out:1-5.
+type AreaRow = (&'static str, &'static str, &'static [(f64, f64)]);
+
+const AREA_ROWS: [AreaRow; 5] = [
+    (
+        "2",
+        "0.375",
+        &[(1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.5, 0.25), (1.0, 1.0)],
+    ),
+    (
+        "5, Trapezoid",
+        "0.34",
+        &[
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.2, 0.04),
+            (0.4, 0.16),
+            (0.6, 0.36),
+            (0.8, 0.64),
+            (1.0, 1.0),
+        ],
+    ),
+    (
+        "5, MiddlePoint",
+        "0.33",
+        &[
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.01),
+            (0.2, 0.01),
+            (0.2, 0.09),
+            (0.4, 0.09),
+            (0.4, 0.25),
+            (0.6, 0.25),
+            (0.6, 0.49),
+            (0.8, 0.49),
+            (0.8, 0.81),
+            (1.0, 0.81),
+        ],
+    ),
+    (
+        "4, LeftRectangle",
+        "0.219",
+        &[
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.25, 0.0625),
+            (0.5, 0.0625),
+            (0.5, 0.25),
+            (0.75, 0.25),
+            (0.75, 0.5625),
+            (1.0, 0.5625),
+        ],
+    ),
+    (
+        "4, RightRectangle",
+        "0.469",
+        &[
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0625),
+            (0.25, 0.0625),
+            (0.25, 0.25),
+            (0.5, 0.25),
+            (0.5, 0.5625),
+            (0.75, 0.5625),
+            (0.75, 1.0),
+            (1.0, 1.0),
+        ],
+    ),
+];
+
+/// giac's answers (crates/cas-core/proto/plot/p9.out:1-5): the
+/// polygon `{b, a, …}` without giac's repeated `b`, filled, its legend
+/// `%.3g` of the value; `f`'s curve as `nstep = 401` twice, 56 and
+/// 4325377; the view's `gl_x` the range.
+#[test]
+fn area_shape() {
+    let ctx = Context::new();
+    let square = "Power[x, 2], Equation[x, Range[0, 1]]";
+    for (rest, legend, vertices) in AREA_ROWS {
+        let input = format!("PlotArea[{square}, {rest}]");
+        let g = eval(&ctx, &input);
+        let (attr, found_legend, found) = area_polygon(&g);
+        assert_eq!(attr, 1_073_741_880, "{input}");
+        assert_eq!(found_legend, legend, "{input}");
+        same_vertices(&found, vertices, &input);
+        let parts_of = graphic(&g).expect("a graphic");
+        assert_eq!(parts_of.items.len(), 3, "{input}");
+        let words: Vec<_> = parts_of.items[1..]
+            .iter()
+            .map(|c| c.args()[0].as_i64())
+            .collect();
+        assert_eq!(words, [Some(56), Some(4_325_377)], "{input}");
+        let curve = runs(&g, 1);
+        assert_eq!(curve, runs(&g, 2), "{input}");
+        assert_eq!(curve.len(), 1, "{input}");
+        assert_eq!(curve[0].len(), 402, "{input}");
+        assert_eq!(parts_of.view[0], read("Equation[GlX, Range[0, 1]]"));
+    }
+}
+
+/// `color =` and `legend =` on the polygon only (p9.out:11).
+#[test]
+fn area_options() {
+    let ctx = Context::new();
+    let square = "Power[x, 2], Equation[x, Range[0, 1]]";
+    let g = eval(
+        &ctx,
+        &format!("PlotArea[{square}, 2, Equation[Color, Red]]"),
+    );
+    assert_eq!(area_polygon(&g).0, 1_073_741_825);
+    let words: Vec<_> = graphic(&g).expect("a graphic").items[1..]
+        .iter()
+        .map(|c| c.args()[0].as_i64())
+        .collect();
+    assert_eq!(words, [Some(56), Some(4_325_377)]);
+    let g = eval(
+        &ctx,
+        &format!("PlotArea[{square}, 2, Equation[Legend, \"A\"]]"),
+    );
+    assert_eq!(area_polygon(&g).1, "A");
+}
+
+/// Without `n` (.run/2.6/probes/p2.out:12): one polygon, `b`, `a` and the
+/// 402 samples, its legend `%.3g` of `NIntegrate`.
+#[test]
+fn area_exact() {
+    let ctx = Context::new();
+    let input = "PlotArea[Power[x, 2], Equation[x, Range[0, 1]]]";
+    let g = eval(&ctx, input);
+    assert_eq!(graphic(&g).expect("a graphic").items.len(), 1);
+    let (attr, legend, vertices) = area_polygon(&g);
+    assert_eq!(attr, 1_073_741_880);
+    assert_eq!(legend, "0.333");
+    assert_eq!(vertices.len(), 404);
+    same_vertices(
+        &[vertices[0], vertices[1], vertices[2], vertices[403]],
+        &[(1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (1.0, 1.0)],
+        input,
+    );
+}
+
+#[test]
+fn area_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    let square = "Power[x, 2], Equation[x, Range[0, 1]]";
+    let n = "n should be an integer from 1 to 10000";
+    let sample = "a sample is not a finite real";
+    refused(
+        &ctx,
+        "PlotArea[Power[x, 2], Equation[x, Range[1, 0]], 2]",
+        "plot: empty range",
+    );
+    refused(&ctx, &format!("PlotArea[{square}, 0]"), n);
+    refused(&ctx, &format!("PlotArea[{square}, 10001]"), n);
+    refused(
+        &ctx,
+        &format!("PlotArea[{square}, Times[5, Power[2, -1]]]"),
+        n,
+    );
+    refused(&ctx, &format!("PlotArea[{square}, Trapezoid]"), n);
+    refused(
+        &ctx,
+        &format!("PlotArea[{square}, 4, Simpson]"),
+        "the method should be",
+    );
+    refused(&ctx, &format!("PlotArea[{square}, 4, Trapezoid, 3]"), bad);
+    refused(
+        &ctx,
+        &format!("PlotArea[{square}, 4, Equation[XStep, 1]]"),
+        bad,
+    );
+    refused(
+        &ctx,
+        "PlotArea[List[x, Power[x, 2]], Equation[x, Range[0, 1]], 2]",
+        bad,
+    );
+    refused(&ctx, "PlotArea[Power[x, 2], x, 0, 1]", bad);
+    refused(&ctx, "PlotArea[Power[x, 2]]", bad);
+    refused(
+        &ctx,
+        "PlotArea[Sqrt[x], Equation[x, Range[-1, 1]], 2]",
+        sample,
+    );
+    refused(&ctx, "PlotArea[Sqrt[x], Equation[x, Range[-1, 1]]]", sample);
+    // The curve's samples miss 0; the trapezoid's middle is on the pole.
+    refused(
+        &ctx,
+        "PlotArea[Power[x, -1], Equation[x, Range[-1, 1]], 2]",
+        sample,
+    );
+}
+
+#[test]
+fn area_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in [
+        "PlotArea[x, Equation[x, Range[0, 1]], 2]",
+        "PlotArea[x, Equation[x, Range[0, 1]]]",
+    ] {
+        let e = read(input);
+        assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted), "{input}");
+    }
+    interrupt.reset();
+    let g = eval(&ctx, "PlotArea[x, Equation[x, Range[0, 1]], 2]");
+    assert!(graphic(&g).is_some());
+}
+
+/// C0118: a `plotarea` nested 30 deep is refused at once at each level,
+/// under 2 s; at depth 1 the plot answers.
+#[test]
+fn area_nesting() {
+    let mut text = String::from("x");
+    for _ in 0..30 {
+        text = format!("PlotArea[{text}, Equation[x, Range[0, 1]], 2]");
+    }
+    let ctx = Context::new();
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let g = eval(&ctx, "PlotArea[x, Equation[x, Range[0, 1]], 2]");
+    assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+}

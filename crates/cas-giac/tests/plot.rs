@@ -123,17 +123,24 @@ fn node(s: &str) -> Node<'_> {
     Node::Atom(s)
 }
 
-/// A number of giac's: a decimal or `infinity`.
+/// A number of giac's: a decimal, `infinity` or `pi` (plotarea's ends).
 fn number(s: &str) -> Result<f64, String> {
-    if s == "infinity" {
-        return Ok(f64::INFINITY);
+    match s {
+        "infinity" => return Ok(f64::INFINITY),
+        "pi" => return Ok(std::f64::consts::PI),
+        _ => {}
     }
     s.parse().map_err(|_| format!("not a number: {s:?}"))
 }
 
 /// A sample as giac prints it: `a`, `a+b*i`, `a-i`, `b*i`, `i`,
-/// `a+infinity*i`.
+/// `a+infinity*i`, or an exact `(a+b*i)/d` (plotarea's vertices,
+/// p9.out:5).
 fn sample(text: &str) -> Result<Sample, String> {
+    if let Some((inner, d)) = text.strip_prefix('(').and_then(|t| t.split_once(")/")) {
+        let ((re, im), d) = (sample(inner)?, number(d)?);
+        return Ok((re / d, im / d));
+    }
     let (mut re, mut im) = (0.0, 0.0);
     let bytes = text.as_bytes();
     let mut start = 0;
@@ -228,8 +235,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             _ => return Err(format!("curve: {inner:?}")),
         },
         // A filled group whose last point repeats its first: a polygon
-        // (plotspectrum's bars), closed implicitly as ours.
-        Node::Call("group", points)
+        // (plotspectrum's bars; plotarea's, a `group` or a plain list),
+        // closed implicitly as ours.
+        Node::Call("group" | "", points)
             if attr & FILL != 0
                 && points.len() > 3
                 && matches!((&points[0], points.last()),
@@ -2540,4 +2548,104 @@ fn imf_zero_row() {
         .collect();
     let y = 1.15 - 0.5;
     assert_eq!(line, [(0.0, y), (1.0, y), (2.0, y)]);
+}
+
+/// `plotarea` and `areaplot` (CAS-725, misc.cc:6332-6476; p9.cas, p2.cas:12,
+/// answers in the `.out` beside them): the filled polygon (giac's plain
+/// list or `group`, `b, a, …, b`; ours without the repeated `b`), its
+/// attribute (`color =` on it only) and legend (`%.3g` of the value), then
+/// `f`'s curve twice as `nstep = 401`, 56 and 4325377, sample by sample.
+#[test]
+fn plot_areas() {
+    const CURVES: [&[usize]; 2] = [&[402], &[402]];
+    check(&[
+        (
+            "plotarea(x^2,x=0..1,2,trapezoid)",
+            &[&[5], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2,x=0..1,5,trapezoid)",
+            &[&[8], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2,x=0..1,5,middle_point)",
+            &[&[12], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2,x=0..1,4,left_rectangle)",
+            &[&[10], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2,x=0..1,4,right_rectangle)",
+            &[&[10], CURVES[0], CURVES[1]],
+        ),
+        ("plotarea(x^2,x=0..1,4)", &[&[7], CURVES[0], CURVES[1]]),
+        (
+            "plotarea(sin(x),x=0..pi,3,trapezoid)",
+            &[&[6], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2,x=0..1,2,trapezoid,color=red)",
+            &[&[5], CURVES[0], CURVES[1]],
+        ),
+        (
+            "plotarea(x^2-1,x=-1..2,3,trapezoid)",
+            &[&[6], CURVES[0], CURVES[1]],
+        ),
+        (
+            "areaplot(exp(x),x=0..1,3,middle_point)",
+            &[&[8], CURVES[0], CURVES[1]],
+        ),
+        ("plotarea(x^2,x=0..1)", &[&[404]]),
+    ]);
+}
+
+/// Departures, ours checked (C0044). `simpson` (p9.out:6: giac draws no
+/// vertex and labels it `0`): ours refused, the call stays. Class 2, a
+/// linear `f` (p9.out:12: giac's curves are two-point segments): our
+/// polygon as giac's, our curves one run of 402 samples on giac's grid and
+/// on the line.
+#[test]
+fn plot_area_departures() {
+    let mut failures = Vec::new();
+    let input = "plotarea(x^2,x=0..1,4,simpson)";
+    let wrong = match ours(input) {
+        Err(e) => vec![format!("ours: {e}")],
+        Ok(e) if e.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC) => {
+            vec!["drawn".to_owned()]
+        }
+        Ok(_) => Vec::new(),
+    };
+    failures.push((input, wrong));
+    let input = "plotarea(1/3*x,x=0..1,3,trapezoid)";
+    let mut wrong = Vec::new();
+    match graphic(input) {
+        Err(e) => wrong.push(e),
+        Ok((_, items)) if items.len() != 3 => wrong.push(format!("{} items", items.len())),
+        Ok((_, items)) => {
+            if let Some(giac) = giac() {
+                match answer(giac, input) {
+                    Ok((theirs, _)) if !theirs.is_empty() => {
+                        wrong.extend(differences(&theirs[..1], &items[..1]));
+                    }
+                    Ok(_) => wrong.push("giac drew nothing".to_owned()),
+                    Err(e) => wrong.push(e),
+                }
+            }
+            let xs = grid(0.0, 1.0, 1.0 / 401.0);
+            for (curve, attr) in items[1..].iter().zip([56, 4_325_377]) {
+                if curve.kind != "curve" || curve.runs.len() != 1 || curve.attr != attr {
+                    wrong.push(format!(
+                        "{} {} runs, attr {}",
+                        curve.kind,
+                        curve.runs.len(),
+                        curve.attr
+                    ));
+                }
+                on_grid(curve, &xs, |x| x / 3.0, &mut wrong);
+            }
+        }
+    }
+    failures.push((input, wrong));
+    report(failures);
 }

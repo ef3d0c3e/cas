@@ -1035,6 +1035,8 @@ PlotImplicit: plotimplicit implicitplot
 PlotInequation: plotinequation inequationplot
 # Intrinsic mode function plots (CAS-724), Xcas's.
 ImfPlot: imfplot plotimf
+# Areas under a curve (CAS-725), Xcas's.
+PlotArea: plotarea areaplot
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black

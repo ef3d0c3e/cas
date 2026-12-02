@@ -27,7 +27,9 @@
 //! `frequencies`, `bins`); `plotimplicit` and `plotinequation` of a random
 //! `f` in `x` and `y` (a relation, `and`/`or`, bare; a list), small windows,
 //! `xstep`/`ystep` at most 16 cells per axis (CAS-724); `imfplot` of a
-//! small matrix and its own options (CAS-724). The answer is an
+//! small matrix and its own options (CAS-724); `plotarea` of a random `f`
+//! over the same windows, `n` 0 to 64 and a method word or not, each curve
+//! at most 402 samples (CAS-725). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -555,7 +557,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=15u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=16u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -592,6 +594,7 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         9 | 10 => (Symbol::PLOT_WAV, wav(u)?, f64::INFINITY),
         11..=13 => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
         14 => (Symbol::IMF_PLOT, imf(u)?, f64::INFINITY),
+        16 => (Symbol::PLOT_AREA, area(u)?, 402.0),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -736,6 +739,29 @@ fn implicit(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
     }
     let head = if inequation { Symbol::PLOT_INEQUATION } else { Symbol::PLOT_IMPLICIT };
     Ok((head, args))
+}
+
+/// `plotarea` (CAS-725): a random `f` in `x` over a window `x = a .. b`
+/// (tiny, huge, reversed sometimes), then in 3 inputs in 4 `n` from 0 to
+/// 64 and, in 1 of 2, a method word (`simpson` too); each curve at most
+/// 402 samples.
+fn area(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let (a, b) = window(u)?;
+    let mut args = vec![term(u, 2)?, equation(x(), range(end(a).0, end(b).0))];
+    if u.ratio(3, 4)? {
+        args.push(Expr::from(u.int_in_range(0i64..=64)?));
+        if u.ratio(1, 2)? {
+            let methods = [
+                Symbol::TRAPEZOID,
+                Symbol::LEFT_RECTANGLE,
+                Symbol::RIGHT_RECTANGLE,
+                Symbol::MIDDLE_POINT,
+                Symbol::SIMPSON,
+            ];
+            args.push(Expr::from(methods[u.choose_index(methods.len())?]));
+        }
+    }
+    Ok(args)
 }
 
 fn run(u: &mut Unstructured<'_>) -> Result<()> {

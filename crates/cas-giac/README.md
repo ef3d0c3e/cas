@@ -1357,6 +1357,17 @@ decoder drops the repeated point), `axes=0` against our view; `count`, `index` (
 only (C0044), class 6: `imfplot([[0,0,0]])` (giac's curve `undef-undef*i`, p8.out:7; ours the line at
 `y-0.5`, range label `0`), by `imf_zero_row`.
 
+The same file, T7's `plotarea` and `areaplot` (CAS-725, misc.cc:6332-6476), probes
+crates/cas-core/proto/plot/p9.cas and p2.cas:12. `plot_areas` compares p9.cas:1-5, 7, 8, 11, 13, 17
+(17 as `areaplot`) and p2.cas:12 by the decoder: giac's filled polygon (a plain list with `n`, a
+`group` without; `b, a, …, b`) as our `GraphicPolygon` without the repeated `b`, its attribute (`56`
+or `color=red`'s word with the fill bit) and legend (`%.3g` of the value: the rule's sum, or
+`NIntegrate` without `n`), then `f`'s curve twice (`nstep=401`, 402 samples, attributes 56 and
+4325377) sample by sample. Departures, ours checked only (C0044), by `plot_area_departures`:
+`plotarea(x^2,x=0..1,4,simpson)` (giac draws no vertex, legend `0`, p9.out:6; ours refused, the
+call stays); class 2 `plotarea(1/3*x,x=0..1,3,trapezoid)` (giac's curves are two-point segments,
+p9.out:12; our polygon as giac's, our curves one run of 402 samples on giac's grid and on the line).
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

@@ -429,6 +429,11 @@ impl Options {
         }
     }
 
+    /// Whether `legend =` is given.
+    pub(super) fn has_legend(&self) -> bool {
+        self.legend.is_some()
+    }
+
     /// The values given for the step `word`, in argument order.
     pub(super) fn given(&self, word: Symbol) -> impl Iterator<Item = &Expr> {
         self.steps.iter().filter(move |s| s.0 == word).map(|s| &s.1)

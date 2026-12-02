@@ -229,6 +229,8 @@ builtins! {
     PLOT_INEQUATION = "PlotInequation" [PROTECTED];
     // Intrinsic mode function plots (CAS-724).
     IMF_PLOT = "ImfPlot" [PROTECTED];
+    // Areas under a curve (CAS-725).
+    PLOT_AREA = "PlotArea" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.
