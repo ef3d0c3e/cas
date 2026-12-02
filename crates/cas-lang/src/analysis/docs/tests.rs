@@ -2,7 +2,7 @@ use super::{OVERLAY, Source, docs, kept, records};
 use crate::names::{Names, Target};
 
 /// The examples hidden at load, pinned from CI's first run (CI 46158840992).
-const HIDDEN: usize = 135;
+const HIDDEN: usize = 141; // was 135; 2.6 T5 (CAS-723) added giac display/colour names whose aide examples use geometry or `:=` in calls (CI 46808942704)
 
 /// The first 20 hidden examples, in the order of the files.
 const FIRST_HIDDEN: [&str; 20] = [
@@ -16,6 +16,7 @@ const FIRST_HIDDEN: [&str; 20] = [
     "chisquaret(ranv(1000,binomial,10,.5),binomial,11,.5)",
     "chisquaret(ranv(1000,normald,0,.2),normald)",
     "chisquaret([11,16,17,22,14,10],[(1/6)$6])",
+    "display(F:=point(2+1.5*i),2)",
     "contains(%{0,1,2,3%},2)",
     "convert(sqrt(2),confrac,'dev');dev",
     "convert(9976/6961,confrac,'l');l",
@@ -25,7 +26,6 @@ const FIRST_HIDDEN: [&str; 20] = [
     "convex(sqrt((1+(u')^2)/(2*g*u)),u(t),simplify)",
     "count((x)->x>2 && x<4,[[3,9/2],[4,1]])",
     "count((x)->x<2 || x>4,[[3,9/2],[4,1]])",
-    "t:=soundsec(3):;L,R:=sin(2*pi*440*t),sin(2*pi*445*t):;createwav([L,R])",
 ];
 
 #[test]
