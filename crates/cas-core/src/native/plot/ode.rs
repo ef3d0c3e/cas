@@ -18,11 +18,15 @@
 //! outside `[a, b]` (the curve then spans `t0`, as giac's). At most 10000
 //! samples per curve, else refused. Each segment integrates from the
 //! previous sample's balls ([`taylor::integrate`] at 53 bits, 85 inside),
-//! the samples rounded to 53 bits: balls that enclose the solution. A
-//! failed integration (a blow-up, too many steps) ends the run there with a
-//! warning, the samples drawn kept; a right side that does not compile, or
-//! `t0`, `y0` not numeric, refuses the call (as `NDSolve`, CAS-650). The
-//! interrupt is checked between samples.
+//! the samples rounded to 53 bits: balls that enclose the solution. The
+//! segments of one call (both directions, all its curves) share
+//! [`STEP_BUDGET`] Taylor steps (CAS-726: a solution oscillating ever
+//! faster, `sin(cos(x))` along a growing `x`, took up to 4096 a segment,
+//! about 32000 in all). A failed integration (a blow-up, too many steps,
+//! the budget spent) ends the run there with a warning, the samples drawn
+//! kept; a right side that does not compile, or `t0`, `y0` not numeric,
+//! refuses the call (as `NDSolve`, CAS-650). The interrupt is checked
+//! between samples.
 //!
 //! Item: one `GraphicCurve[attr, legend, {run}]`, `attr` 56 (giac's) or the
 //! options' word. View: `gl_x` and `gl_y` the given ones, else the
@@ -58,6 +62,11 @@ const GUARD: u64 = 32;
 const MAX_SAMPLES: f64 = 10000.0;
 /// The default count of steps.
 const NSTEP: i64 = 100;
+
+/// The Taylor steps of one call, shared by its curves and both directions
+/// (§5, CAS-726): each segment's integration would otherwise take up to
+/// `MAX_STEPS` of its own.
+pub(super) const STEP_BUDGET: usize = 512;
 
 /// An initial value problem: `vars[0]` the time, the others unknowns with
 /// right sides `rhs` and starts `y0`. One unknown draws `t + i*y`, two `x +
@@ -156,7 +165,8 @@ pub(in crate::native) fn plot_ode(ev: &mut Eval<'_>, e: &Expr) -> Native {
         Ok(r) => r,
         Err(why) => return refuse(ev, e, why),
     };
-    let samples = match run(ev, e, &ode, &w, h)? {
+    let mut budget = STEP_BUDGET;
+    let samples = match run(ev, e, &ode, &w, h, &mut budget)? {
         Ok(s) => s,
         Err(why) => return refuse(ev, e, why),
     };
@@ -190,15 +200,16 @@ pub(in crate::native) fn plot_ode(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The curve item of `ode` over `w` by `h` as plotfield's `plotode =`
-/// draws it: `GraphicCurve[56, "", {run}]`.
+/// draws it: `GraphicCurve[56, "", {run}]`, its steps taken from `budget`.
 pub(super) fn curve_item(
     ev: &mut Eval<'_>,
     e: &Expr,
     ode: &Ode,
     w: &Window,
     h: f64,
+    budget: &mut usize,
 ) -> Result<Result<Expr, &'static str>, EvalError> {
-    Ok(run(ev, e, ode, w, h)?.map(|samples| {
+    Ok(run(ev, e, ode, w, h, budget)?.map(|samples| {
         let run = list(samples.into_iter().map(Expr::from).collect());
         Expr::call(
             Symbol::GRAPHIC_CURVE,
@@ -208,13 +219,15 @@ pub(super) fn curve_item(
 }
 
 /// The samples of `ode` over `w` by `h`, in order of time, or the reason to
-/// refuse the call; a failed integration warns on `e` and ends the run.
+/// refuse the call; a failed integration (or `budget` spent) warns on `e`
+/// and ends the run.
 fn run(
     ev: &mut Eval<'_>,
     e: &Expr,
     ode: &Ode,
     w: &Window,
     h: f64,
+    budget: &mut usize,
 ) -> Result<Result<Vec<ComplexBall>, &'static str>, EvalError> {
     let q = PREC + GUARD;
     let (Some(t0), Some(y0)) = (
@@ -272,14 +285,14 @@ fn run(
     let mut samples = Vec::new();
     let mut failed = false;
     if behind > 0 {
-        let (mut back, ok) = walk(ev, &f, &t0, &y0, &times(-1.0, behind, a))?;
+        let (mut back, ok) = walk(ev, &f, &t0, &y0, &times(-1.0, behind, a), budget)?;
         failed |= !ok;
         back.reverse();
         samples.extend(back);
     }
     samples.push(sample(&t0, &y0));
     if ahead > 0 {
-        let (forth, ok) = walk(ev, &f, &t0, &y0, &times(1.0, ahead, b))?;
+        let (forth, ok) = walk(ev, &f, &t0, &y0, &times(1.0, ahead, b), budget)?;
         failed |= !ok;
         samples.extend(forth);
     }
@@ -303,13 +316,15 @@ fn sample(t: &Ball, y: &[Ball]) -> ComplexBall {
 }
 
 /// The samples at `ts`, each segment integrated from the previous one's
-/// balls, and whether every segment succeeded.
+/// balls, the steps taken from `budget`, and whether every segment
+/// succeeded.
 fn walk(
     ev: &Eval<'_>,
     f: &[Node],
     t0: &Ball,
     y0: &[Ball],
     ts: &[f64],
+    budget: &mut usize,
 ) -> Result<(Vec<ComplexBall>, bool), EvalError> {
     let (mut t, mut y) = (t0.clone(), y0.to_vec());
     let mut out = Vec::with_capacity(ts.len());
@@ -318,7 +333,7 @@ fn walk(
         let Some(t1) = Float::from_f64(s).map(Ball::exact) else {
             return Ok((out, false));
         };
-        match taylor::integrate(f, &t, &y, &t1, PREC) {
+        match taylor::integrate_within(f, &t, &y, &t1, PREC, budget) {
             Some((y1, _)) if y1.iter().all(Ball::is_finite) => {
                 out.push(sample(&t1, &y1));
                 (t, y) = (t1, y1);

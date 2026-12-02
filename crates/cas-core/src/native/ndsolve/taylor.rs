@@ -22,7 +22,8 @@
 //! `t` and `h` are balls, so that `t1` need not be dyadic, and `h` may be
 //! negative. Past [`MAX_STEPS`] steps, or a step shorter than `2^-p` of
 //! `|t1 − t0|`, the integration fails: a solution that blows up, or a stiff
-//! problem.
+//! problem. [`integrate_within`] takes the steps from a caller's budget
+//! instead, shared by the integrations it chains (CAS-726).
 
 #![allow(
     clippy::many_single_char_names,
@@ -202,6 +203,22 @@ pub(in crate::native) fn integrate(
     t1: &Ball,
     prec: u64,
 ) -> Option<(Vec<Ball>, Curve)> {
+    // The rounds of `0..MAX_STEPS`, the last one the arrival.
+    let mut budget = MAX_STEPS - 1;
+    integrate_within(f, t0, y0, t1, prec, &mut budget)
+}
+
+/// [`integrate`] in at most `budget` steps, each taken off it, so that
+/// callers chaining integrations bound them together (plotode's segments,
+/// CAS-726); `None` when a step is due and it is 0.
+pub(in crate::native) fn integrate_within(
+    f: &[Node],
+    t0: &Ball,
+    y0: &[Ball],
+    t1: &Ball,
+    prec: u64,
+    budget: &mut usize,
+) -> Option<(Vec<Ball>, Curve)> {
     let n = order(prec);
     let q = prec + 32;
     let total = t1.sub(t0, q);
@@ -209,13 +226,14 @@ pub(in crate::native) fn integrate(
     let shortest = Mag::from_float(total.mid()).mul(&Mag::power_of_two(&-Integer::from(prec)));
     let (mut t, mut y) = (t0.clone(), y0.to_vec());
     let mut points = vec![(t.clone(), y.clone())];
-    for _ in 0..MAX_STEPS {
+    loop {
         let left = t1.sub(&t, q);
         if left.mid().is_zero()
             || left.contains_rational(&cas_num::Rational::ZERO) && left.rad() <= &shortest
         {
             return Some((y, points));
         }
+        *budget = budget.checked_sub(1)?;
         let taylor = coefficients(f, &t, &y, n + 1, q)?;
         let mut h = Ball::exact(length(&taylor, n, prec));
         if backward {
@@ -247,7 +265,6 @@ pub(in crate::native) fn integrate(
             return Some((y, points));
         }
     }
-    None
 }
 
 #[cfg(test)]

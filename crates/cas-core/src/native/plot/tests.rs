@@ -3303,6 +3303,26 @@ fn ode_blow_up() {
     assert!(format!("{:?}", report.warnings).contains("integration failed"));
 }
 
+/// CAS-726, fuzz 46867839286 (`foqBcQJ+2Nc=`): `x′ = y + sin(cos(x))`,
+/// `y′ = x + y` from `(-2, -2)` grows like `e^(1.6 t)`, so `sin(cos(x))`
+/// oscillates ever faster and each segment took more Taylor steps (about
+/// 32000 in all, 87 s in the fuzz build). The call's `STEP_BUDGET` ends the
+/// curve, warned, the backward run kept, under 2 s.
+#[test]
+fn field_ode_step_budget() {
+    let ctx = Context::new();
+    let input = "PlotField[List[Plus[y, Sin[Cos[x]]], Plus[x, y]], List[x, y], Equation[NStep, 1], Normalize, Equation[PlotOde, List[-2, -2]]]";
+    let start = std::time::Instant::now();
+    let (found, report) = ctx.eval_with(&read(input), &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let g = found.unwrap();
+    let last = graphic(&g).expect("a graphic").items.len() - 1;
+    let r = runs(&g, last);
+    assert!((32..101).contains(&r[0].len()), "{}", r[0].len());
+    assert!(format!("{:?}", report.warnings).contains("integration failed"));
+}
+
 #[test]
 fn field_ode_interrupted() {
     let mut ctx = Context::new();

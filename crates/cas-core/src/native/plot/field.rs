@@ -31,7 +31,8 @@
 //! ([`ode`]): `y′ = q(x, y)` in `x` for one `f`, `x′ = p`, `y′ = q` in a
 //! hidden time from `t0 = x0` (giac's, :11660) for `[p, q]`, the time over
 //! the field's `x` range by `nstep = 100` (spanning `x0` when outside it);
-//! attribute 56 (giac's 0).
+//! attribute 56 (giac's 0). The curves share one call's Taylor steps
+//! ([`ode::STEP_BUDGET`], CAS-726).
 //!
 //! Caps (§5): more than 4096 grid points is refused ("plotfield: too many
 //! vectors (at most 4096)"); the interrupt is checked between points. The
@@ -288,6 +289,7 @@ pub(in crate::native) fn plot_field(ev: &mut Eval<'_>, e: &Expr) -> Native {
             items.push(item(Symbol::GRAPHIC_VECTOR, attr, legend, vec![a, b]));
         }
     }
+    let mut budget = ode::STEP_BUDGET;
     for start in &r.starts {
         let ([x0, y0], true) = (start.args(), is_list(start)) else {
             return refuse(ev, e, BAD);
@@ -308,7 +310,7 @@ pub(in crate::native) fn plot_field(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 y0: vec![x0.clone(), y0.clone()],
             }
         };
-        match curve_item(ev, e, &ode, wx, ode::step(wx, ODE_STEPS))? {
+        match curve_item(ev, e, &ode, wx, ode::step(wx, ODE_STEPS), &mut budget)? {
             Ok(c) => items.push(c),
             Err(why) => return refuse(ev, e, why),
         }
