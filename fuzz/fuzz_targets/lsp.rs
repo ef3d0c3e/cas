@@ -67,6 +67,17 @@
 //! with a range, in the text, only when it is the current one. A settle
 //! that saw a stopped run is followed by an answered request (`cas/symbols`
 //! if the script ends there).
+//!
+//! T9 (CAS-DOC-63 §7): scripts also step `cas/plot`, its ids the last run
+//! answer's graphics ids or small ints (sometimes none or 65), its version
+//! that run's or the current one, its window from the bytes (finite, mostly
+//! ordered, sometimes empty or reversed, y null half the time); at most 4
+//! plots per server, pending like a run. A result has the request's version
+//! and one graphic per id in ids order, each with its id and an `error`
+//! string or a `view` object and an `items` array; an error is -32801,
+//! -32602 (exactly when the window is empty or ids empty or over 64), -32800
+//! "the plot was cancelled" (only for a plot cancelled or interrupted while
+//! pending) or -32603.
 #![no_main]
 
 use std::collections::BTreeMap;
@@ -120,6 +131,21 @@ const REQUEST_FAILED: i32 = -32803;
 
 /// RequestCanceled, which only a run the target cancelled answers (§18).
 const CANCELLED: i32 = -32800;
+
+/// ContentModified: a stale cas/plot (CAS-DOC-63 §7).
+const STALE: i32 = -32801;
+
+/// InvalidParams: a cas/plot window or ids refused (CAS-DOC-63 §7).
+const INVALID: i32 = -32602;
+
+/// InternalError: a cas/plot whose worker panicked (CAS-DOC-63 §7).
+const FAILED: i32 = -32603;
+
+/// The most cas/plot requests one server gets.
+const PLOTS: usize = 4;
+
+/// The most ids one cas/plot may ask for (CAS-DOC-63 §7).
+const PLOT_IDS: usize = 64;
 
 /// The new name of the default sweep's renames.
 const RENAMED: &str = "renamed";
@@ -220,12 +246,24 @@ enum Step {
     Cancel { which: u8 },
     /// `Server::settle`.
     Settle,
+    /// `cas/plot` of `ids` at `version` over `x` and `y` (null when none).
+    Plot { version: i32, ids: Vec<i64>, x: [f64; 2], y: Option<[f64; 2]> },
 }
 
 /// A request the server answers later, or may.
 enum Pending {
     Run(Run),
     Reset,
+    Plot(Plot),
+}
+
+/// A plot not answered yet: what it asked for, whether its params are
+/// ones §7 refuses, and whether a cancel or an interrupt may have hit it.
+struct Plot {
+    version: i32,
+    ids: Vec<i64>,
+    invalid: bool,
+    cancelled: bool,
 }
 
 /// A run not answered yet: the version it saw, that version's text, and
@@ -372,6 +410,10 @@ struct Session {
     refresh: bool,
     /// Whether a run answer since the last request was stopped.
     stopped: bool,
+    /// The plots sent.
+    plots: usize,
+    /// The version and graphics ids of the last run answer.
+    graphics: Option<(i32, Vec<i64>)>,
 }
 
 impl Session {
@@ -397,6 +439,8 @@ impl Session {
             report: None,
             refresh: utf8_offered,
             stopped: false,
+            plots: 0,
+            graphics: None,
         };
         let capabilities = if utf8_offered {
             json!({
@@ -458,12 +502,45 @@ impl Session {
                 let new_name = string(u, NAME)?;
                 Ok(Step::Request { method, pos, end, new_name, ranged: u.arbitrary()? })
             }
-            _ => Ok(match u.int_in_range(0u8..=2)? {
+            _ => Ok(match u.int_in_range(0u8..=3)? {
                 0 => Step::Interrupt,
                 1 => Step::Cancel { which: u.arbitrary()? },
-                _ => Step::Settle,
+                2 => Step::Settle,
+                _ => self.plot_step(u)?,
             }),
         }
+    }
+
+    /// A `cas/plot` step: the last run's ids and version when there are
+    /// some and the bytes say so, else small ints (sometimes none or more
+    /// than 64) and either version; a finite window, mostly ordered.
+    fn plot_step(&self, u: &mut Unstructured) -> Result<Step> {
+        let (version, ids) = match &self.graphics {
+            Some((version, ids)) if !ids.is_empty() && u.ratio(3u8, 4u8)? => {
+                let n = u.int_in_range(1..=ids.len())?;
+                let skip = usize::from(u.arbitrary::<u8>()?);
+                (*version, ids.iter().copied().cycle().skip(skip).take(n).collect())
+            }
+            _ => {
+                let version = match &self.graphics {
+                    Some((version, _)) if u.arbitrary()? => *version,
+                    _ => self.version,
+                };
+                let n = match u.int_in_range(0u8..=15)? {
+                    0 => 0,
+                    1 => PLOT_IDS + 1,
+                    n => n as usize,
+                };
+                let mut ids = Vec::with_capacity(n);
+                for _ in 0..n {
+                    ids.push(i64::from(u.int_in_range(0u8..=8)?));
+                }
+                (version, ids)
+            }
+        };
+        let x = interval(u)?;
+        let y = if u.arbitrary()? { Some(interval(u)?) } else { None };
+        Ok(Step::Plot { version, ids, x, y })
     }
 
     /// `p` lies in the current text: line below the line count, character
@@ -568,6 +645,7 @@ impl Session {
                 }
                 Err(e) => assert!(ERRORS.contains(&e.code), "cas/reset: error {e:?}"),
             },
+            Some(Pending::Plot(plot)) => Self::check_plot(&plot, r),
             Some(Pending::Run(run)) => {
                 let (result, cancelled) = match r.response_result {
                     Ok(result) => (result, false),
@@ -585,6 +663,7 @@ impl Session {
                 assert!(stopped || !cancelled, "cas/run: cancelled but not stopped: {result}");
                 self.stopped |= stopped;
                 self.report = Some(run.version);
+                self.graphics = Some((run.version, graphics_ids(&result)));
             }
             None => unreachable!("a pending key"),
         }
@@ -635,7 +714,57 @@ impl Session {
         stopped
     }
 
-    /// Sends a run or a reset, answered at once or by a later settle.
+    /// A cas/plot answer (CAS-DOC-63 §7): a result with the request's
+    /// version and one graphic per id in ids order, each its id with an
+    /// `error` string or a `view` object and an `items` array; or an error
+    /// §7 names, -32602 exactly for refused params, -32800 only when a
+    /// cancel or an interrupt may have hit it.
+    fn check_plot(plot: &Plot, r: Response) {
+        match r.response_result {
+            Ok(result) => {
+                assert!(!plot.invalid, "cas/plot: a result for refused params: {result}");
+                assert_eq!(result["version"], json!(plot.version), "cas/plot: version in {result}");
+                let graphics = result["graphics"].as_array().expect("cas/plot: no graphics");
+                assert_eq!(graphics.len(), plot.ids.len(), "cas/plot: graphics in {result}");
+                for (g, id) in graphics.iter().zip(&plot.ids) {
+                    assert_eq!(g["id"], json!(id), "cas/plot: ids order in {result}");
+                    let error = g["error"].is_string();
+                    let drawn = g["view"].is_object() && g["items"].is_array();
+                    assert!(error || drawn, "cas/plot: graphic {g}");
+                }
+            }
+            Err(e) if e.code == CANCELLED => {
+                assert!(plot.cancelled, "cas/plot: {e:?} for a plot not cancelled");
+                assert_eq!(e.message, "the plot was cancelled", "cas/plot: {e:?}");
+            }
+            Err(e) if e.code == INVALID => {
+                assert!(plot.invalid, "cas/plot: {e:?} for valid params");
+            }
+            Err(e) => assert!([STALE, FAILED].contains(&e.code), "cas/plot: error {e:?}"),
+        }
+    }
+
+    /// `cas/plot` of `ids` at `version` over `x`, `y`, within the caps.
+    fn plot(&mut self, version: i32, ids: Vec<i64>, x: [f64; 2], y: Option<[f64; 2]>) {
+        if self.requests >= REQUESTS || self.plots >= PLOTS {
+            return;
+        }
+        self.plots += 1;
+        let invalid = ids.is_empty()
+            || ids.len() > PLOT_IDS
+            || x[0] >= x[1]
+            || y.is_some_and(|y| y[0] >= y[1]);
+        let params = json!({
+            "textDocument": { "uri": URI },
+            "version": version,
+            "ids": ids,
+            "window": { "x": x, "y": y },
+        });
+        let plot = Plot { version, ids, invalid, cancelled: false };
+        self.send("cas/plot", params, Pending::Plot(plot));
+    }
+
+    /// Sends a run, a reset or a plot, answered at once or by a later settle.
     fn send(&mut self, method: &str, params: Value, pending: Pending) {
         self.requests += 1;
         self.stopped = false;
@@ -695,14 +824,21 @@ impl Session {
     fn cancel(&mut self, which: u8) {
         let ids: Vec<i32> = self.pending.keys().copied().collect();
         let id = ids.get(which as usize % (ids.len() + 1)).copied().unwrap_or(0);
-        if let Some(Pending::Run(run)) = self.pending.get_mut(&id) {
-            run.cancelled = true;
+        match self.pending.get_mut(&id) {
+            Some(Pending::Run(run)) => run.cancelled = true,
+            Some(Pending::Plot(plot)) => plot.cancelled = true,
+            _ => {}
         }
         self.notify("$/cancelRequest", json!({ "id": id }));
     }
 
-    /// `cas/interrupt` of the document.
+    /// `cas/interrupt` of the document, which may cancel any pending plot.
     fn interrupt(&mut self) {
+        for pending in self.pending.values_mut() {
+            if let Pending::Plot(plot) = pending {
+                plot.cancelled = true;
+            }
+        }
         self.notify("cas/interrupt", json!({ "textDocument": { "uri": URI } }));
     }
 
@@ -1217,6 +1353,24 @@ impl Session {
     }
 }
 
+/// A finite interval from the bytes: ordered seven times in eight, else as
+/// drawn (maybe empty or reversed).
+fn interval(u: &mut Unstructured) -> Result<[f64; 2]> {
+    let mut finite = || -> Result<f64> {
+        let v: f64 = u.arbitrary()?;
+        Ok(if v.is_finite() { v } else { 0.0 })
+    };
+    let (a, b) = (finite()?, finite()?);
+    Ok(if u.ratio(7u8, 8u8)? && b < a { [b, a] } else { [a, b] })
+}
+
+/// The integer ids of a run result's graphics, in order.
+fn graphics_ids(result: &Value) -> Vec<i64> {
+    let statements = result["statements"].as_array().into_iter().flatten();
+    let graphics = statements.filter_map(|s| s["result"]["graphics"].as_array()).flatten();
+    graphics.filter_map(|g| g["id"].as_i64()).collect()
+}
+
 /// A notification message.
 fn note(method: &str, params: Value) -> Message {
     Message::Notification(Notification::new(method.to_owned(), params))
@@ -1279,6 +1433,7 @@ fn steps(session: &mut Session, u: &mut Unstructured, fixes: &mut usize) -> Resu
             Step::Interrupt => session.interrupt(),
             Step::Cancel { which } => session.cancel(which),
             Step::Settle => session.settle(),
+            Step::Plot { version, ids, x, y } => session.plot(version, ids, x, y),
         }
     }
     Ok(())

@@ -1,6 +1,6 @@
 -- The headless Neovim check of cas-lsp (CAS-DOC-61 §23), run by CI's `neovim` job:
 --   nvim --clean --headless -l editors/nvim/check.lua <cas-lsp binary> <fixture.cas>
--- Eight checks in order; the first that fails writes "check <name> failed: <what it saw>"
+-- Nine checks in order; the first that fails writes "check <name> failed: <what it saw>"
 -- to stderr and exits 1. Every wait is bounded at 20 s.
 
 local server = vim.fn.fnamemodify(assert(arg[1], 'usage: check.lua <server> <fixture>'), ':p')
@@ -198,6 +198,83 @@ for _, statement in ipairs(type(result) == 'table' and result.statements or {}) 
 end
 if err or #shown ~= 1 or shown[1] ~= '2' then
   fail('cancel', vim.inspect({ err = err, result = result }))
+end
+
+-- 9. plot (CAS-DOC-63 §6-§7): a run's graphic, no LaTeX or MathML, one curve over x -1..1;
+-- cas/plot re-samples it over -2..2; a version no run keeps is stale (-32801).
+local plot = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(plot, vim.fs.joinpath(vim.fn.getcwd(), 'plot.cas'))
+vim.api.nvim_buf_set_lines(plot, 0, -1, false, { 'plotfunc(x^2, x = -1 .. 1, xstep = 0.5)' })
+if not vim.lsp.buf_attach_client(plot, client_id) then
+  fail('plot', 'the client did not attach to the plot buffer')
+end
+local plot_uri = vim.uri_from_bufnr(plot)
+
+-- A graphic with a numeric id whose first item is a curve with a non-empty run of
+-- (x, y) pairs and a colour, its view's x being `x`.
+local function curve(g, x)
+  local item = type(g) == 'table' and type(g.items) == 'table' and g.items[1] or nil
+  local run = type(item) == 'table' and type(item.runs) == 'table' and item.runs[1] or nil
+  return type(item) == 'table'
+    and type(g.id) == 'number'
+    and type(g.view) == 'table'
+    and type(g.view.x) == 'table'
+    and g.view.x[1] == x[1]
+    and g.view.x[2] == x[2]
+    and #g.items == 1
+    and item.kind == 'curve'
+    and type(run) == 'table'
+    and #run > 0
+    and #run % 2 == 0
+    and type(item.style) == 'table'
+    and type(item.style.color) == 'string'
+end
+
+err, result = request('plot', 'cas/run', { textDocument = { uri = plot_uri } }, plot)
+local statements = type(result) == 'table' and result.statements or {}
+local r = statements[1] and statements[1].result
+if
+  err
+  or #statements ~= 1
+  or null(r)
+  or not null(r.latex)
+  or not null(r.mathml)
+  or type(r.graphics) ~= 'table'
+  or #r.graphics ~= 1
+  or not curve(r.graphics[1], { -1, 1 })
+then
+  fail('plot', vim.inspect({ err = err, result = result }))
+end
+local version, graphic = result.version, r.graphics[1].id
+err, result = request('plot', 'cas/plot', {
+  textDocument = { uri = plot_uri },
+  version = version,
+  ids = { graphic },
+  window = { x = { -2, 2 }, y = vim.NIL },
+}, plot)
+if
+  err
+  or type(result) ~= 'table'
+  or result.version ~= version
+  or type(result.graphics) ~= 'table'
+  or #result.graphics ~= 1
+  or result.graphics[1].id ~= graphic
+  or not curve(result.graphics[1], { -2, 2 })
+then
+  fail('plot', vim.inspect({ err = err, result = result }))
+end
+err, result = request('plot', 'cas/run', { textDocument = { uri = plot_uri } }, plot)
+if err then
+  fail('plot', vim.inspect({ err = err, result = result }))
+end
+err, result = request('plot', 'cas/plot', {
+  textDocument = { uri = plot_uri },
+  version = version + 1,
+  ids = { graphic },
+  window = { x = { -2, 2 }, y = vim.NIL },
+}, plot)
+if type(err) ~= 'table' or err.code ~= -32801 then
+  fail('plot', 'a stale version: ' .. vim.inspect({ err = err, result = result }))
 end
 
 client:stop()
