@@ -49,7 +49,8 @@
 //! bin count, //! colour options (T5), any other argument.
 //!
 //! Safety and caps (§5): more than 40000 points (plotwav) or items
-//! (plotspectrum) per call are refused before they are built; the
+//! (plotspectrum) per call are refused before they are built, as is a
+//! direct DFT of more than 5·10^7 terms (`len·n2`); the
 //! interrupt is checked per channel, per frame of the STFT and per DFT
 //! bin. A nested plot is refused.
 
@@ -81,6 +82,8 @@ const BAND: i64 = FILL | 0xdb;
 const WIDTH: f64 = 500.0;
 /// plotspectrum's default bins.
 const BINS: usize = 512;
+/// Terms of plotspectrum's direct DFT per call (`len·n2`).
+const DFT_WORK: usize = 50_000_000;
 
 /// A count or a code as a double.
 #[allow(
@@ -348,6 +351,11 @@ pub(in crate::native) fn plot_spectrum(ev: &mut Eval<'_>, e: &Expr) -> Native {
             .unwrap_or(usize::MAX)
     };
     let (n1, n2) = (at(lfreq), at(ufreq));
+    // The direct DFT costs `len·n2`: a large `bins` over a long clip is
+    // refused, not left to the interrupt (fuzz eval, CAS-722).
+    if !long && len.saturating_mul(n2) > DFT_WORK {
+        return refuse(ev, e, TOO_MANY);
+    }
     let spec = if long {
         if len % bins != 0 {
             data.resize((len / bins + 1) * bins, 0.0);
