@@ -396,6 +396,29 @@ fn eigenvalues() {
         (values[1] - f64::midpoint(5.0, root)).abs() < 1e-12,
         "{found:?}"
     );
+    // CAS-733 (fuzz decompositions_three): `λ³ − 8` of exact balls, its
+    // eigenvalues 2, 2ω, 2ω² as balls, `det(λ I − A)` by Horner holding 0.
+    let m = "List[List[Ball[0, 0], Ball[4, 0], Ball[-2, 0]], \
+             List[Ball[-2, 0], Ball[0, 0], Ball[-2, 0]], \
+             List[Ball[-2, 0], Ball[-2, 0], Ball[0, 0]]]";
+    let found = ctx.eval(&read(&format!("Eigenvalues[{m}]"))).unwrap();
+    let c = ctx
+        .eval(&read(&format!("CharacteristicPolynomial[{m}]")))
+        .unwrap();
+    assert_eq!(found.args().len(), 3, "{found:?}");
+    for lambda in found.args() {
+        let det = c
+            .args()
+            .iter()
+            .fold(Expr::from(0), |acc, ci| acc * lambda.clone() + ci.clone());
+        let det = ctx.eval(&det).unwrap();
+        let zero = match det.view() {
+            crate::View::Ball(b) => b.contains_rational(&cas_num::Rational::ZERO),
+            crate::View::ComplexBall(z) => z.may_be_zero(),
+            _ => false,
+        };
+        assert!(zero, "{found:?}: {det:?}");
+    }
 }
 
 /// Eigenvectors (CAS-222): columns in the order of the eigenvalues, 1 or

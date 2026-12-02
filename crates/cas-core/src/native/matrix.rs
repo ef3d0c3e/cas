@@ -1104,7 +1104,7 @@ pub(super) fn characteristic_polynomial(ev: &mut Eval<'_>, e: &Expr) -> Native {
 
 /// `Eigenvalues[m]`, Xcas's `eigenvals`: the roots of the characteristic
 /// polynomial, complex ones included, each as often as its multiplicity
-/// (CAS-DOC-12 §4).
+/// (CAS-DOC-12 §4); of a numeric matrix, balls.
 pub(super) fn eigenvalues(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let Some((m, n)) = square(ev, e) else {
         return Ok(None);
@@ -1123,9 +1123,21 @@ pub(super) fn eigenvalues(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let Some((poly, _)) = char_poly(ev, e, &m, n)? else {
         return Ok(None);
     };
-    let Some(values) = super::solve::roots_counted(ev, e, &poly, &fresh())? else {
+    let Some(mut values) = super::solve::roots_counted(ev, e, &poly, &fresh())? else {
         return Ok(None);
     };
+    // A numeric matrix's roots in closed form, `Ball[2] (−1/2 + (√3/2) i)`
+    // of `λ³ − 8` (CAS-733), as balls: a ball times a symbolic constant
+    // stays a product.
+    if numeric(&m) {
+        let prec = ev.context().working_precision();
+        for v in &mut values {
+            let ball = super::approximation(ev.context(), v, prec)?;
+            if matches!(ball.view(), View::Ball(_) | View::ComplexBall(_)) {
+                *v = ball;
+            }
+        }
+    }
     stepped(ev, "eigenvals", e, list(values))
 }
 
