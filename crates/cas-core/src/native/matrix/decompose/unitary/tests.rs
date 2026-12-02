@@ -212,6 +212,22 @@ fn singular_value_decompositions() {
     assert_eq!(eval(&ctx, &e).head(), e.head());
 }
 
+/// CAS-730 (fuzz run 46819765652): `Aᴴ A` has a cubic's three real roots,
+/// and `GramSchmidt` of its eigenvectors took minutes; each is normalised
+/// alone. Under 2 s, then checked as the others.
+#[test]
+fn singular_value_decomposition_cubic() {
+    let ctx = Context::new();
+    let a = "List[List[-3, -3, -3], List[-1, -3, -3], List[-3, -3, 5]]";
+    let e = Expr::call(Symbol::SINGULAR_VALUE_DECOMPOSITION, [read(a)]);
+    let start = std::time::Instant::now();
+    let found = eval(&ctx, &e);
+    let elapsed = start.elapsed();
+    assert_ne!(found.head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    svd(&ctx, a);
+}
+
 /// Whether every entry of the matrix `m` is a ball holding 0, or 0.
 fn holds_zero(ctx: &Context, m: &Expr) -> bool {
     use crate::expr::View;

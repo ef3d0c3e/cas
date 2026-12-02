@@ -18,7 +18,12 @@
 //!   orthonormal by `GramSchmidt`, are `V`'s columns: eigenvectors of
 //!   distinct eigenvalues are orthogonal already, so that each stays in its
 //!   eigenspace. `uᵢ = A vᵢ / σᵢ` for `σᵢ ≠ 0`, and `GramSchmidt` of these
-//!   and `e₁, …, eₙ` completes `U`. giac's `svd([[3,0],[4,5]])` has `s =
+//!   and `e₁, …, eₙ` completes `U`. An exact `A` of distinct eigenvalues
+//!   skips the orthogonalisation: each `vᵢ` is normalised alone and the
+//!   `uᵢ` are orthonormal as they are, as `GramSchmidt` carries inner
+//!   products that are 0 but that `Together` does not show to be (CAS-730:
+//!   `svd([[-3,-3,-3],[-1,-3,-3],[-3,-3,5]])`, `Aᴴ A` with a cubic's three
+//!   real roots, took minutes). giac's `svd([[3,0],[4,5]])` has `s =
 //!   [3√5, √5]`. A complex `A` stays where `Eigenvectors` of `Aᴴ A` does,
 //!   its entries in ℚ(i).
 //!
@@ -32,7 +37,8 @@ use std::cmp::Ordering;
 
 use super::forms::sign;
 use super::{
-    assembled, chains, identity, is_zero, list, matrix, product, rows, simplified, square_matrix,
+    assembled, chains, has_ball, identity, is_zero, list, matrix, product, rows, simplified,
+    square_matrix,
 };
 use crate::context::EvalError;
 use crate::eval::Eval;
@@ -115,6 +121,19 @@ fn orthonormal(
     }))
 }
 
+/// Each vector made a unit one by `GramSchmidt` of it alone; `None` unless
+/// each is.
+fn normalised(ev: &mut Eval<'_>, vectors: Vec<Expr>) -> Result<Option<Vec<Vec<Expr>>>, EvalError> {
+    let mut units = Vec::with_capacity(vectors.len());
+    for v in vectors {
+        let Some(mut unit) = orthonormal(ev, vec![v], 1)? else {
+            return Ok(None);
+        };
+        units.append(&mut unit);
+    }
+    Ok(Some(units))
+}
+
 pub(in crate::native) fn singular_value_decomposition(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().len() != 1 {
         return Ok(None);
@@ -137,20 +156,32 @@ pub(in crate::native) fn singular_value_decomposition(ev: &mut Eval<'_>, e: &Exp
         };
         pairs.push((simplified(ev, lambda)?, v.clone()));
     }
-    // Descending, by insertion: each comparison decided.
+    // Descending, by insertion: each comparison decided. Each pair adjacent
+    // at the end was compared, so `distinct` is whether all differ.
+    let mut distinct = true;
     for i in 1..pairs.len() {
         let mut k = i;
         while k > 0 {
             let gap = simplified(ev, pairs[k].0.clone() - pairs[k - 1].0.clone())?;
             match sign(ev, &gap)? {
                 Some(Ordering::Greater) => pairs.swap(k, k - 1),
-                Some(_) => break,
+                Some(order) => {
+                    distinct &= order == Ordering::Less;
+                    break;
+                }
                 None => return Ok(None),
             }
             k -= 1;
         }
     }
-    let Some(v) = orthonormal(ev, pairs.iter().map(|(_, v)| v.clone()).collect(), n)? else {
+    let exact = distinct && !has_ball(&a);
+    let vectors = pairs.iter().map(|(_, v)| v.clone()).collect();
+    let v = if exact {
+        normalised(ev, vectors)?
+    } else {
+        orthonormal(ev, vectors, n)?
+    };
+    let Some(v) = v else {
         return Ok(None);
     };
     let mut s = Vec::with_capacity(n);
@@ -175,13 +206,19 @@ pub(in crate::native) fn singular_value_decomposition(ev: &mut Eval<'_>, e: &Exp
         }
         s.push(sigma);
     }
-    // Completed only past a zero singular value: of balls, `GramSchmidt`
-    // cannot drop the unit vectors a full basis already spans.
-    if u.len() < n {
-        u.extend(identity(n).into_iter().map(list));
-    }
-    let Some(u) = orthonormal(ev, u, n)? else {
-        return Ok(None);
+    let u = if exact && u.len() == n {
+        u.iter().map(|x| x.args().to_vec()).collect()
+    } else {
+        // Completed only past a zero singular value: of balls,
+        // `GramSchmidt` cannot drop the unit vectors a full basis already
+        // spans.
+        if u.len() < n {
+            u.extend(identity(n).into_iter().map(list));
+        }
+        let Some(u) = orthonormal(ev, u, n)? else {
+            return Ok(None);
+        };
+        u
     };
     let result = list(vec![columns(&u), list(s), columns(&v)]);
     ev.step("svd", e, &result);
