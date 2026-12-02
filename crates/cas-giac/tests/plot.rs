@@ -628,7 +628,7 @@ fn check_from(from: usize, rows: &[(&str, &[&[usize]])]) {
 }
 
 /// Uniform rows (§2.1), run lengths from the probes
-/// (crates/cas-core/proto/plot/p1.out, p2.out; .run/2.6/probes/t3c2.out):
+/// (crates/cas-core/proto/plot/p1.out, p2.out, t3c2.out):
 /// a polynomial, `1/x` with a sample on its pole (two runs), `sqrt` and
 /// `ln` leaving the reals, `exp` past `f64` (giac's `800.0+infinity*i`),
 /// a list (attributes 56 and 57), `nstep`, and `xstep = 0.3`'s accumulated
@@ -649,7 +649,7 @@ fn uniform() {
 
 /// giac's other names for `plotfunc`, and `plot`, in forms where giac
 /// steps: `plot(f,x,a,b,xstep=)` steps where `plotfunc(f,x,a,b,xstep=)`
-/// ignores `xstep` (.run/2.6/probes/t3c1b.out:1), so that form is not a
+/// ignores `xstep` (proto/plot/t3c1b.out:1), so that form is not a
 /// row; `DrawInv` steps only without a range (t3c1.out:14-18), so it is a
 /// class 4 row of [`adaptive_defaults`].
 #[test]
@@ -1537,8 +1537,8 @@ fn attribute_options() -> Vec<String> {
     options
 }
 
-/// Attribute options (CAS-723, CAS-DOC-63 §1; probes .run/2.6/t5/c3
-/// p1.cas, p5.cas, T5.c1's q1.cas), the word compared as an integer: each
+/// Attribute options (CAS-723, CAS-DOC-63 §1; probes proto/plot/t5/c3
+/// p1.cas, p5.cas, t5/c1/q1.cas), the word compared as an integer: each
 /// of [`attribute_options`] on `plotfunc`, `plotparam`, `plotlist` and
 /// `plotpolar` (three samples each); `legend` on `plotfunc` and `plotlist`
 /// (giac drops it on `plotparam` and `plotpolar`, a departure); over two
@@ -1599,7 +1599,7 @@ fn attributes() {
     check(&rows);
 }
 
-/// T5's small commands (CAS-723; probes .run/2.6/t5/p7.cas, c3/p3.cas,
+/// T5's small commands (CAS-723; probes proto/plot/t5/p7.cas, c3/p3.cas,
 /// p5.cas): `Ox_2d_unit_vector`, `Oy_2d_unit_vector` (giac's `vector`) and
 /// `frame_2d` (both, cut by a comma), bare and under options; `legend` at
 /// a point (giac's label `[word,"A","A"]`, ours a text; a sum's position,
@@ -2272,7 +2272,7 @@ fn implicit_curves() {
 /// Class 3 departures, curves (§3, §9), ours checked (C0044): giac answers
 /// `x^2+y^2-1` as a circle (`circle(pnt[group[-1,1],0,2*pi])`, p7.out:1),
 /// ours subdivides `-5 .. 5`; giac answers `[]` for `x^4+y^4-1` at steps 1
-/// (.run/2.6/probes/p2.out:9), ours draws it on 4 x 4 cells.
+/// (proto/plot/p2.out:9), ours draws it on 4 x 4 cells.
 #[test]
 fn implicit_departures() {
     curve_rows(&[

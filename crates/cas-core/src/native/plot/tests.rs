@@ -1,7 +1,7 @@
 //! Tests of the function plots (CAS-721, CAS-DOC-63 §1, §2, §5): the
 //! graphic's shape, giac's uniform samples under `xstep` and `nstep`
 //! (expected abscissas from giac's answers, crates/cas-core/proto/plot and
-//! .run/2.6/probes), the breaks, the caps, the interrupt and nesting.
+//! its T3 probes t3c*.out), the breaks, the caps, the interrupt and nesting.
 
 use super::graphic;
 use crate::{Context, EvalError, EvalOptions, Expr, Interrupt, Symbol, View};
@@ -1534,7 +1534,7 @@ fn ints(v: &[i64]) -> Expr {
     Expr::call(Symbol::LIST, v.iter().copied())
 }
 
-/// giac's colours (libgiac 2.0.0.21, .run/2.6/t5 p7.out, p8.out, p9.out),
+/// giac's colours (libgiac 2.0.0.21, proto/plot/t5 p7.out, p8.out, p9.out),
 /// exact arguments; FLTK's colormap where libgiac has none (`rgb(red)`,
 /// `hsv(red)` are `undef` there).
 #[test]
@@ -2629,7 +2629,7 @@ fn area_options() {
     assert_eq!(area_polygon(&g).1, "A");
 }
 
-/// Without `n` (.run/2.6/probes/p2.out:12): one polygon, `b`, `a` and the
+/// Without `n` (proto/plot/p2.out:12): one polygon, `b`, `a` and the
 /// 402 samples, its legend `%.3g` of `NIntegrate`.
 #[test]
 fn area_exact() {
@@ -3051,7 +3051,7 @@ fn field_vectors(g: &Expr) -> Vec<Vector> {
         .collect()
 }
 
-/// giac's grids (crates/cas-core/proto/plot/p2.out:5-6, .run/2.6/t8
+/// giac's grids (crates/cas-core/proto/plot/p2.out:5-6,
 /// p10.out:8-18): `xstep`, `ystep` and `nstep` counts, `x*y`'s first
 /// vectors, the default 15 x 15, `1/x` skipping `x = 0`, `normalize`.
 #[test]
@@ -3409,7 +3409,7 @@ fn proba_want(rows: &[(i64, &str)]) -> Vec<(i64, String)> {
     rows.iter().map(|(w, s)| (*w, (*s).to_owned())).collect()
 }
 
-/// giac's answers (crates/cas-core/proto/plot/p4.out:13, .run/2.6/t8
+/// giac's answers (crates/cas-core/proto/plot/p4.out:13,
 /// p10.out:19-24): the view, the states' words, labels and points, the
 /// transitions in giac's order after its transpose (column sums first).
 #[test]

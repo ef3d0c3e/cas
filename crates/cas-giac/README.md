@@ -1232,7 +1232,7 @@ points, lists of them; the attribute word, `--2147483648` read as 2^31; the lege
 runs. Ours is read from the `Graphic` expression. A row compares kind, run count and lengths,
 attribute, legend, and samples by parts: giac's 12-digit decimal inside our ball widened by
 5e-12·max(1,|giac|) (C0100, C0010), giac's `infinity` against a part beyond `f64`. Uniform rows
-(`xstep`, `nstep`), giac's run lengths as probed (crates/cas-core/proto/plot, .run/2.6/probes):
+(`xstep`, `nstep`), giac's run lengths as probed (crates/cas-core/proto/plot):
 `x^3-2*x` over -2..2; `1/x` at `xstep=0.25` (a sample on 0, two runs); `sqrt(x)` over -2..2 and
 `ln(x)` with `nstep=8` (leaving the reals); `exp(x)` to 800 (`800.0+infinity*i`); `[x^2,x^3]`
 (attributes 56, 57); `nstep=4`; `xstep=0.3` (seven accumulated steps); `plot` with `x=a..b` and
@@ -1289,7 +1289,7 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   range and a list of lists (giac `[]`): the call stays.
 
 The same file, T5's options and colours (CAS-723, CAS-DOC-63 §1, §6, §9), probes
-.run/2.6/t5/p7.cas and .run/2.6/t5/c3/p1-p8.cas. The decoder also reads an attribute slot that is a
+crates/cas-core/proto/plot/t5/p7.cas and t5/c3/p1-p8.cas. The decoder also reads an attribute slot that is a
 one-word list (`color=[red]` on one curve: `[1]`), giac's sequence of `gl_*=` equations, and our view
 settings by giac's name (`title`, `labels`, `gl_ortho`, `gl_xtick`, `gl_ytick`, `gl_shownames`,
 `gl_x_axis_*`, `gl_y_axis_*`; `gl_showaxes` as `axes`). Rows:
@@ -1327,7 +1327,7 @@ settings by giac's name (`title`, `labels`, `gl_ortho`, `gl_xtick`, `gl_ytick`, 
   functions; `hsv2rgb([0.3,0.5,0.7])` is giac's `[107,178,89]`.
 
 The same file, T6's implicit curves and inequations (CAS-724, CAS-DOC-63 §3, §9 class 3), probes
-crates/cas-core/proto/plot/p7.cas and .run/2.6/probes p1, p2. Ours is read as a lattice: each curve's
+crates/cas-core/proto/plot/p7.cas, p1.cas and p2.cas. Ours is read as a lattice: each curve's
 runs as segments, each `GraphicCells` as its proven and undecided cells. Every row is class 3 (C0006),
 checked against closed forms, not compared with giac's lattice:
 - `implicit_curves`: `x^2+y^2=1` (`(cos t, sin t)`), the folium `x^3+y^3-3*x*y` (`(3t/(1+t^3),

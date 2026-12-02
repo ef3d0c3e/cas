@@ -1,0 +1,8 @@
+dash_dot_line+0
+dash_dot_dot_line+0
+dashdot_line+0
+dashdotdot_line+0
+string(plotfunc(x^2,x=-1..1,xstep=1,style=dashdot_line))
+string(plotfunc(x^2,x=-1..1,xstep=1,display=dashdotdot_line))
+string(point(1+i))
+string(point(1+i,display=point_width_3))

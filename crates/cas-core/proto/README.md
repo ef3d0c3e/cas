@@ -47,7 +47,11 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   `crates/cas-giac/tests/gap_leftovers_two.rs` (README ## Tests).
 - `plot/` (2.6/T1; p1, p2 the 2.6 planner's, p3, p4 T1's, 2026-12-01): `p1.cas`..`p4.cas` giac's plot answers
   through `string(...)`: curve and attribute forms, breaks, lattice commands, printing, LaTeX and MathML,
-  view and screen entries. Cited by Lific CAS-DOC-63 (the plotting design page) and the 2.6 plot oracle rows.
+  view and screen entries; `p5`..`p10` T4-T8's (curves, implicit and area, fields and ODEs).
+  `t3c1.cas`, `t3c1b.cas`, `t3c2.cas` T3's sampling probes; `t5/` T5's colour and option probes (`p7`..`p9`,
+  `c1/q1`, `c3/p1`..`p8`), moved from scratch in 2.6/T11. The `.out` answers are not committed
+  (`.gitignore`): regenerate one with `scripts/caseval.py <f>.cas 30 > <f>.out`. Cited by Lific CAS-DOC-63 (the plotting design page), the 2.6 plot oracle rows
+  (`crates/cas-giac/tests/plot.rs`), `src/native/plot/tests.rs`, C0160 and C0164.
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256

@@ -1,0 +1,7 @@
+string(plotfunc(x^2,x,-1,1,xstep=1))
+string(DrawFunc(x^2,x,-1,1,xstep=1))
+string(plotfunc(t^2,xstep=5))
+string(plotfunc(x^2,xstep=5))
+string(plotfunc(x^2,x=-1..1,5))
+string(plot(x^2,x=-1..1,xstep=0))
+string(DrawInv(x^2,xstep=5))
