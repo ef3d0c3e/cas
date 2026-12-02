@@ -168,3 +168,6 @@ C0164 | giac's plot attribute word: list A+k rule, mask rules, word values | gia
 C0165 | Hex tables under clippy pedantic: digit groups vs mistyped_literal_suffixes | clippy,pedantic,lint,literal,port | 2026-12-02 | 2.6/T5 | T5.c2 bfec6ff7 CAS-723
 C0166 | New builtins with aide examples: re-pin hidden doc examples; MSRV 1.85 has no f64::next_up | cas-lang,docs,aide,builtin,msrv,f64 | 2026-12-02 | 2.6/T6 | T5 7cf58c21, T6.c1 f9957f10
 C0167 | Eval fuzz: verify multiplies a native's budget; exact GramSchmidt swell on orthogonal vectors | fuzz,timeout,verify,budget,gramschmidt,svd,exact | 2026-12-02 | 2.6/T6 | T6.c3 e0032f1c dda7bf6c
+C0168 | giac plotarea: misc.cc source, methods, %.3g legend, printed polygon forms | giac,plot,oracle,plotarea,decoder | 2026-12-02 | 2.6/T7 | T7.c1 a9fcbfa8
+C0169 | Many contour levels from one interval quadtree: level ranges per cell, shared corners | plot,lattice,contour,interval,quadtree,budget | 2026-12-02 | 2.6/T7 | T7.c2 4f7548e2
+C0170 | Trace::verify re-runs sampling natives: make plot steps formal (holds_plot), not smaller budgets | fuzz,timeout,verify,trace,plot,budget | 2026-12-02 | 2.6/T7 | T7.c3 7dfb6796 CAS-732

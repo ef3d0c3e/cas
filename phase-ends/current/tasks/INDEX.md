@@ -6,3 +6,4 @@ T3 | done | the graphic object, its sampler, plot/plotfunc/DrawInv, the plot ora
 T4 | done | the curve commands: plotparam, plotpolar, plotlist, plotseq, bezier, the line and paper commands, plotwav and plotspectrum | - | tasks/T4.md | logs/T4.md | -
 T5 | done | display and attribute options for every 2D command: colours, line and point styles, widths, legend, filled, view settings | - | tasks/T5.md | logs/T5.md | -
 T6 | done | plotimplicit and plotinequation by interval subdivision | - | tasks/T6.md | logs/T6.md | -
+T7 | done | plotcontour, plotdensity and plotarea | - | tasks/T7.md | logs/T7.md | -
