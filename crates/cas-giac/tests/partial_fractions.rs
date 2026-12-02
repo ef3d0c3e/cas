@@ -7,7 +7,7 @@
 //! fractions a run to `cpartfrac`, `propfrac` and `f2nd`.
 
 use cas_core::{Context, Expr, Symbol};
-use cas_giac::{Giac, ours};
+use cas_giac::{Giac, OracleError, ours};
 use proptest::prelude::*;
 
 /// The shared library, or `None` with a note: the comparisons skip.
@@ -187,6 +187,11 @@ fn fraction(name: &str, p: &[i64], q: &(Vec<(i64, i64)>, Option<i64>)) -> Option
 fn check(giac: &Giac, input: &str) -> Result<(), TestCaseError> {
     match (giac.value(input), ours(input)) {
         (Ok(theirs), Ok(ours)) if same(&Context::new(), &ours, &theirs) => Ok(()),
+        // No oracle where giac fails: `(x^3-2x^2+2x+4)/(x(2x-3)(2x+2)(x^2+5))`
+        // answers "Not invertible" (CAS-729).
+        (Err(OracleError::Unreadable(text, _)), _) if text.starts_with("GIAC_ERROR") => {
+            Err(TestCaseError::reject(format!("{input}: giac fails")))
+        }
         (theirs, ours) => Err(TestCaseError::fail(format!(
             "{input}: ours {ours:?}, giac's {theirs:?}"
         ))),
