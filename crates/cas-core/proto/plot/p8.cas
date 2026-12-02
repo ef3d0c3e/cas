@@ -1,0 +1,8 @@
+string(imfplot([[100,-1234.5,3]]))
+string(imfplot([[0.001,0.0002,-0.00005]]))
+string(imfplot([[1,2,3],[0,-1,0.5]],residue=[1,1,1]))
+string(imfplot([[1,2,3],[0,-1,0.5]],max=false))
+string(imfplot([[1,2,3],[0,-1,0.5],[2,2,2]],index=[0,2]))
+string(imfplot([[1,2,3],[0,-1,0.5]],input=[3,3,3],count=1))
+string(imfplot([[0,0,0]]))
+string(imfplot([[1,2,3],[0,-1,0.5]],index=1..1,color=red+line_width_2))

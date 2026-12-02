@@ -481,15 +481,32 @@ fn agrees(g: f64, p: Part) -> bool {
 /// Whether giac's primitive is drawn as our item: the same kind, or giac's
 /// two-point `group` as our segment, its `group` or longer `line` (a
 /// polyline: plotlist, plotwav, plotseq's cobweb) as our one-run curve, its
-/// label as our text.
+/// label as our text, its closed `group` (imfplot's frames) as our polygon.
 fn same_kind(theirs: &Primitive, mine: &Item) -> bool {
     let points: usize = theirs.runs.iter().map(Vec::len).sum();
     match (theirs.kind, mine.kind) {
         ("group", "segment") | ("line", "line") => points == 2,
         ("group" | "line", "curve") => mine.runs.len() == 1,
         ("label", "text") => true,
+        ("group", "polygon") => closed(theirs),
         (giac, ours) => giac == ours && giac != "group",
     }
+}
+
+/// Whether giac's primitive is one run of more than three points whose last
+/// repeats its first.
+fn closed(theirs: &Primitive) -> bool {
+    matches!(&theirs.runs[..], [run] if run.len() > 3 && run.first() == run.last())
+}
+
+/// giac's runs as ours: a closed `group` against our polygon without its
+/// repeated first point.
+fn their_runs(theirs: &Primitive, mine: &Item) -> Vec<Vec<Sample>> {
+    let mut runs = theirs.runs.clone();
+    if theirs.kind == "group" && mine.kind == "polygon" && closed(theirs) {
+        runs[0].pop();
+    }
+    runs
 }
 
 /// What differs between giac's primitives and our items, by §9: kind, run
@@ -512,13 +529,14 @@ fn differences(theirs: &[Primitive], mine: &[Item]) -> Vec<String> {
                 m.legend, t.legend
             ));
         }
-        let tl: Vec<usize> = t.runs.iter().map(Vec::len).collect();
+        let t_runs = their_runs(t, m);
+        let tl: Vec<usize> = t_runs.iter().map(Vec::len).collect();
         let ml: Vec<usize> = m.runs.iter().map(Vec::len).collect();
         if tl != ml {
             wrong.push(format!("item {k}: runs {ml:?}, giac's {tl:?}"));
             continue;
         }
-        for (g, o) in t.runs.iter().flatten().zip(m.runs.iter().flatten()) {
+        for (g, o) in t_runs.iter().flatten().zip(m.runs.iter().flatten()) {
             if !agrees(g.0, o.0) || !agrees(g.1, o.1) {
                 wrong.push(format!("item {k}: sample {o:?}, giac's {g:?}"));
             }
@@ -2453,4 +2471,73 @@ fn inequations() {
             &[|x, y| less(x + y, 1.0)],
         ),
     ]);
+}
+
+/// `imfplot` and `plotimf` (CAS-724, p8.cas, p7.cas:8-10; answers in the
+/// `.out` beside them): per drawn row giac's label (`[word, "IMF k", "IMF
+/// k"]`, our text), the range label (`%.3g` of `1.11*max|row|`), the
+/// curve (a `group`, our one-run curve) and the frame (a closed `group` of
+/// five points, our polygon of four); `count`, `index` (a list, a range),
+/// `residue`, `input`, `max=false`, `display`/`color`, the positional
+/// count; `axes=0` against our view.
+#[test]
+fn imf_plots() {
+    const ROW: &[&[usize]] = &[&[1], &[1], &[3], &[5]];
+    const PAIR: &[&[usize]] = &[&[1], &[1], &[3], &[5], &[1], &[1], &[3], &[5]];
+    check(&[
+        ("imfplot([[100,-1234.5,3]])", ROW),
+        ("imfplot([[0.001,0.0002,-0.00005]])", ROW),
+        (
+            "imfplot([[1,2,3],[0,-1,0.5]],residue=[1,1,1])",
+            &[
+                &[1],
+                &[1],
+                &[3],
+                &[5],
+                &[1],
+                &[1],
+                &[3],
+                &[5],
+                &[1],
+                &[3],
+                &[5],
+            ],
+        ),
+        (
+            "imfplot([[1,2,3],[0,-1,0.5]],max=false)",
+            &[&[1], &[3], &[5], &[1], &[3], &[5]],
+        ),
+        ("imfplot([[1,2,3],[0,-1,0.5],[2,2,2]],index=[0,2])", PAIR),
+        (
+            "imfplot([[1,2,3],[0,-1,0.5]],input=[3,3,3],count=1)",
+            &[&[1], &[3], &[5], &[1], &[1], &[3], &[5]],
+        ),
+        (
+            "imfplot([[1,2,3],[0,-1,0.5]],index=1..1,color=red+line_width_2)",
+            ROW,
+        ),
+        ("imfplot([[1,2,3],[0,-1,0.5]])", PAIR),
+        ("imfplot([[1,2,3],[0,-1,0.5]],1)", ROW),
+        (
+            "plotimf([[1,-2],[3,4]],display=red)",
+            &[&[1], &[1], &[2], &[5], &[1], &[1], &[2], &[5]],
+        ),
+    ]);
+}
+
+/// Departure, ours checked only (C0044), class 6: a row of zeros, giac's
+/// curve `undef-undef*i` (p8.out:7); ours its label, the range label `0`,
+/// the flat line at `y - 0.5 = 0.65` and the frame.
+#[test]
+fn imf_zero_row() {
+    let (_, items) = graphic("imfplot([[0,0,0]])").expect("a graphic");
+    let kinds: Vec<&str> = items.iter().map(|i| i.kind).collect();
+    assert_eq!(kinds, ["text", "text", "curve", "polygon"]);
+    assert_eq!(items[1].legend, "0");
+    let line: Vec<(f64, f64)> = items[2].runs[0]
+        .iter()
+        .map(|p| (p.0.mid, p.1.mid))
+        .collect();
+    let y = 1.15 - 0.5;
+    assert_eq!(line, [(0.0, y), (1.0, y), (2.0, y)]);
 }

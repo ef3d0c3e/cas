@@ -1899,7 +1899,7 @@ ex: eliminate([x+y+z+t-2,x*y*t=1,x^2+t^2=z^2],[x,z])
 giac: emd
 sig: Lst(data),[opts]
 doc: Empirical mode decomposition of a discrete real signal.
-see: HilbertHuangTransform
+see: ImfPlot HilbertHuangTransform
 ex: emd(apply(x->cos(10*x^2*pi),linspace(-pi,pi)))
 
 [Enumerate]
@@ -3213,6 +3213,13 @@ see: Re Conjugate
 ex: im(1+2*i)
 ex: im((1+2*i)^2)
 ex: im([1+2*i,(1+2*i)^2])
+
+[ImfPlot]
+giac: imfplot plotimf
+sig: Lst(imf),[opts]
+doc: Displays selected intrinsic mode functions in a stacked layout.
+see: EmpiricalModeDecomposition
+ex: imfplot(emd(apply(x->cos(10*x^2*pi),linspace(-pi,pi)),residue=false))
 
 [ImplicitD]
 giac: implicitdiff

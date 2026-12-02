@@ -459,7 +459,7 @@ fn trim_fraction(s: &str) -> String {
 }
 
 /// C's `%.{p}g`.
-fn printf_g(x: f64, p: usize, upper: bool) -> String {
+pub(super) fn printf_g(x: f64, p: usize, upper: bool) -> String {
     let p = p.max(1);
     let probe = format!("{x:.prec$e}", prec = p - 1);
     let exponent: i64 = probe

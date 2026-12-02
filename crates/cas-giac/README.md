@@ -1347,6 +1347,16 @@ checked against closed forms, not compared with giac's lattice:
   `plotinequation(1-x-y,[x=-1..1,y=-1..1],xstep=1,ystep=1)` read as `1-x-y>=0` (giac a line,
   p7.out:6), both by `inequations`' checks.
 
+The same file, T6's `imfplot` and `plotimf` (CAS-724, signalprocessing.cc:5287-5386), probes
+crates/cas-core/proto/plot/p8.cas and p7.cas:8-10. `imf_plots` compares every line of p8.cas but the
+row of zeros, and p7.cas:8-10, by the decoder: giac's labels `pnt[z,[word,"s","s"],"s"]` as our
+`GraphicText` (the range label C's `%.3g` of `1.11*max|row|`), its curve `group` as our one-run
+curve, its frame, a closed unfilled `group` of five points, as our `GraphicPolygon` of four (the
+decoder drops the repeated point), `axes=0` against our view; `count`, `index` (a list, a range),
+`residue`, `input`, `max=false`, `display`/`color`, the positional count. Departure, ours checked
+only (C0044), class 6: `imfplot([[0,0,0]])` (giac's curve `undef-undef*i`, p8.out:7; ours the line at
+`y-0.5`, range label `0`), by `imf_zero_row`.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

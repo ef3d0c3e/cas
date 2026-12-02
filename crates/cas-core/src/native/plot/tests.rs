@@ -2212,3 +2212,242 @@ fn implicit_nesting() {
         assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
     }
 }
+
+// Intrinsic mode function plots (CAS-724).
+
+/// Two IMFs, giac's p7.cas:8.
+const IMFS: &str = "List[List[1, 2, 3], List[0, -1, Power[2, -1]]]";
+
+/// A text item's string.
+fn text(g: &Expr, k: usize) -> String {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items[k].args()[1].as_str().expect("a string").to_owned()
+}
+
+/// giac's drawing of two IMFs (p7.out:8): per row its label, its range,
+/// the curve and the frame; the view `{gl_x = 0 .. 3, gl_y = 0.15 .. 2.3,
+/// axes = 0}`.
+#[test]
+fn imf_shape() {
+    const T: Symbol = Symbol::GRAPHIC_TEXT;
+    let ctx = Context::new();
+    let g = eval(&ctx, &format!("ImfPlot[{IMFS}]"));
+    assert_eq!(
+        kinds(&g),
+        [
+            (T, 503_316_480),
+            (T, 771_751_936),
+            (Symbol::GRAPHIC_CURVE, 4),
+            (Symbol::GRAPHIC_POLYGON, 56),
+            (T, 503_316_480),
+            (T, 771_751_936),
+            (Symbol::GRAPHIC_CURVE, 4),
+            (Symbol::GRAPHIC_POLYGON, 56),
+        ]
+    );
+    assert_eq!(
+        [0, 1, 4, 5].map(|k| text(&g, k)),
+        ["IMF 0", "3.33", "IMF 1", "1.11"]
+    );
+    assert!(all_near(&item_points(&g, 0), &[(0.0, 1.35)]));
+    assert!(all_near(&item_points(&g, 1), &[(0.0, 2.3)]));
+    assert!(all_near(
+        &runs(&g, 2)[0],
+        &[(0.0, 1.95), (1.0, 2.1), (2.0, 2.25)]
+    ));
+    assert!(all_near(
+        &runs(&g, 6)[0],
+        &[(0.0, 0.65), (1.0, 0.2), (2.0, 0.875)]
+    ));
+    assert!(all_near(
+        &vertices(&g, 3),
+        &[(0.0, 1.3), (3.0, 1.3), (3.0, 2.3), (0.0, 2.3)]
+    ));
+    assert!(all_near(
+        &vertices(&g, 7),
+        &[(0.0, 0.15), (3.0, 0.15), (3.0, 1.15), (0.0, 1.15)]
+    ));
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 3.0)) && near(y, (0.15, 2.3)), "{x:?} {y:?}");
+    assert_eq!(axes(&g), 0);
+    // `plotimf`'s head is the same builtin; the command is kept.
+    let g = graphic(&g).expect("a graphic");
+    assert_eq!(
+        g.command.head().and_then(Expr::as_symbol),
+        Some(Symbol::IMF_PLOT)
+    );
+}
+
+/// The options (p8.out): the positional count, `count`, `index` (lists,
+/// ranges, repeats once), `residue`, `input`, `max = False`, `display`.
+#[test]
+fn imf_options() {
+    const T: Symbol = Symbol::GRAPHIC_TEXT;
+    let ctx = Context::new();
+    let labels = |g: &Expr| -> Vec<String> {
+        let n = graphic(g).expect("a graphic").items.len();
+        (0..n)
+            .filter(|&k| kinds(g)[k].0 == T)
+            .map(|k| text(g, k))
+            .collect()
+    };
+    let g = eval(&ctx, &format!("ImfPlot[{IMFS}, 1]"));
+    assert_eq!(labels(&g), ["IMF 0", "3.33"]);
+    assert!(all_near(
+        &runs(&g, 2)[0],
+        &[(0.0, 0.8), (1.0, 0.95), (2.0, 1.1)]
+    ));
+    let g = eval(&ctx, &format!("ImfPlot[{IMFS}, Equation[Count, 1]]"));
+    assert_eq!(labels(&g), ["IMF 0", "3.33"]);
+    let three = "List[List[1, 2, 3], List[0, -1, Power[2, -1]], List[2, 2, 2]]";
+    let g = eval(
+        &ctx,
+        &format!("ImfPlot[{three}, Equation[FirstPosition, List[2, Range[0, 0], 2]]]"),
+    );
+    assert_eq!(labels(&g), ["IMF 0", "3.33", "IMF 2", "2.22"]);
+    let g = eval(
+        &ctx,
+        &format!("ImfPlot[{three}, Equation[FirstPosition, 1]]"),
+    );
+    assert_eq!(labels(&g), ["IMF 1", "1.11"]);
+    let g = eval(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[Residue, List[1, 1, 1]]]"),
+    );
+    assert_eq!(labels(&g), ["IMF 0", "3.33", "IMF 1", "1.11", "Residue"]);
+    assert_eq!(kinds(&g)[8], (T, 503_316_480));
+    assert!(all_near(&item_points(&g, 8), &[(0.0, -0.95)]));
+    assert!(all_near(
+        &runs(&g, 9)[0],
+        &[(0.0, -0.05), (1.0, -0.05), (2.0, -0.05)]
+    ));
+    let g = eval(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[input, List[3, 3, 3]], Equation[Count, 1]]"),
+    );
+    assert_eq!(labels(&g), ["Signal", "IMF 0", "3.33"]);
+    assert_eq!(kinds(&g)[0], (T, 771_751_936));
+    assert!(all_near(&item_points(&g, 0), &[(0.0, 1.15)]));
+    assert!(all_near(&item_points(&g, 4), &[(0.0, 0.0)]));
+    let g = eval(&ctx, &format!("ImfPlot[{IMFS}, Equation[Max, False]]"));
+    assert_eq!(labels(&g), ["IMF 0", "IMF 1"]);
+    assert_eq!(kinds(&g)[0], (T, 771_751_936));
+    let g = eval(&ctx, &format!("ImfPlot[{IMFS}, Equation[Display, Red]]"));
+    assert_eq!(kinds(&g)[2], (Symbol::GRAPHIC_CURVE, 1));
+    assert_eq!(kinds(&g)[3], (Symbol::GRAPHIC_POLYGON, 56));
+}
+
+/// C's `%.3g` of `1.11*a` (p8.out:1-2) and a row of zeros (giac's
+/// `undef`, p8.out:7): the label `0` and the flat line at `y - 0.5`.
+#[test]
+fn imf_ranges() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "ImfPlot[List[List[100, Times[-2469, Power[2, -1]], 3]]]",
+    );
+    assert_eq!(text(&g, 1), "1.37e+03");
+    let g = eval(
+        &ctx,
+        "ImfPlot[List[List[Power[1000, -1], Power[5000, -1], Times[-1, Power[20000, -1]]]]]",
+    );
+    assert_eq!(text(&g, 1), "0.00111");
+    let g = eval(&ctx, "ImfPlot[List[List[0, 0, 0]]]");
+    assert_eq!(text(&g, 1), "0");
+    let y = 1.15 - 0.5;
+    assert_eq!(runs(&g, 2)[0], [(0.0, y), (1.0, y), (2.0, y)]);
+}
+
+/// Refused where giac errors, and a count past the rows.
+#[test]
+fn imf_refusals() {
+    let ctx = Context::new();
+    let matrix = "expected a matrix of real numbers";
+    refused(&ctx, "ImfPlot[]", matrix);
+    refused(&ctx, "ImfPlot[5]", matrix);
+    refused(&ctx, "ImfPlot[List[]]", matrix);
+    refused(&ctx, "ImfPlot[List[List[1, 2], List[3]]]", matrix);
+    refused(&ctx, "ImfPlot[List[List[1, x]]]", matrix);
+    refused(&ctx, "ImfPlot[List[List[1, Pi]]]", matrix);
+    refused(&ctx, &format!("ImfPlot[{IMFS}, 0]"), "positive integer");
+    refused(&ctx, &format!("ImfPlot[{IMFS}, 3]"), "count past the IMFs");
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[Count, 0]]"),
+        "positive integer",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, x]"),
+        "invalid optional argument",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, 1, 1]"),
+        "invalid optional argument",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[XStep, 1]]"),
+        "unknown option",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[Max, 1]]"),
+        "boolean",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[Residue, List[1, 1]]]"),
+        "invalid residue",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[input, List[1, x, 1]]]"),
+        "invalid original signal",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[FirstPosition, 2]]"),
+        "IMF index out of range",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[FirstPosition, Range[1, 0]]]"),
+        "invalid IMF index range",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[FirstPosition, Range[0, x]]]"),
+        "range of integers",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[FirstPosition, x]]"),
+        "invalid IMF index specification",
+    );
+    refused(
+        &ctx,
+        &format!("ImfPlot[{IMFS}, Equation[Display, x]]"),
+        "invalid display",
+    );
+}
+
+/// C0118: an `imfplot` nested 30 deep is refused at once at each level,
+/// under 2 s; at depth 1 the plot answers.
+#[test]
+fn imf_nesting() {
+    let mut text = String::from("List[List[1, 2]]");
+    for _ in 0..30 {
+        text = format!("ImfPlot[{text}]");
+    }
+    let ctx = Context::new();
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let g = eval(&ctx, "ImfPlot[List[List[1, 2]]]");
+    assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+}

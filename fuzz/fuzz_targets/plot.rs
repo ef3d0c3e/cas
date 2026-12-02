@@ -26,7 +26,8 @@
 //! (a range in samples or seconds, `tstep`; a band positional or as
 //! `frequencies`, `bins`); `plotimplicit` and `plotinequation` of a random
 //! `f` in `x` and `y` (a relation, `and`/`or`, bare; a list), small windows,
-//! `xstep`/`ystep` at most 16 cells per axis (CAS-724). The answer is an
+//! `xstep`/`ystep` at most 16 cells per axis (CAS-724); `imfplot` of a
+//! small matrix and its own options (CAS-724). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -554,7 +555,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=14u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=15u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -590,13 +591,16 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         }
         9 | 10 => (Symbol::PLOT_WAV, wav(u)?, f64::INFINITY),
         11..=13 => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
+        14 => (Symbol::IMF_PLOT, imf(u)?, f64::INFINITY),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
         }
     };
     let mut args = args;
-    args.extend(options(u, true)?);
+    if head != Symbol::IMF_PLOT {
+        args.extend(options(u, true)?);
+    }
     let call = Expr::call(head, args);
     let Ok(r) = ctx.eval(&call) else {
         return Ok(());
@@ -621,6 +625,53 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         assert!(n <= cap, "{call:?}: {samples} samples, cap {cap}");
     }
     Ok(())
+}
+
+/// `n` small numbers, `n` from 1 to 8 in 1 input in 8, else `len`.
+fn imf_row(u: &mut Unstructured<'_>, len: usize) -> Result<Expr> {
+    let n = if u.ratio(1, 8)? { u.int_in_range(1usize..=8)? } else { len };
+    (0..n).map(|_| small(u)).collect::<Result<Vec<_>>>().map(list)
+}
+
+/// `imfplot` (CAS-724): a matrix of 1 to 4 rows of 1 to 8 small numbers
+/// (ragged sometimes), then a positional count 0 to 5 (1 input in 4) or 0
+/// to 3 of its options: `count` 0 to 5, `index` (an integer, a range or a
+/// pair, -1 to 4), `residue`, `input` (rows, sometimes of another length),
+/// `max` true or false, `display` of an attribute value.
+fn imf(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let len = u.int_in_range(1usize..=8)?;
+    let mut rows = Vec::new();
+    for _ in 0..u.int_in_range(1u8..=4)? {
+        rows.push(imf_row(u, len)?);
+    }
+    let mut args = vec![list(rows)];
+    if u.ratio(1, 4)? {
+        args.push(Expr::from(u.int_in_range(0i64..=5)?));
+        return Ok(args);
+    }
+    for _ in 0..u.int_in_range(0u8..=3)? {
+        let k = |u: &mut Unstructured<'_>| u.int_in_range(-1i64..=4).map(Expr::from);
+        let option = match u.int_in_range(0..=5u8)? {
+            0 => equation(Expr::from(Symbol::COUNT), Expr::from(u.int_in_range(0i64..=5)?)),
+            1 => {
+                let index = match u.int_in_range(0..=2u8)? {
+                    0 => k(u)?,
+                    1 => range(k(u)?, k(u)?),
+                    _ => list(vec![k(u)?, k(u)?]),
+                };
+                equation(Expr::from(Symbol::FIRST_POSITION), index)
+            }
+            2 => equation(Expr::from(Symbol::RESIDUE), imf_row(u, len)?),
+            3 => equation(Expr::from(Symbol::new("input")), imf_row(u, len)?),
+            4 => {
+                let b = if u.ratio(1, 2)? { Symbol::TRUE } else { Symbol::FALSE };
+                equation(Expr::from(Symbol::MAX), Expr::from(b))
+            }
+            _ => equation(Expr::from(Symbol::DISPLAY), attribute(u, false)?),
+        };
+        args.push(option);
+    }
+    Ok(args)
 }
 
 /// `plotimplicit` or `plotinequation` (CAS-724): `f` of `x` and `y` (a

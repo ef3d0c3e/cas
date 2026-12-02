@@ -104,6 +104,7 @@ use crate::symbol::Symbol;
 use crate::trace::Warning;
 
 mod colour;
+mod imf;
 mod implicit;
 mod lines;
 mod options;
@@ -113,6 +114,7 @@ mod tests;
 mod wav;
 
 pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
+pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
     axis, dot_paper, frame_2d, grid_paper, legend, line, line_horz, line_paper, line_vert,
@@ -410,6 +412,7 @@ fn nested(e: &Expr) -> bool {
             Symbol::PLOT_SPECTRUM,
             Symbol::PLOT_IMPLICIT,
             Symbol::PLOT_INEQUATION,
+            Symbol::IMF_PLOT,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))
