@@ -74,7 +74,7 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 
 /// Evaluations per call: cell enclosures and corner samples (§3).
-const BUDGET: usize = 16384; // was 32768
+pub(super) const BUDGET: usize = 16384; // was 32768
 /// Finest level by default: the window over 256 per axis.
 const PIXELS: u32 = 8;
 /// Levels at most under a step option.
@@ -93,13 +93,7 @@ pub(in crate::native) fn plot_implicit(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let mut items = Vec::with_capacity(2 * r.functions.len());
     for (k, f) in r.functions.iter().enumerate() {
         let f = difference(f);
-        let mut run = Curve {
-            lattice: &r.lattice,
-            f: &f,
-            budget: &mut budget,
-            corners: BTreeMap::new(),
-            segments: Vec::new(),
-        };
+        let mut run = Curve::new(&r.lattice, &f, &mut budget);
         let undecided = run.subdivide(ev)?;
         let runs = join(&run.segments);
         let (attr, legend) = (o.curve(k), o.legend(k));
@@ -157,9 +151,27 @@ fn prepare(ev: &Eval<'_>, e: &Expr) -> Result<(Request, Options), &'static str> 
     if functions.is_empty() {
         return Err(BAD);
     }
-    let rest = match rest {
-        [l] if is_list(l) => l.args(),
-        _ => rest,
+    let (x, y, []) = variables(ev, rest)? else {
+        return Err(BAD);
+    };
+    let lattice = lattice(ev, &o, x, y)?;
+    Ok((Request { functions, lattice }, o))
+}
+
+/// A variable and its window.
+pub(super) type Variable = (Expr, Window);
+
+/// The variables at the start of `rest` (`x, y`, `[x, y]`, `x = a .. b, y
+/// = c .. d` or their list; none: `x, y`, each over `-5 .. 5`), and the
+/// arguments after them (after the list, or the first two).
+pub(super) fn variables<'a>(
+    ev: &Eval<'_>,
+    rest: &'a [Expr],
+) -> Result<(Variable, Variable, &'a [Expr]), &'static str> {
+    let (rest, after) = match rest {
+        [l, after @ ..] if is_list(l) => (l.args(), after),
+        _ if rest.len() > 2 => rest.split_at(2),
+        _ => (rest, &[][..]),
     };
     let mut vars: Vec<(Expr, Option<Window>)> = Vec::with_capacity(2);
     for a in rest {
@@ -193,23 +205,32 @@ fn prepare(ev: &Eval<'_>, e: &Expr) -> Result<(Request, Options), &'static str> 
         ),
         _ => return Err(BAD),
     };
-    let lattice = Lattice {
+    Ok((x, y, after))
+}
+
+/// The lattice of `x` and `y`, their finest levels from `xstep`, `ystep`.
+pub(super) fn lattice(
+    ev: &Eval<'_>,
+    o: &Options,
+    x: Variable,
+    y: Variable,
+) -> Result<Lattice, &'static str> {
+    Ok(Lattice {
         x: axis(
             ev,
-            &o,
+            o,
             x,
             Symbol::X_STEP,
             "plot: xstep should be a nonzero real",
         )?,
         y: axis(
             ev,
-            &o,
+            o,
             y,
             Symbol::Y_STEP,
             "plot: ystep should be a nonzero real",
         )?,
-    };
-    Ok((Request { functions, lattice }, o))
+    })
 }
 
 /// The axis of `var` over `w`, its finest level from the step `word`.
@@ -262,7 +283,7 @@ fn minus(a: &Expr, b: &Expr) -> Expr {
 
 /// The graphic: the window as given (or `gl_x`, `gl_y`), `gl_ortho = 1`
 /// for an inequation.
-fn drawing(e: &Expr, o: &Options, l: &Lattice, items: Vec<Expr>, ortho: bool) -> Expr {
+pub(super) fn drawing(e: &Expr, o: &Options, l: &Lattice, items: Vec<Expr>, ortho: bool) -> Expr {
     let side = |given: Option<&Window>, a: &Axis| given.unwrap_or(&a.w).given.clone();
     let own = if ortho {
         vec![(Symbol::GL_ORTHO, Expr::from(1))]
@@ -278,7 +299,13 @@ fn drawing(e: &Expr, o: &Options, l: &Lattice, items: Vec<Expr>, ortho: bool) ->
 }
 
 /// `GraphicCells[attr, legend, decided, undecided, {}]`.
-fn cells(attr: i64, legend: &str, decided: &[Cell], undecided: &[Cell], l: &Lattice) -> Expr {
+pub(super) fn cells(
+    attr: i64,
+    legend: &str,
+    decided: &[Cell],
+    undecided: &[Cell],
+    l: &Lattice,
+) -> Expr {
     let rects = |cs: &[Cell]| list(cs.iter().map(|c| l.rect(*c)).collect());
     Expr::call(
         Symbol::GRAPHIC_CELLS,
@@ -322,14 +349,14 @@ impl Axis {
 }
 
 /// The lattice of a call.
-struct Lattice {
+pub(super) struct Lattice {
     x: Axis,
     y: Axis,
 }
 
 /// A cell: `i`-th column and `j`-th row of its level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Cell {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Cell {
     level: u32,
     i: u64,
     j: u64,
@@ -347,7 +374,7 @@ impl Lattice {
     }
 
     /// `{x0, x1, y0, y1}`.
-    fn rect(&self, c: Cell) -> Expr {
+    pub(super) fn rect(&self, c: Cell) -> Expr {
         let (x0, x1, y0, y1) = self.sides(c);
         list(vec![
             double(self.x.at(x0)),
@@ -357,12 +384,12 @@ impl Lattice {
         ])
     }
 
-    fn finest(&self, c: Cell) -> bool {
+    pub(super) fn finest(&self, c: Cell) -> bool {
         c.level >= self.x.bits && c.level >= self.y.bits
     }
 
     /// The children of `c`: 4, or 2 when an axis is at its finest.
-    fn split(&self, c: Cell, next: &mut Vec<Cell>) {
+    pub(super) fn split(&self, c: Cell, next: &mut Vec<Cell>) {
         let halves = |i: u64, bits: u32| {
             if c.level < bits {
                 [2 * i, 2 * i + 1].to_vec()
@@ -419,7 +446,7 @@ impl Lattice {
 
 /// What an enclosure over a cell tells.
 #[derive(Clone, Copy, Debug)]
-enum Enclosure {
+pub(super) enum Enclosure {
     /// Real values within these bounds (rounded outward).
     Real(f64, f64),
     /// No real value anywhere in the cell.
@@ -596,7 +623,11 @@ enum Truth {
 /// order level by level, pushing the cells to split; it answers `false`
 /// when the budget ran out before it decided. The cells waiting then are
 /// pushed to `undecided` at their size.
-fn subdivide<F>(ev: &mut Eval<'_>, undecided: &mut Vec<Cell>, mut step: F) -> Result<(), EvalError>
+pub(super) fn subdivide<F>(
+    ev: &mut Eval<'_>,
+    undecided: &mut Vec<Cell>,
+    mut step: F,
+) -> Result<(), EvalError>
 where
     F: FnMut(&mut Eval<'_>, Cell, &mut Vec<Cell>) -> Result<bool, EvalError>,
 {
@@ -650,24 +681,60 @@ fn region(
     Ok((proven, finest))
 }
 
-/// A corner sample: its midpoint and sign by its ball (0: holds 0).
+/// A corner sample: its midpoint and its ball's bounds (rounded outward).
 #[derive(Clone, Copy, Debug)]
 struct Corner {
     mid: f64,
-    sign: i8,
+    lo: f64,
+    hi: f64,
 }
 
-/// One curve's subdivision.
-struct Curve<'a> {
+impl Corner {
+    /// The sign of `f - level` by the ball (0: it holds `level`).
+    fn sign(self, level: f64) -> i8 {
+        if self.lo > level {
+            1
+        } else if self.hi < level {
+            -1
+        } else {
+            0
+        }
+    }
+}
+
+/// One curve's subdivision; `plotcontour`'s levels share one.
+pub(super) struct Curve<'a> {
     lattice: &'a Lattice,
     f: &'a Expr,
     budget: &'a mut usize,
     /// Corner samples by their finest indices (`None`: not a finite real).
     corners: BTreeMap<(u64, u64), Option<Corner>>,
-    segments: Vec<[(f64, f64); 2]>,
+    /// Saddle cells' centre samples, by their lower left corner's indices.
+    centres: BTreeMap<(u64, u64), Option<Corner>>,
+    pub(super) segments: Vec<[(f64, f64); 2]>,
 }
 
-impl Curve<'_> {
+impl<'a> Curve<'a> {
+    pub(super) fn new(lattice: &'a Lattice, f: &'a Expr, budget: &'a mut usize) -> Self {
+        Curve {
+            lattice,
+            f,
+            budget,
+            corners: BTreeMap::new(),
+            centres: BTreeMap::new(),
+            segments: Vec::new(),
+        }
+    }
+
+    /// `f` over the cell, when the budget allows.
+    pub(super) fn enclose(
+        &mut self,
+        ev: &mut Eval<'_>,
+        c: Cell,
+    ) -> Result<Option<Enclosure>, EvalError> {
+        self.lattice.enclose(ev, self.f, c, self.budget)
+    }
+
     /// The undecided cells; the crossing segments in `self.segments`.
     fn subdivide(&mut self, ev: &mut Eval<'_>) -> Result<Vec<Cell>, EvalError> {
         let l = self.lattice;
@@ -687,7 +754,7 @@ impl Curve<'_> {
             }
             if !l.finest(c) {
                 l.split(c, next);
-            } else if !self.crossing(ev, c)? {
+            } else if !self.crossing(ev, c, 0.0)? {
                 finest.push(c);
             }
             Ok(true)
@@ -719,38 +786,42 @@ impl Curve<'_> {
         Ok(finite_real(&v).and_then(|b| {
             let (lo, hi) = outward(&b)?;
             let mid = b.mid().to_f64();
-            let sign = if lo > 0.0 {
-                1
-            } else if hi < 0.0 {
-                -1
-            } else {
-                0
-            };
-            mid.is_finite().then_some(Corner { mid, sign })
+            mid.is_finite().then_some(Corner { mid, lo, hi })
         }))
     }
 
-    /// Whether finest cell `c` is a crossing cell, its segments pushed.
-    fn crossing(&mut self, ev: &mut Eval<'_>, c: Cell) -> Result<bool, EvalError> {
+    /// Whether finest cell `c` is a crossing cell of `f = level`, its
+    /// segments pushed.
+    pub(super) fn crossing(
+        &mut self,
+        ev: &mut Eval<'_>,
+        c: Cell,
+        level: f64,
+    ) -> Result<bool, EvalError> {
         let l = self.lattice;
         let (x0, x1, y0, y1) = l.sides(c);
         // Counter-clockwise from the lower left.
         let keys = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
-        let mut corners = [Corner { mid: 0.0, sign: 0 }; 4];
+        let mut corners = [Corner {
+            mid: 0.0,
+            lo: 0.0,
+            hi: 0.0,
+        }; 4];
         for (k, &(kx, ky)) in keys.iter().enumerate() {
             match self.corner(ev, kx, ky)? {
                 Some(s) => corners[k] = s,
                 _ => return Ok(false),
             }
         }
-        if !(corners.iter().any(|s| s.sign > 0) && corners.iter().any(|s| s.sign < 0)) {
+        let signs = corners.map(|s| s.sign(level));
+        if !(signs.contains(&1) && signs.contains(&-1)) {
             return Ok(false);
         }
-        let p = |k: usize| (l.x.at(keys[k].0), l.y.at(keys[k].1), corners[k].mid);
+        let p = |k: usize| (l.x.at(keys[k].0), l.y.at(keys[k].1), corners[k].mid - level);
         // Edges: bottom (0 → 1), right (1 → 2), top (3 → 2), left (0 → 3),
         // each from its lower or left corner.
         let edges = [(0, 1), (1, 2), (3, 2), (0, 3)];
-        let positive = |k: usize| corners[k].mid >= 0.0;
+        let positive = |k: usize| corners[k].mid - level >= 0.0;
         let cut = |e: usize| positive(edges[e].0) != positive(edges[e].1);
         let point = |e: usize| {
             let (a, b) = (p(edges[e].0), p(edges[e].1));
@@ -773,11 +844,16 @@ impl Curve<'_> {
                     l.x.at(x0) + (l.x.at(x1) - l.x.at(x0)) / 2.0,
                     l.y.at(y0) + (l.y.at(y1) - l.y.at(y0)) / 2.0,
                 );
-                if *self.budget == 0 {
-                    return Ok(false);
-                }
-                let centre = self.sample(ev, cx, cy)?;
-                let with_0 = centre.is_some_and(|s| (s.mid >= 0.0) == positive(0));
+                let centre = match self.centres.get(&(x0, y0)) {
+                    Some(s) => *s,
+                    None if *self.budget == 0 => return Ok(false),
+                    None => {
+                        let s = self.sample(ev, cx, cy)?;
+                        self.centres.insert((x0, y0), s);
+                        s
+                    }
+                };
+                let with_0 = centre.is_some_and(|s| (s.mid - level >= 0.0) == positive(0));
                 if with_0 {
                     self.segments.push([point(0), point(1)]);
                     self.segments.push([point(2), point(3)]);
@@ -800,7 +876,7 @@ fn key((x, y): (f64, f64)) -> (u64, u64) {
 
 /// The segments joined into runs where their endpoints are equal, in the
 /// segments' order.
-fn join(segments: &[[(f64, f64); 2]]) -> Vec<Expr> {
+pub(super) fn join(segments: &[[(f64, f64); 2]]) -> Vec<Expr> {
     let mut ends: BTreeMap<(u64, u64), Vec<usize>> = BTreeMap::new();
     for (s, [a, b]) in segments.iter().enumerate() {
         ends.entry(key(*a)).or_default().push(s);

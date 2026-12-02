@@ -5277,11 +5277,29 @@ ex: plotarea(sin(x),x=0..pi)
 ex: plotarea(x^2,x=0..1,5,trapezoid)
 ex: plotarea(x^2,x=0..1,5,middle_point)
 
+[PlotContour]
+giac: plotcontour contourplot DrwCtour
+sig: Expr(Xpr),[LstVar],[LstVal]
+doc: Draws 11 equirepartited contour-lines z=z_min,,...z=z_max of the surface z=Xpr, or the contour-lines defined by the 3-rd argument.
+see: PlotDensity PlotImplicit
+ex: plotcontour(x^2+y^2)
+ex: plotcontour(x^2+y^2,[x,y])
+ex: plotcontour(x^2+2*y^2-2,[x,y],[1.0,2.0,3.0])
+ex: plotcontour(x^2-y^2,[x=-4..4,y=-4..4],seq(k,k,-11,11,3),xstep=0.1,ystep=0.1)
+
+[PlotDensity]
+giac: plotdensity densityplot
+sig: Expr,[x=xrange,y=yrange],[z],[xstep],[ystep]
+doc: Shows in the plane with colors the graph of an expression of 2 variables.
+see: PlotFunc PlotContour
+ex: plotdensity(x^2-y^2,[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)
+ex: plotdensity(x^2-y^2,[x=-2..2,y=-2..2],z=-2..2,xstep=0.1,ystep=0.1)
+
 [PlotFunc]
 giac: plotfunc funcplot DrawFunc Graph
 sig: Expr,[Var(x) or VectVar] ,[Intg(color)]
 doc: Plots a 1 variable or 2 variables expression with superposition.
-see: Plot PlotParam
+see: Plot PlotParam PlotDensity
 ex: plotfunc(-2*x+1,x=1..2,color=red)
 ex: plotfunc([-2*x+1,x^2-2],x=-2..2,color=[red,yellow],xstep=0.2)
 ex: plotfunc(x^2-y^2,[x,y],xstep=0.5,ystep=0.3)
@@ -5292,7 +5310,7 @@ ex: plotfunc((x+i*y)^2,[x=-1..1,y=-2..2],nstep=900,affichage=rempli)
 giac: plotimplicit implicitplot
 sig: Expr,Var1,Var2
 doc: plotimplicit(f(x,y),x,y) or plotimplicit(f(x,y),[x,y]) draws graph of f(x,y)=0.
-see: Unfactored PlotInequation
+see: PlotContour Unfactored PlotInequation
 ex: plotimplicit(x^2+y^2-1,x,y)
 ex: plotimplicit(x^4+y^4=x^2-y^2)
 ex: plotimplicit(x^2+y^2-1,x,y,unfactored)
@@ -5307,7 +5325,7 @@ ex: plotimplicit((x+5)^2+(y+4)^2-1,[x=-6..-4,y=-5..-3])
 giac: plotinequation inequationplot
 sig: Expr,[x=xrange,y=yrange],[xstep],[ystep]
 doc: Shows the graph of the solutions of inequalities with 2 variables.
-see: PlotFunc PlotImplicit
+see: PlotFunc PlotContour PlotDensity PlotImplicit
 ex: plotinequation(x^2-y^2<3)
 ex: plotinequation(x^2-y^2<3,[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)
 ex: plotinequation(3-(x^2-y^2),[x=-2..2,y=-2..2],xstep=0.1,ystep=0.1)

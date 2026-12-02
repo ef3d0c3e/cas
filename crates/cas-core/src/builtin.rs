@@ -231,6 +231,9 @@ builtins! {
     IMF_PLOT = "ImfPlot" [PROTECTED];
     // Areas under a curve (CAS-725).
     PLOT_AREA = "PlotArea" [PROTECTED];
+    // Contour and density plots (CAS-725).
+    PLOT_CONTOUR = "PlotContour" [PROTECTED];
+    PLOT_DENSITY = "PlotDensity" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.

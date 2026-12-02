@@ -105,6 +105,8 @@ use crate::trace::Warning;
 
 mod area;
 mod colour;
+mod contour;
+mod density;
 mod imf;
 mod implicit;
 mod lines;
@@ -116,6 +118,8 @@ mod wav;
 
 pub(super) use area::plot_area;
 pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
+pub(super) use contour::plot_contour;
+pub(super) use density::plot_density;
 pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
@@ -416,6 +420,8 @@ fn nested(e: &Expr) -> bool {
             Symbol::PLOT_INEQUATION,
             Symbol::IMF_PLOT,
             Symbol::PLOT_AREA,
+            Symbol::PLOT_CONTOUR,
+            Symbol::PLOT_DENSITY,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))

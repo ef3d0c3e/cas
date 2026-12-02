@@ -221,7 +221,11 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
         Node::Call(..) => return Err(format!("attribute: {attr:?}")),
     };
     if let Some(l) = rest.first() {
-        legend_text = legend(l)?;
+        legend_text = match l {
+            // plotcontour's level, a number (p9.out:19-23).
+            Node::Atom(s) if !s.starts_with('"') => (*s).to_owned(),
+            _ => legend(l)?,
+        };
     }
     let (kind, function, run) = match object {
         Node::Call("curve", inner) => match &inner[..] {
@@ -2647,5 +2651,394 @@ fn plot_area_departures() {
         }
     }
     failures.push((input, wrong));
+    report(failures);
+}
+
+/// One level of our `plotcontour` (CAS-725, §3): its legend, its items'
+/// attribute words, crossing segments and undecided cells.
+struct Contour {
+    legend: String,
+    attrs: Vec<i64>,
+    segments: Vec<[(f64, f64); 2]>,
+    undecided: Vec<[f64; 4]>,
+}
+
+/// Our `plotcontour` read per level: a `GraphicCurve` then a
+/// `GraphicCells` of the same legend each.
+fn contours(input: &str) -> Result<Vec<Contour>, String> {
+    let g = ours(input).map_err(|e| format!("ours: {e}"))?;
+    if g.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC) || g.args().len() != 3 {
+        return Err(format!("not a graphic: {g:?}"));
+    }
+    let mut levels: Vec<Contour> = Vec::new();
+    for item in g.args()[2].args() {
+        let args = item.args();
+        let (Some(attr), Some(legend)) = (
+            args.first().and_then(Expr::as_i64),
+            args.get(1).and_then(Expr::as_str),
+        ) else {
+            return Err(format!("attribute or legend: {item:?}"));
+        };
+        match item.head().and_then(Expr::as_symbol) {
+            Some(Symbol::GRAPHIC_CURVE) if args.len() == 3 => {
+                let mut segments = Vec::new();
+                for run in args[2].args() {
+                    let run = points(run.args())?;
+                    for w in run.windows(2) {
+                        segments.push([(w[0].0.mid, w[0].1.mid), (w[1].0.mid, w[1].1.mid)]);
+                    }
+                }
+                levels.push(Contour {
+                    legend: legend.to_owned(),
+                    attrs: vec![attr],
+                    segments,
+                    undecided: Vec::new(),
+                });
+            }
+            Some(Symbol::GRAPHIC_CELLS) if args.len() == 5 => match levels.last_mut() {
+                Some(l) if l.legend == legend && l.attrs.len() == 1 => {
+                    if !args[2].args().is_empty() || !args[4].args().is_empty() {
+                        return Err(format!("decided cells or values: {item:?}"));
+                    }
+                    l.attrs.push(attr);
+                    l.undecided = rectangles(&args[3])?;
+                }
+                _ => return Err(format!("cells without their curve: {item:?}")),
+            },
+            _ => return Err(format!("not a contour item: {item:?}")),
+        }
+    }
+    if levels.iter().any(|l| l.attrs.len() != 2) {
+        return Err("a curve without its cells".to_owned());
+    }
+    Ok(levels)
+}
+
+/// 400 points of the circle of radius `r` about 0.
+fn ring(r: f64) -> Vec<(f64, f64)> {
+    (0..400)
+        .map(|k| {
+            let t = f64::from(k) * std::f64::consts::TAU / 400.0;
+            (r * t.cos(), r * t.sin())
+        })
+        .collect()
+}
+
+/// A contour row: input, window `[x0, x1, y0, y1]`, finest cells per axis,
+/// and the levels drawn in order, each its legend and points on its curve.
+type ContourRow = (
+    &'static str,
+    [f64; 4],
+    [f64; 2],
+    &'static [(&'static str, fn() -> Vec<(f64, f64)>)],
+);
+
+/// Class 3, contour lines against closed forms (§3, §9, C0006), on giac's
+/// probes p2.cas:11, p9.cas:22-23 (`[-1, 1]`, steps 0.5, 4 x 4 cells): our
+/// levels drawn are those listed (a level with nothing omitted: `x + y = 3`
+/// leaves the window), in the given order, their legends giac's third slots
+/// (`0.25`, `1`, `1/2`, `0`), attributes 56; each level's points in the
+/// window lie in one of its undecided cells or within one finest cell's
+/// diagonal of its segments, and it has segments.
+#[test]
+fn contour_curves() {
+    const W: [f64; 4] = [-1.0, 1.0, -1.0, 1.0];
+    let rows: [ContourRow; 3] = [
+        (
+            "plotcontour(x^2+y^2,[x=-1..1,y=-1..1],[0.25,1],xstep=0.5,ystep=0.5)",
+            W,
+            [4.0, 4.0],
+            &[("0.25", || ring(0.5)), ("1", || ring(1.0))],
+        ),
+        (
+            "plotcontour(x^2+y^2,[x=-1..1,y=-1..1],[1/2],xstep=0.5,ystep=0.5)",
+            W,
+            [4.0, 4.0],
+            &[("1/2", || ring(std::f64::consts::FRAC_1_SQRT_2))],
+        ),
+        (
+            "plotcontour(x+y,[x=-1..1,y=-1..1],[0,3],xstep=0.5,ystep=0.5)",
+            W,
+            [4.0, 4.0],
+            &[("0", || {
+                (-100..=100)
+                    .map(|k| f64::from(k) / 100.0)
+                    .map(|t| (t, -t))
+                    .collect()
+            })],
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, w, n, expected)| {
+            let mut wrong = Vec::new();
+            match contours(input) {
+                Err(e) => wrong.push(e),
+                Ok(levels) => {
+                    let legends: Vec<&str> = levels.iter().map(|l| l.legend.as_str()).collect();
+                    let want: Vec<&str> = expected.iter().map(|e| e.0).collect();
+                    if legends != want {
+                        wrong.push(format!("levels {legends:?}, expected {want:?}"));
+                    }
+                    let diagonal =
+                        ((w[1] - w[0]) / n[0]).hypot((w[3] - w[2]) / n[1]) * (1.0 + 1e-9);
+                    for (level, &(legend, points)) in levels.iter().zip(expected) {
+                        if level.attrs != [56, 56] {
+                            wrong.push(format!("{legend}: attributes {:?}", level.attrs));
+                        }
+                        if level.segments.is_empty() {
+                            wrong.push(format!("{legend}: no segment"));
+                        }
+                        let missed = points().into_iter().filter(|&p| inside(p, &w)).find(|&p| {
+                            !level.undecided.iter().any(|r| inside(p, r))
+                                && !level.segments.iter().any(|s| distance(p, s) <= diagonal)
+                        });
+                        if let Some(p) = missed {
+                            wrong.push(format!("{legend}: {p:?} not drawn"));
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Class 3 (§9): giac's contour lines (p9.cas:19-23, p2.cas:11) against
+/// ours. The levels giac draws are ours with segments, in order, legends
+/// equal (default levels `0 .. 10`: giac draws `1 .. 10` on `-5 .. 5` and
+/// `1` on `[-1, 1]`; our level 0 of `x^2 + y^2` and 2 on `[-1, 1]` touch a
+/// corner only, undecided cells and no segment); giac's points of each
+/// level lie in that level's drawn cells (undecided, or holding a segment's
+/// midpoint) widened by one cell (ours 256 cells per axis on `-5 .. 5`, 4
+/// on `[-1, 1]` at steps 0.5).
+#[test]
+#[allow(clippy::many_single_char_names, reason = "x, y, p, s, t of §3")]
+fn contour_giac_points() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let wide = [-5.0, 5.0, -5.0, 5.0];
+    let unit = [-1.0, 1.0, -1.0, 1.0];
+    let rows: [(&str, [f64; 4], usize); 6] = [
+        (
+            "plotcontour(x^2+y^2,[x=-1..1,y=-1..1],xstep=0.5,ystep=0.5)",
+            unit,
+            4,
+        ),
+        ("plotcontour(x^2+y^2)", wide, 256),
+        ("plotcontour(x^2+y^2,[x,y],[1])", wide, 256),
+        (
+            "plotcontour(x+y,[x=-1..1,y=-1..1],[0,3],xstep=0.5,ystep=0.5)",
+            unit,
+            4,
+        ),
+        (
+            "plotcontour(x^2+y^2,[x=-1..1,y=-1..1],[1/2],xstep=0.5,ystep=0.5)",
+            unit,
+            4,
+        ),
+        (
+            "plotcontour(x^2+y^2,[x=-1..1,y=-1..1],[0.25,1],xstep=0.5,ystep=0.5)",
+            unit,
+            4,
+        ),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, w, n)| {
+            let mut wrong = Vec::new();
+            match (answer(giac, input), contours(input)) {
+                (Err(e), _) | (_, Err(e)) => wrong.push(e),
+                (Ok((theirs, _)), Ok(levels)) => {
+                    let drawn: Vec<&Contour> =
+                        levels.iter().filter(|l| !l.segments.is_empty()).collect();
+                    let ours: Vec<&str> = drawn.iter().map(|l| l.legend.as_str()).collect();
+                    let giacs: Vec<&str> = theirs.iter().map(|p| p.legend.as_str()).collect();
+                    if ours != giacs {
+                        wrong.push(format!("levels drawn {ours:?}, giac's {giacs:?}"));
+                    }
+                    #[allow(clippy::cast_precision_loss, reason = "n ≤ 256")]
+                    let (d, top) = ((w[1] - w[0]) / n as f64, (n - 1) as f64);
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "clamped to 0 .. n"
+                    )]
+                    let index = |v: f64, lo: f64| ((v - lo) / d).floor().clamp(0.0, top) as usize;
+                    for p in &theirs {
+                        let Some(level) = levels.iter().find(|l| l.legend == p.legend) else {
+                            wrong.push(format!("giac's level {} not ours", p.legend));
+                            continue;
+                        };
+                        let mut cells = vec![vec![false; n]; n];
+                        for r in &level.undecided {
+                            let (i0, i1) =
+                                (index(r[0] + d / 4.0, w[0]), index(r[1] - d / 4.0, w[0]));
+                            let (j0, j1) =
+                                (index(r[2] + d / 4.0, w[2]), index(r[3] - d / 4.0, w[2]));
+                            for row in &mut cells[i0..=i1] {
+                                for c in &mut row[j0..=j1] {
+                                    *c = true;
+                                }
+                            }
+                        }
+                        for s in &level.segments {
+                            let m = (f64::midpoint(s[0].0, s[1].0), f64::midpoint(s[0].1, s[1].1));
+                            cells[index(m.0, w[0])][index(m.1, w[2])] = true;
+                        }
+                        let far = p.runs.iter().flatten().copied().find(|&q| {
+                            let (i, j) = (index(q.0, w[0]), index(q.1, w[2]));
+                            !(i.saturating_sub(1)..=(i + 1).min(n - 1)).any(|a| {
+                                (j.saturating_sub(1)..=(j + 1).min(n - 1)).any(|b| cells[a][b])
+                            })
+                        });
+                        if let Some(q) = far {
+                            wrong.push(format!("giac's {q:?} (level {}) not near ours", p.legend));
+                        }
+                    }
+                }
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// A density row: input, window `[x0, x1, y0, y1]`, cells per axis, the
+/// `z` given, the closed form and the bands `k` derived by hand.
+type DensityRow = (
+    &'static str,
+    [f64; 4],
+    usize,
+    Option<(f64, f64)>,
+    fn(f64, f64) -> f64,
+    &'static [i64],
+);
+
+/// What is wrong with our answer to a density row.
+#[allow(clippy::many_single_char_names, reason = "x, y, w, z, f of §3")]
+fn density_row(&(input, w, n, z, f, hand): &DensityRow) -> Vec<String> {
+    let mut wrong = Vec::new();
+    if let Some(giac) = giac() {
+        match giac.eval(&format!("string({input})")) {
+            Ok(s) if s.contains("1073742080") => {}
+            Ok(s) => wrong.push(format!("giac's frame: {}", &s[..s.len().min(80)])),
+            Err(e) => wrong.push(format!("giac: {e}")),
+        }
+    }
+    let g = match ours(input) {
+        Ok(g) if g.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC) => g,
+        Ok(g) => return vec![format!("not a graphic: {g:?}")],
+        Err(e) => return vec![format!("ours: {e}")],
+    };
+    let items = g.args()[2].args();
+    let [item] = items else {
+        return vec![format!("{} items", items.len())];
+    };
+    let args = item.args();
+    if item.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC_CELLS)
+        || args.len() != 5
+        || args[0].as_i64() != Some(FILL | 256)
+        || args[1].as_str() != Some("")
+        || !args[3].args().is_empty()
+    {
+        return vec![format!("item {item:?}")];
+    }
+    let cells = match rectangles(&args[2]) {
+        Ok(c) => c,
+        Err(e) => return vec![e],
+    };
+    let words: Vec<Option<i64>> = args[4].args().iter().map(Expr::as_i64).collect();
+    #[allow(clippy::cast_precision_loss, reason = "n ≤ 2")]
+    let (dx, dy) = ((w[1] - w[0]) / n as f64, (w[3] - w[2]) / n as f64);
+    let lattice: Vec<[f64; 4]> = (0..n)
+        .flat_map(|j| (0..n).map(move |i| (i, j)))
+        .map(|(i, j)| {
+            #[allow(clippy::cast_precision_loss, reason = "n ≤ 2")]
+            let (i, j) = (i as f64, j as f64);
+            [
+                w[0] + i * dx,
+                w[0] + (i + 1.0) * dx,
+                w[2] + j * dy,
+                w[2] + (j + 1.0) * dy,
+            ]
+        })
+        .collect();
+    if cells != lattice {
+        wrong.push(format!("cells {cells:?}, expected {lattice:?}"));
+    }
+    let values: Vec<f64> = cells
+        .iter()
+        .map(|c| f(f64::midpoint(c[0], c[1]), f64::midpoint(c[2], c[3])))
+        .collect();
+    let (zmin, zmax) = z.unwrap_or_else(|| {
+        (
+            values.iter().copied().fold(f64::INFINITY, f64::min),
+            values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        )
+    });
+    #[allow(clippy::cast_possible_truncation, reason = "clamped to 0 ..= 104")]
+    let band = |v: f64| {
+        if zmax > zmin {
+            ((v - zmin) / (zmax - zmin) * 105.0)
+                .floor()
+                .clamp(0.0, 104.0) as i64
+        } else {
+            0
+        }
+    };
+    let expected: Vec<Option<i64>> = values
+        .iter()
+        .map(|&v| Some(FILL | (257 + band(v))))
+        .collect();
+    let by_hand: Vec<Option<i64>> = hand.iter().map(|k| Some(FILL | (257 + k))).collect();
+    if words != expected || words != by_hand {
+        wrong.push(format!("words {words:?}, expected {expected:?}"));
+    }
+    wrong
+}
+
+/// Class 3 departures, density plots (§3, §9), ours checked (C0044), on
+/// giac's probes p9.cas:24-25 and p1.cas:22: one `GraphicCells[FILL | 256,
+/// "", cells, {}, words]` (giac's frame word, 1073742080, is in its answer
+/// too), the cells the lattice (`ceil(width/step)` per axis) in row-major
+/// order, each word `FILL | (257 + k)` with `k` the floor of `105 (v -
+/// zmin)/(zmax - zmin)` clamped to `0 .. 104` (0 when `zmax == zmin`), `v`
+/// the closed form at the cell's centre, `zmin .. zmax` the `z` given or
+/// our values' least and greatest. Hand-derived for `x + y` (centre values
+/// 0.5, 1, 1, 1.5): `k` 0, 52, 52, 104; with `z = 0 .. 4`: 13, 26, 26, 39.
+/// giac fills one polygon per band between its contour lines and adds a
+/// colour bar.
+#[test]
+fn density_departures() {
+    let rows: [DensityRow; 3] = [
+        (
+            "plotdensity(x+y,[x=0..1,y=0..1],xstep=0.5,ystep=0.5)",
+            [0.0, 1.0, 0.0, 1.0],
+            2,
+            None,
+            |x, y| x + y,
+            &[0, 52, 52, 104],
+        ),
+        (
+            "plotdensity(x+y,[x=0..1,y=0..1],z=0..4,xstep=0.5,ystep=0.5)",
+            [0.0, 1.0, 0.0, 1.0],
+            2,
+            Some((0.0, 4.0)),
+            |x, y| x + y,
+            &[13, 26, 26, 39],
+        ),
+        (
+            "plotdensity(x^2+y^2,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            [-1.0, 1.0, -1.0, 1.0],
+            2,
+            None,
+            |x, y| x * x + y * y,
+            &[0, 0, 0, 0],
+        ),
+    ];
+    let failures = rows.iter().map(|r| (r.0, density_row(r))).collect();
     report(failures);
 }

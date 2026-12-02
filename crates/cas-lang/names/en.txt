@@ -1037,6 +1037,9 @@ PlotInequation: plotinequation inequationplot
 ImfPlot: imfplot plotimf
 # Areas under a curve (CAS-725), Xcas's.
 PlotArea: plotarea areaplot
+# Contour and density plots (CAS-725), Xcas's.
+PlotContour: plotcontour contourplot DrwCtour
+PlotDensity: plotdensity densityplot
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black

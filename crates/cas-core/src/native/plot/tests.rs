@@ -2736,3 +2736,298 @@ fn area_nesting() {
     let g = eval(&ctx, "PlotArea[x, Equation[x, Range[0, 1]], 2]");
     assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
 }
+
+// Contour and density plots (CAS-725, CAS-DOC-63 §3).
+
+/// The legend of each item and whether its runs or cells are empty.
+fn contour_items(g: &Expr) -> Vec<(Symbol, i64, String, usize)> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items
+        .iter()
+        .map(|i| {
+            let head = i.head().and_then(Expr::as_symbol).expect("a head");
+            let args = i.args();
+            let attr = args[0].as_i64().expect("an attribute");
+            let legend = args[1].as_str().expect("a legend").to_owned();
+            let count = if head == Symbol::GRAPHIC_CURVE {
+                args[2].args().len()
+            } else {
+                assert!(args[2].args().is_empty() && args[4].args().is_empty());
+                args[3].args().len()
+            };
+            (head, attr, legend, count)
+        })
+        .collect()
+}
+
+/// `x^2 + y^2` on `[-1, 1]^2` at steps 0.5 (4 x 4 cells). Level `1/2`: a
+/// curve then its cells (56, legend `1/2`), its points on a lattice line
+/// and within a cell's diagonal of the circle. Default levels `0 .. 10`:
+/// only 0, 1 and 2 reach the window (0 at the origin and 2 at the corners,
+/// undecided cells without segments), in order; `color = red` gives 1.
+#[test]
+fn contour_shape() {
+    let ctx = Context::new();
+    let window = "List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+                  Equation[XStep, Power[2, -1]], Equation[YStep, Power[2, -1]]";
+    let f = "Plus[Power[x, 2], Power[y, 2]]";
+    let g = eval(
+        &ctx,
+        &format!("PlotContour[{f}, {window}, List[Power[2, -1]]]"),
+    );
+    let items = contour_items(&g);
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert_eq!(
+        (items[0].0, items[0].1, items[0].2.as_str()),
+        (Symbol::GRAPHIC_CURVE, 56, "1/2")
+    );
+    assert_eq!(
+        (items[1].0, items[1].1, items[1].2.as_str()),
+        (Symbol::GRAPHIC_CELLS, 56, "1/2")
+    );
+    let lattice = [-1.0, -0.5, 0.0, 0.5, 1.0];
+    let points: Vec<(f64, f64)> = runs(&g, 0).into_iter().flatten().collect();
+    assert!(points.len() >= 8, "{points:?}");
+    for &(x, y) in &points {
+        assert!(lattice.contains(&x) || lattice.contains(&y), "{x} {y}");
+        assert!(
+            (x.hypot(y) - 0.5_f64.sqrt()).abs() < 0.5 * 2.0_f64.sqrt(),
+            "{x} {y}"
+        );
+    }
+    let parts = graphic(&g).unwrap();
+    assert_eq!(parts.view.len(), 2);
+    assert_eq!(parts.view[0].args()[1], read("Range[-1, 1]"));
+    let g = eval(&ctx, &format!("PlotContour[{f}, {window}]"));
+    let items = contour_items(&g);
+    let legends: Vec<&str> = items.iter().map(|i| i.2.as_str()).collect();
+    assert_eq!(legends, ["0", "0", "1", "1", "2", "2"]);
+    let drawn: Vec<&str> = items
+        .iter()
+        .filter(|i| i.0 == Symbol::GRAPHIC_CURVE && i.3 > 0)
+        .map(|i| i.2.as_str())
+        .collect();
+    assert_eq!(drawn, ["1"]);
+    let g = eval(
+        &ctx,
+        &format!("PlotContour[{f}, {window}, List[1], Equation[Color, Red]]"),
+    );
+    assert_eq!(
+        kinds(&g),
+        [(Symbol::GRAPHIC_CURVE, 1), (Symbol::GRAPHIC_CELLS, 1)]
+    );
+}
+
+/// One quadtree for every level, one budget: `f = 0` at levels `0, 0`
+/// gives each level the cells `implicit_budget` gives one curve (27307,
+/// 5461 wide and 21846 narrow), where two curves of `plotimplicit` spend the
+/// budget one after the other.
+#[test]
+fn contour_budget() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotContour[0, x, y, List[0, 0], Equation[XStep, Times[10, Power[512, -1]]], \
+         Equation[YStep, Times[10, Power[128, -1]]]]",
+    );
+    let parts = graphic(&g).unwrap();
+    assert_eq!(parts.items.len(), 4);
+    for k in [1, 3] {
+        assert!(runs(&g, k - 1).is_empty());
+        let cells = rects(&parts.items[k].args()[3]);
+        assert_eq!(cells.len(), 27307);
+        let wide = cells
+            .iter()
+            .filter(|c| close(c[1] - c[0], 10.0 / 128.0))
+            .count();
+        assert_eq!(wide, 5461);
+    }
+}
+
+#[test]
+fn contour_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    refused(&ctx, "PlotContour[List[x, y]]", bad);
+    refused(&ctx, "PlotContour[x, x, y, 3]", bad);
+    refused(&ctx, "PlotContour[x, x, y, List[1], List[2]]", bad);
+    refused(&ctx, "PlotContour[x, x]", bad);
+    refused(&ctx, "PlotContour[x, List[1]]", bad);
+    refused(
+        &ctx,
+        "PlotContour[x, Equation[x, Range[1, 1]], y]",
+        "plot: empty range",
+    );
+    refused(
+        &ctx,
+        "PlotContour[x, x, y, List[]]",
+        "the level list is empty",
+    );
+    for level in ["I", "y", "List[1]", "Infinity"] {
+        refused(
+            &ctx,
+            &format!("PlotContour[x, x, y, List[1, {level}]]"),
+            "a level should be a real number",
+        );
+    }
+    let many: Vec<String> = (0..101).map(|k| k.to_string()).collect();
+    refused(
+        &ctx,
+        &format!("PlotContour[x, x, y, List[{}]]", many.join(", ")),
+        "too many levels (at most 100)",
+    );
+    refused(
+        &ctx,
+        "PlotContour[x, x, y, Equation[XStep, 0]]",
+        "xstep should be a nonzero real",
+    );
+}
+
+/// `x + y` on `[0, 1]^2` at steps 0.5: 4 cells in row-major order, centre
+/// values 0.5, 1, 1, 1.5 on `0.5 .. 1.5`: bands `floor((v - 0.5) * 105)`
+/// clamped to 104: 0, 52, 52, 104, words `FILL | (257 + k)`; with `z = 0
+/// .. 4`, `floor(v/4 * 105)`: 13, 26, 26, 39; one value: band 0. The item
+/// `GraphicCells[FILL | 256, "", cells, {}, words]`, the view the window.
+#[test]
+fn density_shape() {
+    let ctx = Context::new();
+    let window = "List[Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]], \
+                  Equation[XStep, Power[2, -1]], Equation[YStep, Power[2, -1]]";
+    let words = |g: &Expr| -> Vec<i64> {
+        let parts = graphic(g).unwrap();
+        parts.items[0].args()[4]
+            .args()
+            .iter()
+            .map(|w| w.as_i64().unwrap() - (1 << 30) - 257)
+            .collect()
+    };
+    let g = eval(&ctx, &format!("PlotDensity[Plus[x, y], {window}]"));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_CELLS, (1 << 30) + 256)]);
+    let parts = graphic(&g).unwrap();
+    let cells = &parts.items[0];
+    assert_eq!(cells.args()[1].as_str(), Some(""));
+    assert_eq!(
+        rects(&cells.args()[2]),
+        [
+            [0.0, 0.5, 0.0, 0.5],
+            [0.5, 1.0, 0.0, 0.5],
+            [0.0, 0.5, 0.5, 1.0],
+            [0.5, 1.0, 0.5, 1.0]
+        ]
+    );
+    assert!(cells.args()[3].args().is_empty());
+    assert_eq!(words(&g), [0, 52, 52, 104]);
+    assert_eq!(parts.view.len(), 2);
+    assert_eq!(parts.view[0].args()[1], read("Range[0, 1]"));
+    let g = eval(
+        &ctx,
+        &format!("PlotDensity[Plus[x, y], {window}, Equation[z, Range[0, 4]]]"),
+    );
+    assert_eq!(words(&g), [13, 26, 26, 39]);
+    let g = eval(&ctx, &format!("PlotDensity[3, {window}]"));
+    assert_eq!(words(&g), [0, 0, 0, 0]);
+    // 64 x 64 by default; `x` from band 0 to 104; `Sqrt[x]` not real left of
+    // 0 (32 columns omitted).
+    let g = eval(&ctx, "PlotDensity[x]");
+    let found = words(&g);
+    assert_eq!(found.len(), 4096);
+    assert_eq!((found[0], found[63]), (0, 104));
+    let g = eval(&ctx, "PlotDensity[Sqrt[x], x, y]");
+    assert_eq!(words(&g).len(), 2048);
+}
+
+#[test]
+fn density_refusals() {
+    let ctx = Context::new();
+    let bad = "plot: invalid argument";
+    refused(&ctx, "PlotDensity[List[x, y]]", bad);
+    refused(&ctx, "PlotDensity[x, x]", bad);
+    refused(&ctx, "PlotDensity[x, x, y, 3]", bad);
+    refused(&ctx, "PlotDensity[x, x, y, Equation[z, 3]]", bad);
+    refused(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[z, Range[0, 4]], Equation[w, Range[0, 4]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "PlotDensity[x, Equation[x, Range[1, 1]], y]",
+        "plot: empty range",
+    );
+    for z in ["Range[1, 0]", "Range[0, I]"] {
+        refused(
+            &ctx,
+            &format!("PlotDensity[x, x, y, Equation[z, {z}]]"),
+            "z should be an increasing range of reals",
+        );
+    }
+    refused(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[XStep, -1]]",
+        "xstep should be a positive real",
+    );
+    refused(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[YStep, 0]]",
+        "ystep should be a positive real",
+    );
+    refused(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[XStep, Power[10, -3]]]",
+        "too many cells (at most 16384)",
+    );
+    refused(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[XStep, Power[10, -9]]]",
+        "too many cells (at most 16384)",
+    );
+    // 128 x 128 is the most.
+    let g = eval(
+        &ctx,
+        "PlotDensity[x, x, y, Equation[XStep, Times[10, Power[128, -1]]], \
+         Equation[YStep, Times[10, Power[128, -1]]]]",
+    );
+    assert!(graphic(&g).is_some());
+}
+
+#[test]
+fn contour_density_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in ["PlotContour[Plus[x, y]]", "PlotDensity[Plus[x, y]]"] {
+        let e = read(input);
+        assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted), "{input}");
+    }
+    interrupt.reset();
+    let g = eval(
+        &ctx,
+        "PlotContour[Plus[x, y], Equation[XStep, 5], Equation[YStep, 5]]",
+    );
+    assert!(graphic(&g).is_some());
+}
+
+/// C0118: each nested 30 deep is refused at once at each level, under 2 s;
+/// at depth 1 a held head in `f` still answers.
+#[test]
+fn contour_density_nesting() {
+    let ctx = Context::new();
+    for head in ["PlotContour", "PlotDensity"] {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(
+            &ctx,
+            &format!("{head}[{head}[], x, y, Equation[XStep, 5], Equation[YStep, 5]]"),
+        );
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+}

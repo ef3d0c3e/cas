@@ -1368,6 +1368,22 @@ or `color=red`'s word with the fill bit) and legend (`%.3g` of the value: the ru
 call stays); class 2 `plotarea(1/3*x,x=0..1,3,trapezoid)` (giac's curves are two-point segments,
 p9.out:12; our polygon as giac's, our curves one run of 402 samples on giac's grid and on the line).
 
+The same file, T7's `plotcontour` and `plotdensity` (CAS-725, plot.cc:13785-14144, :1251-1356),
+probes p9.cas:19-25, p2.cas:11 and p1.cas:22, all class 3 (C0006). The decoder reads giac's
+unquoted level in a `pnt`'s third slot as its legend. `contour_curves` (p2.cas:11, p9.cas:22-23,
+`[-1, 1]`, steps 0.5): our levels drawn in order with giac's legends (`0.25`, `1`, `1/2`, `0`;
+`x + y = 3` leaves the window and is omitted), attributes 56, points of each closed-form level curve in one
+of its undecided cells or within one finest cell's diagonal of its segments. `contour_giac_points`
+(p9.cas:19-23, p2.cas:11): the levels giac draws are ours with segments, in order (default levels:
+giac `1 .. 10` on `-5 .. 5` and `1` on `[-1, 1]`; our level 0, and 2 on `[-1, 1]`, touch only a
+lattice corner, undecided cells and no segment), and giac's points of each level lie in that
+level's drawn cells widened by one cell. `density_departures` (p9.cas:24-25, p1.cas:22): our one
+`GraphicCells[FILL | 256, "", cells, {}, words]` (giac's frame word 1073742080 is in its answer),
+the cells the lattice in row-major order, each word `FILL | (257 + k)`, `k` the floor of
+`105 (v - zmin)/(zmax - zmin)` clamped to `0 .. 104`, `v` the closed form at the centre, also hand-derived (`x + y`: 0, 52,
+52, 104; `z = 0 .. 4`: 13, 26, 26, 39); giac's bands between its contour lines and colour bar are
+the departure.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

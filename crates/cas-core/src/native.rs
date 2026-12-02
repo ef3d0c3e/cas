@@ -212,6 +212,8 @@ static NATIVES: [Option<NativeFn>; builtin::COUNT] = {
         (Symbol::PLOT_INEQUATION, plot::plot_inequation),
         (Symbol::IMF_PLOT, plot::imf_plot),
         (Symbol::PLOT_AREA, plot::plot_area),
+        (Symbol::PLOT_CONTOUR, plot::plot_contour),
+        (Symbol::PLOT_DENSITY, plot::plot_density),
         (Symbol::SOUND_SECONDS, sound::sound_seconds),
         (Symbol::SAMPLE_RATE, sound::property),
         (Symbol::BIT_DEPTH, sound::property),
