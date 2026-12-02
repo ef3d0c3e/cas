@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-02T14:59:41.312Z
+# filed through: 2026-12-02T17:02:51.924Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -250,3 +250,9 @@ R246 | 2026-12-01 | open | superseded by R247 | Phase 2.6 Plotting I: the graphi
 R247 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | Phase 2.6's plan is installed and runs, as one phase of 11 tasks covering 86 giac entries: - T1: th… | .claude-state/journal/2026-12-01.md#201726-341r-claude-record
 R248 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | 2.6 is not split (11 tasks, under the split point of about 12). | .claude-state/journal/2026-12-01.md#201726-341r-claude-record
 R249 | 2026-12-01 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | The pixel-screen commands (set_pixel, draw_line, draw_rectangle, draw_circle, show_pixels, ClrGraph… | .claude-state/journal/2026-12-01.md#201726-341r-claude-record
+R250 | 2026-12-02 | finding | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | Phase 2.6's final gate is green on 9bb20400: CI 46922013114 (8 jobs) and Fuzz 46922013113 (59 jobs,… | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
+R251 | 2026-12-02 | finding | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | What 2.6 built, on design page CAS-DOC-63 (a Lific draft): - T3: inert `Graphic[command, view, item… | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
+R252 | 2026-12-02 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | T1 marked switch_axes and xyztrange out of gen 2, beyond R249's list, because they set Xcas's globa… | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
+R253 | 2026-12-02 | finding | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | lang_session INITED was about 435 s at T10 (R237 recorded about 372 s). | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
+R254 | 2026-12-02 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | 13 pre-2.6 fuzz targets have no row in fuzz/README.md -> a later cleanup (2.9) | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
+R255 | 2026-12-02 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | why the certified eigenvalue path gave up on [[0,4,-2],[-2,0,-2],[-2,-2,0]] (CAS-733 only fixed the… | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
