@@ -35,6 +35,8 @@
 //!   denominators, and the way back.
 //! - [`Language`]: the hook through which natives print and read the
 //!   surface language, which cas-lang installs in a [`Context`].
+//! - [`graphic`]: plots' graphics for clients (CAS-DOC-63 §6, §7): read
+//!   into plain `f64` data, and their commands rewritten for a new window.
 
 mod assume;
 mod attributes;
@@ -44,6 +46,7 @@ mod calculus;
 mod context;
 mod eval;
 mod expr;
+pub mod graphic;
 mod intern;
 mod language;
 mod native;

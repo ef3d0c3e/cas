@@ -1409,7 +1409,7 @@ pub(in crate::native) fn colormap(ev: &mut Eval<'_>, e: &Expr) -> Native {
 
 /// A line's dashes, `(w >> 22) & 7`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Line {
+pub enum Line {
     Solid,
     Dash,
     Dot,
@@ -1419,7 +1419,7 @@ pub(crate) enum Line {
 
 /// A line's cap, `(w >> 22) & 7` from 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Cap {
+pub enum Cap {
     Flat,
     Round,
     Square,
@@ -1427,7 +1427,7 @@ pub(crate) enum Cap {
 
 /// A point's mark, `(w >> 25) & 7`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mark {
+pub enum Mark {
     Cross,
     Rhombus,
     Plus,
@@ -1438,26 +1438,65 @@ pub(crate) enum Mark {
     Point,
 }
 
+impl Line {
+    /// The JSON word (CAS-DOC-63 §6).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Line::Solid => "solid",
+            Line::Dash => "dash",
+            Line::Dot => "dot",
+            Line::DashDot => "dashdot",
+            Line::DashDotDot => "dashdotdot",
+        }
+    }
+}
+
+impl Cap {
+    /// The JSON word (CAS-DOC-63 §6).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Cap::Flat => "flat",
+            Cap::Round => "round",
+            Cap::Square => "square",
+        }
+    }
+}
+
+impl Mark {
+    /// The JSON word (CAS-DOC-63 §6).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Mark::Cross => "cross",
+            Mark::Rhombus => "rhombus",
+            Mark::Plus => "plus",
+            Mark::Square => "square",
+            Mark::Invisible => "invisible",
+            Mark::Triangle => "triangle",
+            Mark::Star => "star",
+            Mark::Point => "point",
+        }
+    }
+}
+
 /// An attribute word decoded (dispatch.h:500-573, CAS-DOC-63 §6).
 #[derive(Clone, Debug, PartialEq)]
-#[allow(
-    dead_code,
-    reason = "serialised by the graphics task (T9, CAS-DOC-63 §6)"
-)]
-pub(crate) struct Style {
+pub struct Style {
     /// `"#rrggbb"` of the colour index in the low 16 bits.
-    pub(crate) color: String,
-    pub(crate) line_width: i64,
-    pub(crate) point_width: i64,
-    pub(crate) line: Line,
-    pub(crate) cap: Option<Cap>,
-    pub(crate) point: Mark,
-    pub(crate) fill: bool,
+    pub color: String,
+    pub line_width: i64,
+    pub point_width: i64,
+    pub line: Line,
+    pub cap: Option<Cap>,
+    pub point: Mark,
+    pub fill: bool,
     /// 1 unless filled, then `(7 - p)/7`, `p = (w >> 19) & 7`.
-    pub(crate) opacity: f64,
+    pub opacity: f64,
     /// 1 .. 4.
-    pub(crate) quadrant: i64,
-    pub(crate) hidden: bool,
+    pub quadrant: i64,
+    pub hidden: bool,
 }
 
 /// The attribute word `word` decoded: colour from its low 16 bits
@@ -1465,11 +1504,8 @@ pub(crate) struct Style {
 /// `((w >> 19) & 7) + 1`, line `(w >> 22) & 7` (5, 6, 7 solid with a flat,
 /// round, square cap), point `(w >> 25) & 7`, fill bit 30, quadrant
 /// `((w >> 28) & 3) + 1`, hidden name bit 31.
-#[allow(
-    dead_code,
-    reason = "serialised by the graphics task (T9, CAS-DOC-63 §6)"
-)]
-pub(crate) fn style(word: i64) -> Style {
+#[must_use]
+pub fn style(word: i64) -> Style {
     let bits = |shift: u32| (word >> shift) & 7;
     let [r, g, b] = index2rgb(word & 0xffff).unwrap_or([0; 3]);
     let (line, cap) = match bits(22) {

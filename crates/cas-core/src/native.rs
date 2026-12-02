@@ -57,7 +57,7 @@ mod orthogonal;
 mod parts;
 mod permutations;
 pub(crate) mod piecewise;
-mod plot;
+pub(crate) mod plot;
 mod polygamma;
 mod polynomial;
 mod polytools;

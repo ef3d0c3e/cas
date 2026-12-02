@@ -200,6 +200,34 @@ fn option(e: &Expr) -> bool {
     equation(e).is_some_and(|(lhs, _)| key(lhs).is_some())
 }
 
+/// The symbol of the option key `lhs` names (`xstep`, `gl_x`, …), read as
+/// [`read`] reads it (C0008).
+pub(crate) fn key_symbol(lhs: &Expr) -> Option<Symbol> {
+    KEYS.iter()
+        .find(|(s, name, _)| is(lhs, *s, name))
+        .map(|k| k.0)
+}
+
+/// A list [`read`] reads as its elements: option equations only.
+pub(crate) fn option_list(a: &Expr) -> bool {
+    is_list(a) && !a.args().is_empty() && a.args().iter().all(option)
+}
+
+/// Whether [`read`] takes the argument `a` as an option, without
+/// evaluating anything (the re-sampling of `crate::graphic`).
+pub(crate) fn is_option(a: &Expr) -> bool {
+    option_list(a)
+        || option(a)
+        || is(a, Symbol::UNFACTORED, "unfactored")
+        || matches!(value(a), Some((_, true)))
+}
+
+/// `e` as an attribute value: an integer, a word, or a sum or product of
+/// them, in `0 .. 2^32`.
+pub(crate) fn attribute_value(e: &Expr) -> Option<i64> {
+    value(e).map(|v| v.0)
+}
+
 /// The value of an attribute word.
 fn word(s: Symbol) -> Option<i64> {
     WORDS.iter().find(|w| w.0 == s).map(|w| w.1)

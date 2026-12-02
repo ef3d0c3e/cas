@@ -104,7 +104,7 @@ use crate::symbol::Symbol;
 use crate::trace::Warning;
 
 mod area;
-mod colour;
+pub(crate) mod colour;
 mod contour;
 mod density;
 mod field;
@@ -112,7 +112,7 @@ mod imf;
 mod implicit;
 mod lines;
 mod ode;
-mod options;
+pub(crate) mod options;
 mod param;
 mod proba;
 #[cfg(test)]
@@ -174,28 +174,20 @@ const JUMPS: [Symbol; 7] = [
     Symbol::HEAVISIDE_THETA,
 ];
 
-/// A well-formed graphic's parts, borrowed.
+/// A well-formed graphic's parts, borrowed ([`crate::graphic`] decodes them).
 #[derive(Clone, Copy, Debug)]
-#[allow(
-    dead_code,
-    reason = "the reader of graphics for the tasks that follow (CAS-DOC-63 §1)"
-)]
-pub(in crate::native) struct GraphicRef<'a> {
+pub(crate) struct GraphicRef<'a> {
     /// The kept command.
-    pub(in crate::native) command: &'a Expr,
+    pub(crate) command: &'a Expr,
     /// The view's option equations.
-    pub(in crate::native) view: &'a [Expr],
+    pub(crate) view: &'a [Expr],
     /// The primitives.
-    pub(in crate::native) items: &'a [Expr],
+    pub(crate) items: &'a [Expr],
 }
 
 /// `Graphic[command, view, items]` when well formed: `view` and `items`
 /// lists.
-#[allow(
-    dead_code,
-    reason = "the reader of graphics for the tasks that follow (CAS-DOC-63 §1)"
-)]
-pub(in crate::native) fn graphic(e: &Expr) -> Option<GraphicRef<'_>> {
+pub(crate) fn graphic(e: &Expr) -> Option<GraphicRef<'_>> {
     if e.head().and_then(Expr::as_symbol) != Some(Symbol::GRAPHIC) {
         return None;
     }
@@ -545,7 +537,7 @@ fn curve_runs(
 }
 
 /// A double as an exact ball.
-fn double(x: f64) -> Expr {
+pub(crate) fn double(x: f64) -> Expr {
     Float::from_f64(x).map_or_else(
         || Expr::from(Symbol::INDETERMINATE),
         |f| Expr::from(Ball::exact(f)),
