@@ -102,10 +102,14 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 use crate::trace::Warning;
 
+mod lines;
 mod param;
 #[cfg(test)]
 mod tests;
 
+pub(super) use lines::{
+    dot_paper, grid_paper, line, line_horz, line_paper, line_vert, plot_seq, triangle_paper,
+};
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 
 type Native = Result<Option<Expr>, EvalError>;
@@ -395,6 +399,14 @@ fn nested(e: &Expr) -> bool {
             Symbol::PLOT_POLAR,
             Symbol::PLOT_LIST,
             Symbol::BEZIER,
+            Symbol::PLOT_SEQ,
+            Symbol::LINE,
+            Symbol::LINE_HORZ,
+            Symbol::LINE_VERT,
+            Symbol::DOT_PAPER,
+            Symbol::GRID_PAPER,
+            Symbol::LINE_PAPER,
+            Symbol::TRIANGLE_PAPER,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))
@@ -442,27 +454,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     };
     let mut items = Vec::with_capacity(curves);
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
-        // The enclosures: 4 per sample on average, and 64 more, per curve.
-        let mut budget = ENCLOSURES_PER_SAMPLE * curve.len() + ENCLOSURES_SPARE;
-        let height = height.1 - height.0;
-        let splits = splits(ev, f, &r.var, curve, height, &mut budget, Part::Real)?;
-        let mut runs = Vec::new();
-        let mut run = Vec::new();
-        for (i, p) in curve.iter().enumerate() {
-            let Some(y) = &p.y else {
-                if !run.is_empty() {
-                    runs.push(list(std::mem::take(&mut run)));
-                }
-                continue;
-            };
-            run.push(point_expr(p.x, y, inverse));
-            if splits[i] {
-                runs.push(list(std::mem::take(&mut run)));
-            }
-        }
-        if !run.is_empty() {
-            runs.push(list(run));
-        }
+        let runs = curve_runs(ev, f, &r.var, curve, height.1 - height.0, inverse)?;
         let attr = COLOUR + i64::try_from(k).unwrap_or(i64::MAX - COLOUR);
         items.push(Expr::call(
             Symbol::GRAPHIC_CURVE,
@@ -487,6 +479,39 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
         Symbol::GRAPHIC,
         [e.clone(), view, list(items)],
     )))
+}
+
+/// The runs of `f`'s samples `curve`: a dropped sample ends one, as does a
+/// break of the enclosure rule under the view's `height`.
+fn curve_runs(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    curve: &[Point],
+    height: f64,
+    inverse: bool,
+) -> Result<Vec<Expr>, EvalError> {
+    // The enclosures: 4 per sample on average, and 64 more, per curve.
+    let mut budget = ENCLOSURES_PER_SAMPLE * curve.len() + ENCLOSURES_SPARE;
+    let splits = splits(ev, f, var, curve, height, &mut budget, Part::Real)?;
+    let mut runs = Vec::new();
+    let mut run = Vec::new();
+    for (i, p) in curve.iter().enumerate() {
+        let Some(y) = &p.y else {
+            if !run.is_empty() {
+                runs.push(list(std::mem::take(&mut run)));
+            }
+            continue;
+        };
+        run.push(point_expr(p.x, y, inverse));
+        if splits[i] {
+            runs.push(list(std::mem::take(&mut run)));
+        }
+    }
+    if !run.is_empty() {
+        runs.push(list(run));
+    }
+    Ok(runs)
 }
 
 /// A double as an exact ball.

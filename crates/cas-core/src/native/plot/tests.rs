@@ -630,3 +630,310 @@ fn param_nesting() {
     assert_eq!(found.unwrap().head(), e.head());
     assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
 }
+
+// Lines, papers and recurrence plots (CAS-722).
+
+/// Each item's head and attribute word.
+fn kinds(g: &Expr) -> Vec<(Symbol, i64)> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items
+        .iter()
+        .map(|i| {
+            let head = i.head().and_then(Expr::as_symbol).expect("a head");
+            (head, i.args()[0].as_i64().expect("an attribute"))
+        })
+        .collect()
+}
+
+/// An item's points, from its third argument on.
+fn item_points(g: &Expr, k: usize) -> Vec<(f64, f64)> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items[k].args()[2..].iter().map(parts).collect()
+}
+
+/// The view's `gl_x` and `gl_y` ends.
+fn view(g: &Expr) -> ((f64, f64), (f64, f64)) {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    let side = |k: usize| {
+        let r = g.view[k].args()[1].args();
+        (parts(&r[0]).0, parts(&r[1]).0)
+    };
+    (side(0), side(1))
+}
+
+fn near(p: (f64, f64), q: (f64, f64)) -> bool {
+    close(p.0, q.0) && close(p.1, q.1)
+}
+
+/// `Line`, `LineHorz`, `LineVert` (giac's answers, proto/plot/p4.out,
+/// p5.out): their item and view; other arguments refused.
+#[test]
+fn lines() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "Line[-1, -2, 1, 2]");
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_SEGMENT, 56)]);
+    let found = item_points(&g, 0);
+    assert!(near(found[0], (-1.0, -2.0)) && near(found[1], (1.0, 2.0)));
+    let (x, y) = view(&g);
+    assert!(near(x, (-1.1, 1.1)) && near(y, (-2.2, 2.2)), "{x:?} {y:?}");
+    let (x, y) = view(&eval(&ctx, "Line[1, 1, 1, 1]"));
+    assert!(near(x, (0.0, 2.0)) && near(y, (0.0, 2.0)), "{x:?} {y:?}");
+    let g = eval(&ctx, "LineHorz[-1]");
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_LINE, 56)]);
+    let found = item_points(&g, 0);
+    assert!(near(found[0], (0.0, -1.0)) && near(found[1], (1.0, -1.0)));
+    let (x, y) = view(&g);
+    assert!(near(x, (-5.0, 5.0)) && near(y, (-6.0, 4.0)), "{x:?} {y:?}");
+    let found = item_points(&eval(&ctx, "LineHorz[Power[2, -1]]"), 0);
+    assert!(near(found[0], (0.0, 0.5)) && near(found[1], (1.0, 0.5)));
+    let g = eval(&ctx, "LineVert[2]");
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_LINE, 56)]);
+    let found = item_points(&g, 0);
+    assert!(near(found[0], (2.0, 0.0)) && near(found[1], (2.0, 1.0)));
+    let (x, y) = view(&g);
+    assert!(near(x, (-3.0, 7.0)) && near(y, (-5.0, 5.0)), "{x:?} {y:?}");
+    for input in [
+        "Line[0, 1]",
+        "Line[Equation[y, Plus[Times[2, x], 1]]]",
+        "Line[0, 0, 1, 1, c]",
+        "Line[0, 0, 1, x]",
+    ] {
+        refused(&ctx, input, "four reals");
+    }
+    for input in ["LineHorz[x]", "LineHorz[1, c]", "LineVert[]"] {
+        refused(&ctx, input, "one real");
+    }
+}
+
+/// The segments and points of a paper, its attribute words.
+fn counts(g: &Expr) -> (usize, usize, Vec<i64>) {
+    let k = kinds(g);
+    let segments = k.iter().filter(|i| i.0 == Symbol::GRAPHIC_SEGMENT).count();
+    let points = k.iter().filter(|i| i.0 == Symbol::GRAPHIC_POINT).count();
+    let mut attrs: Vec<i64> = k.iter().map(|i| i.1).collect();
+    attrs.dedup();
+    (segments, points, attrs)
+}
+
+/// giac's papers (proto/plot/p4.out, p5.out, p6.out): their items' kinds
+/// and counts, order and duplicates kept. The dots at `pi/2` sit at
+/// `y/tan(pi/2)` (giac's own `pi` puts them at 5.4e-15 per unit of `y`).
+#[test]
+fn papers() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "DotPaper[1, Times[Pi, Power[2, -1]], 1, Equation[x, Range[0, 2]], Equation[y, Range[0, 2]]]",
+    );
+    assert_eq!(counts(&g), (4, 6, vec![235_405_368]));
+    let dots: Vec<(f64, f64)> = (4..10).map(|k| item_points(&g, k)[0]).collect();
+    let want = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (0.0, 2.0),
+        (1.0, 2.0),
+    ];
+    for (p, q) in dots.iter().zip(want) {
+        assert!((p.0 - q.0).abs() < 1e-12 && close(p.1, q.1), "{dots:?}");
+    }
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 2.0)) && near(y, (0.0, 2.0)), "{x:?} {y:?}");
+    let g = eval(
+        &ctx,
+        "DotPaper[1, Times[Pi, Power[3, -1]], 1, Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]]",
+    );
+    assert_eq!(counts(&g), (4, 2, vec![235_405_368]));
+    assert!(near(item_points(&g, 5)[0], (0.577_350_269_189_625_8, 1.0)));
+    let g = eval(&ctx, "DotPaper[]");
+    assert_eq!(counts(&g), (4, 420, vec![235_405_368]));
+    assert!(near(item_points(&g, 5)[0], (-4.5, -5.0)));
+    let third = "1, Times[Pi, Power[3, -1]], Times[Sqrt[3], Power[2, -1]], \
+                 Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]";
+    let g = eval(&ctx, &format!("GridPaper[{third}]"));
+    assert_eq!(counts(&g), (12, 0, vec![56]));
+    let horizontal = item_points(&g, 1);
+    assert!(near(horizontal[0], (-1.0, -0.133_974_596_215_561_4)));
+    let g = eval(&ctx, &format!("TrianglePaper[{third}]"));
+    assert_eq!(counts(&g), (20, 0, vec![56]));
+    let g = eval(
+        &ctx,
+        "GridPaper[Power[2, -1], Times[3, Pi, Power[4, -1]], Power[2, -1], \
+         Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]]",
+    );
+    assert_eq!(counts(&g), (12, 0, vec![56]));
+    let g = eval(
+        &ctx,
+        "LinePaper[Power[2, -1], Times[Pi, Power[2, -1]], \
+         Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]]",
+    );
+    assert_eq!(counts(&g), (7, 0, vec![56]));
+    for (k, x) in [(4, 0.0), (5, 0.5), (6, 1.0)] {
+        let found = item_points(&g, k);
+        assert!(
+            near(found[0], (x, 0.0)) && near(found[1], (x, 1.0)),
+            "{found:?}"
+        );
+    }
+}
+
+/// The angle mod `pi` near 0 refused (giac: `line_paper(1, pi)`), zero
+/// steps, extra arguments, more than 40000 items.
+#[test]
+fn paper_refusals() {
+    let ctx = Context::new();
+    for (input, why) in [
+        ("LinePaper[1, Pi]", "multiple of pi"),
+        ("GridPaper[1, 0]", "multiple of pi"),
+        ("TrianglePaper[1, Times[-2, Pi]]", "multiple of pi"),
+        ("DotPaper[0]", "nonzero"),
+        ("DotPaper[1, 1, 0]", "nonzero"),
+        ("GridPaper[1, 1, 1, c]", "invalid argument"),
+        ("GridPaper[Equation[z, Range[0, 1]]]", "invalid argument"),
+        ("GridPaper[Equation[x, Range[1, 0]]]", "empty range"),
+        (
+            "LinePaper[Power[10, -3], Times[Pi, Power[2, -1]], Equation[x, Range[0, 100]]]",
+            "too many items",
+        ),
+        (
+            "DotPaper[Power[10, -3], Times[Pi, Power[2, -1]], Power[10, -3]]",
+            "too many items",
+        ),
+    ] {
+        refused(&ctx, input, why);
+    }
+}
+
+/// `plotseq` (proto/plot/p5.out, p6.out): the curve, the diagonal, the
+/// cobweb from `u0 + i*Y0` and the arrow back to `Y0`, giac's attribute
+/// words; `cos` from 0: `u1 = 1`, `u2 = cos 1`, the default window the
+/// iterates' hull widened by 10%, `Y0 = 0` inside it.
+#[test]
+fn plot_seq() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotSeq[Cos[x], x, 0, 3]");
+    assert_eq!(
+        kinds(&g),
+        [
+            (Symbol::GRAPHIC_CURVE, 56),
+            (Symbol::GRAPHIC_LINE, 56),
+            (Symbol::GRAPHIC_CURVE, 248),
+            (Symbol::GRAPHIC_VECTOR, 4_194_552),
+        ]
+    );
+    let (c1, c2) = (1.0_f64.cos(), 1.0_f64.cos().cos());
+    let web = &runs(&g, 2)[0];
+    let want = [
+        (0.0, 0.0),
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (1.0, c1),
+        (c1, c1),
+        (c1, c2),
+        (c2, c2),
+    ];
+    assert_eq!(web.len(), want.len(), "{web:?}");
+    for (p, q) in web.iter().zip(want) {
+        assert!(near(*p, q), "{web:?}");
+    }
+    let arrow = item_points(&g, 3);
+    assert!(
+        near(arrow[0], (c2, c2)) && near(arrow[1], (c2, 0.0)),
+        "{arrow:?}"
+    );
+    let diagonal = item_points(&g, 1);
+    assert!(near(diagonal[0], (-0.1, -0.1)) && near(diagonal[1], (1.1, 1.1)));
+    let (x, y) = view(&g);
+    assert!(near(x, (-0.1, 1.1)), "{x:?}");
+    assert!(y.0 <= 0.0 && y.1 >= 1.0, "{y:?}");
+    let curve = points(&g);
+    assert!(close(curve[0].0, -0.1) && close(curve[curve.len() - 1].0, 1.1));
+    // The same with `x = u0` and the default count.
+    let g = eval(&ctx, "PlotSeq[Cos[x], Equation[x, 0]]");
+    assert_eq!(runs(&g, 2)[0].len(), 21);
+    // giac's window for `x^2` from 2, 3 iterations: -23.4 .. 281.4.
+    let (x, _) = view(&eval(&ctx, "PlotSeq[Power[x, 2], Equation[x, 2], 3]"));
+    assert!(near(x, (-23.4, 281.4)), "{x:?}");
+}
+
+/// `Y0`: 0 when the window holds 0 inside, else its lower end; a reversed
+/// window swapped.
+#[test]
+fn plot_seq_y0() {
+    let ctx = Context::new();
+    for input in [
+        "PlotSeq[Times[x, Power[2, -1]], Equation[x, List[1, -1, 2]], 2]",
+        "PlotSeq[Times[x, Power[2, -1]], Equation[x, List[1, 2, -1]], 2]",
+    ] {
+        let g = eval(&ctx, input);
+        let web = &runs(&g, 2)[0];
+        let want = [
+            (1.0, 0.0),
+            (1.0, 0.5),
+            (0.5, 0.5),
+            (0.5, 0.25),
+            (0.25, 0.25),
+        ];
+        assert_eq!(web.len(), want.len(), "{web:?}");
+        for (p, q) in web.iter().zip(want) {
+            assert!(near(*p, q), "{web:?}");
+        }
+        let arrow = item_points(&g, 3);
+        assert!(near(arrow[1], (0.25, 0.0)), "{arrow:?}");
+        let (x, _) = view(&g);
+        assert!(near(x, (-1.0, 2.0)), "{x:?}");
+    }
+    let g = eval(
+        &ctx,
+        "PlotSeq[Times[x, Power[2, -1]], Equation[x, List[1, Power[5, -1], 2]], 1]",
+    );
+    assert!(near(runs(&g, 2)[0][0], (1.0, 0.2)));
+    assert!(near(item_points(&g, 3)[1], (0.5, 0.2)));
+}
+
+#[test]
+fn plot_seq_refusals() {
+    let ctx = Context::new();
+    for (input, why) in [
+        ("PlotSeq[Log[x], 0]", "bad iteration"),
+        ("PlotSeq[Sqrt[x], -1, 2]", "bad iteration"),
+        ("PlotSeq[Cos[x], x, 0, Power[2, -1]]", "invalid argument"),
+        ("PlotSeq[Cos[x], 0, 10001]", "at most 10000"),
+        ("PlotSeq[Cos[x], x]", "invalid argument"),
+        ("PlotSeq[Cos[x], Equation[x, List[0, 1, 1]]]", "empty range"),
+        ("PlotSeq[Cos[x], 0, 3, 4, 5]", "invalid argument"),
+    ] {
+        refused(&ctx, input, why);
+    }
+}
+
+/// The interrupt's error, never a partial graphic.
+#[test]
+fn plot_seq_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    let e = read("PlotSeq[Cos[x], 0]");
+    assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted));
+    interrupt.reset();
+    assert!(graphic(&ctx.eval(&e).unwrap()).is_some());
+}
+
+/// C0118: a `plotseq` nested 30 deep is refused at once at each level,
+/// under 2 s.
+#[test]
+fn plot_seq_nesting() {
+    let mut text = String::from("x");
+    for _ in 0..30 {
+        text = format!("PlotSeq[{text}]");
+    }
+    let ctx = Context::new();
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+}

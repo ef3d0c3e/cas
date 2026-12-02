@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 755] = [
+const BUILTINS: [&str; 763] = [
     "Plus",
     "Times",
     "Power",
@@ -862,6 +862,15 @@ const BUILTINS: [&str; 755] = [
     "PlotList",
     "Bezier",
     "TStep",
+    // Lines, papers and recurrence plots (CAS-722).
+    "PlotSeq",
+    "Line",
+    "LineHorz",
+    "LineVert",
+    "DotPaper",
+    "GridPaper",
+    "LinePaper",
+    "TrianglePaper",
 ];
 
 /// Builtins that apply something to parts, only in the expression

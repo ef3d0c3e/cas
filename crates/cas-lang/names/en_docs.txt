@@ -1678,6 +1678,14 @@ ex: dot([1,2],[3,4])
 ex: dot([3,2,4],[3,2,4])
 ex: dot([[1,2],[3,4]],[[3,2],[4,5]])
 
+[DotPaper]
+giac: dot_paper
+sig: Real(ux),Real(uy),Real(t)
+doc: Draws in the rectangle [xmin..xmax]*[ymin..ymax], the vertices of the grid formed by the lines y=n*uy and the lines x=u*ux at an angle of t!=0 with the horizontal.
+ex: dot_paper(1,pi/3,sqrt(3)/2)
+ex: dot_paper(1,pi/3,sqrt(3)/2,x=-1..4,y=-2..2)
+ex: dot_paper(0.5,3*pi/4,0.5)
+
 [DrawInv]
 giac: DrawInv
 sig: Expr,[Var]
@@ -2553,6 +2561,14 @@ giac: gramschmidt
 sig: Basis(B),ScalarProd(Sp)
 doc: Returns an orthonormal basis of E with basis B for the scalar product Sp.
 ex: gramschmidt([1,1+x],(p,q)->integrate(p*q,x,-1,1))
+
+[GridPaper]
+giac: grid_paper
+sig: Real(ux),Real(t),Real(uy),[x=xmin..xmax,y=ymin..ymax]
+doc: Draws in the rectangle [xmin..xmax]*[ymin..ymax], the lines of the grid formed by the lines y=n*uy and the lines x=n*ux at of angle t!=0 from the horizontal.
+ex: grid_paper(1,pi/3,sqrt(3)/2)
+ex: grid_paper(1,pi/3,sqrt(3)/2,x=-1..4,y=-2..2)
+ex: grid_paper(0.5,3*pi/4,0.5)
 
 [GroebnerBasis]
 giac: gbasis
@@ -3734,6 +3750,34 @@ sig: Real(a),Real(b),[Int(n)]
 doc: linspace(a,b,n) creates a list of n elements at regular intervals between a and b, by default n=100 (compatibility with scilab).
 ex: linspace(0,1,11)
 
+[Line]
+giac: Line
+sig: Expr(a),Expr(b),Expr(c),Expr(d)
+doc: Draws the segment [a+i*b,c+i*d].
+ex: Line(-1,-2,1,2)
+
+[LineHorz]
+giac: LineHorz
+sig: Expr(a)
+doc: Draws the horizontal line y=a.
+see: Line LineVert
+ex: LineHorz(-1)
+
+[LinePaper]
+giac: line_paper
+sig: Real(ux),Real(t),[x=xmin..xmax,y=ymin..ymax]
+doc: Draws in the rectangle [xmin..xmax]*[ymin..ymax], the lines x=n*ux at an angle of t!=0 from the horizontal.
+ex: line_paper(0.4,pi/3)
+ex: line_paper(0.4,pi/3,x=-1..4,y=-2..2)
+ex: line_paper(0.5,3*pi/4)
+
+[LineVert]
+giac: LineVert
+sig: Expr(a)
+doc: Draws the vertical line x=a.
+see: Line LineHorz
+ex: LineVert(2)
+
 [LinearInterpolate]
 giac: linear_interpolate
 sig: Mtrx,xmin,xmax,xstep
@@ -4767,6 +4811,15 @@ see: PlotParam PlotFunc
 ex: plotpolar(sin(2*x),x,0,pi)
 ex: plotpolar(sin(2*x),x,0,pi,tstep=0.1)
 
+[PlotSeq]
+giac: plotseq seqplot graphe_suite
+sig: Expr(f(Var)),Var=[a,xm,xM],Intg(p)
+doc: For seeing the pth terms of the sequence u(0)=a,u(n)=f(u(n-1)).
+see: SeqSolve RSolve
+ex: plotseq(sqrt(2+x),6.0,5)
+ex: plotseq(sqrt(2+t),t=6,5)
+ex: plotseq(sqrt(2+x),x=[6,1,7],5,affichage=epaisseur_ligne_2)
+
 [PoissonCDF]
 giac: poisson_cdf
 sig: Real(mu),Real(x)
@@ -5180,7 +5233,7 @@ ex: iquorem(25+12*i,5+7*i)
 giac: rsolve
 sig: (Expr or LstExpr),(Var or LstVar),(InitVal or LstInitVal)
 doc: Gives the value of a recurrent sequence or of a system of recurrent sequences.
-see: SeqSolve
+see: SeqSolve PlotSeq
 ex: rsolve(u(n+1)=2*u(n)+n,u(n),u(0)=1)
 ex: rsolve(u(n+1)=2*u(n)+n,u(n),u(1)^2=1)
 ex: rsolve(u(n+1)=(u(n)-1)/(u(n)-2),u(n),u(0)=4)
@@ -5857,7 +5910,7 @@ ex: semi_augment([[68,-21],[56,59],[1,2]],[[68,-21],[56,59]])
 giac: seqsolve
 sig: (Expr or LstExpr),(Var or LstVar),(InitVal or LstInitVal)
 doc: Gives the value of a recurrent sequence (u_{n+1}=f(u_n) or u_{n+k}=f(u_n,u_{n+1}...u_{n+k-1})) or of a system of recurrent sequences.
-see: RSolve
+see: RSolve PlotSeq
 ex: seqsolve(2x+n,[x,n],1)
 ex: seqsolve(2x+n*3^n,[x,n],1)
 ex: seqsolve(x+y,[x,y,n],[1,1])
@@ -6556,6 +6609,15 @@ ex: plotarea(x^2,x=0..1,5,right_rectangle)
 ex: plotarea(x^2,x=0..1,5,left_rectangle)
 ex: area(x^2,x=0..1,5,middle_point)
 ex: area(x^2,x=0..1,5,trapezoid)
+
+[TrianglePaper]
+giac: triangle_paper
+sig: Real(ux),Real(t),Real(uy),[x=xmin..xmax,y=ymin..ymax]
+doc: Draws in the rectangle [xmin..xmax]*[ymin..ymax], the lines of the grid formed by the lines y=n*uy, the lines, the lines x=n*ux at an angle of t!=0, and the lines ux*y+uy*x=n*ux*uy.
+ex: triangle_paper(1,pi/3,sqrt(3)/2)
+ex: triangle_paper(1,pi/3,sqrt(3)/2,x=-1..4,y=-2..2)
+ex: papier_triangule(1,pi/3,sqrt(3)/2,x=-2..6,y=-4*sqrt(3)..4*sqrt(3))
+ex: triangle_paper(0.5,3*pi/4,0.5)
 
 [TriangleWindow]
 giac: triangle_window

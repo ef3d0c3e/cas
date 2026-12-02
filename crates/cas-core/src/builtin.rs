@@ -212,6 +212,15 @@ builtins! {
     PLOT_LIST = "PlotList" [PROTECTED];
     BEZIER = "Bezier" [PROTECTED];
     T_STEP = "TStep" [PROTECTED];
+    // Lines, papers and recurrence plots (CAS-722).
+    PLOT_SEQ = "PlotSeq" [PROTECTED];
+    LINE = "Line" [PROTECTED];
+    LINE_HORZ = "LineHorz" [PROTECTED];
+    LINE_VERT = "LineVert" [PROTECTED];
+    DOT_PAPER = "DotPaper" [PROTECTED];
+    GRID_PAPER = "GridPaper" [PROTECTED];
+    LINE_PAPER = "LinePaper" [PROTECTED];
+    TRIANGLE_PAPER = "TrianglePaper" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];

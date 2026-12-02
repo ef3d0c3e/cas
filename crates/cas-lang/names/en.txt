@@ -1018,6 +1018,15 @@ PlotPolar: plotpolar polarplot DrawPol
 PlotList: plotlist listplot
 Bezier: bezier
 TStep: tstep
+# Lines, papers and recurrence plots (CAS-722), Xcas's.
+PlotSeq: plotseq seqplot
+Line: Line
+LineHorz: LineHorz
+LineVert: LineVert
+DotPaper: dot_paper
+GridPaper: grid_paper
+LinePaper: line_paper
+TrianglePaper: triangle_paper
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ
