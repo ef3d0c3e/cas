@@ -162,3 +162,5 @@ C0158 | Wide math in WebKitGTK: inline KaTeX wrap fallback, left-align, KaTeX 0.
 C0159 | A rustdoc line starting with > is a quote: clippy doc_lazy_continuation | clippy,rustdoc,doc,lint | 2026-12-01 | 2.6/T2 | T2 878066de CAS-720
 C0160 | giac plot oracle: forms that ignore steps, uniform defaults, one pnt per run | giac,plot,oracle,probe,decoder | 2026-12-01 | 2.6/T3 | T3.c1 43d6b928, T3.c2 0f6f08be
 C0161 | Curve breaks from ball enclosures: unevaluated jump heads, inward-shrunk hull, depth-first shrink test | plot,ball,interval,enclosure,breaks,sampling | 2026-12-01 | 2.6/T3 | T3.c4 af46566c, T3.c5 1119f98e, CI 46736967277 46739915761
+C0162 | giac parametric plots: tstep kept, n+1 samples; list vs complex forms; per-coordinate breaks | giac,plot,parametric,tstep,oracle,breaks | 2026-12-02 | 2.6/T4 | T4.c1 67e9f0ad, probes p5 p6
+C0163 | giac paper commands: f64 loops whose item counts flip with 1 ulp; port quirks | giac,plot,paper,oracle,f64,ulp | 2026-12-02 | 2.6/T4 | T4.c2 9680cfae
