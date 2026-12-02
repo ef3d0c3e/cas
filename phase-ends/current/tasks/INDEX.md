@@ -4,3 +4,4 @@ T1 | done | Plotting module, its design page CAS-DOC-63 and the phase's tickets 
 T2 | done | Integrate's DiracDelta and piecewise paths refuse nested integrals before evaluating them (R157) | - | tasks/T2.md | logs/T2.md | R2.6-004
 T3 | done | the graphic object, its sampler, plot/plotfunc/DrawInv, the plot oracle and the plot fuzz target | - | tasks/T3.md | logs/T3.md | R2.6-001
 T4 | done | the curve commands: plotparam, plotpolar, plotlist, plotseq, bezier, the line and paper commands, plotwav and plotspectrum | - | tasks/T4.md | logs/T4.md | -
+T5 | done | display and attribute options for every 2D command: colours, line and point styles, widths, legend, filled, view settings | - | tasks/T5.md | logs/T5.md | -
