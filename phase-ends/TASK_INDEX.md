@@ -146,3 +146,14 @@
 2.5 | T11 | done | poly_integrate fuzz timeout: fix the latent cas-poly slowdown under a new ticket | - | phase-2.5/tasks/T11.md | phase-2.5/logs/T11.md | -
 2.5 | T14 | done | T9 review fixes: colouring in shots, left-aligned and wrapped results; 2.8 tickets for the rest | - | phase-2.5/tasks/T14.md | phase-2.5/logs/T14.md | -
 2.5 | T15 | done | final gate again: CI and Fuzz green after the review fixes and T11, lang_session re-merged to m3 | - | phase-2.5/tasks/T15.md | phase-2.5/logs/T15.md | -
+2.6 | T1 | done | Plotting module, its design page CAS-DOC-63 and the phase's tickets | - | phase-2.6/tasks/T1.md | phase-2.6/logs/T1.md | R2.6-007,R2.6-008,R2.6-009,R2.6-010,R2.6-011
+2.6 | T2 | done | Integrate's DiracDelta and piecewise paths refuse nested integrals before evaluating them (R157) | - | phase-2.6/tasks/T2.md | phase-2.6/logs/T2.md | R2.6-004
+2.6 | T3 | done | the graphic object, its sampler, plot/plotfunc/DrawInv, the plot oracle and the plot fuzz target | - | phase-2.6/tasks/T3.md | phase-2.6/logs/T3.md | R2.6-001
+2.6 | T4 | done | the curve commands: plotparam, plotpolar, plotlist, plotseq, bezier, the line and paper commands, plotwav and plotspectrum | - | phase-2.6/tasks/T4.md | phase-2.6/logs/T4.md | -
+2.6 | T5 | done | display and attribute options for every 2D command: colours, line and point styles, widths, legend, filled, view settings | - | phase-2.6/tasks/T5.md | phase-2.6/logs/T5.md | -
+2.6 | T6 | done | plotimplicit and plotinequation by interval subdivision | - | phase-2.6/tasks/T6.md | phase-2.6/logs/T6.md | -
+2.6 | T7 | done | plotcontour, plotdensity and plotarea | - | phase-2.6/tasks/T7.md | phase-2.6/logs/T7.md | -
+2.6 | T8 | done | plotfield, plotode and the remaining 2D commands the page builds | - | phase-2.6/tasks/T8.md | phase-2.6/logs/T8.md | -
+2.6 | T9 | done | graphics on the wire: the graphic's JSON in cas/run and the cas/plot re-sample request | - | phase-2.6/tasks/T9.md | phase-2.6/logs/T9.md | R2.6-003,R2.5-002,R2.4-002
+2.6 | T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.6/tasks/T10.md | phase-2.6/logs/T10.md | -
+2.6 | T11 | done | phase cleanup | - | phase-2.6/tasks/T11.md | phase-2.6/logs/T11.md | -
