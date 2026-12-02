@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 763] = [
+const BUILTINS: [&str; 766] = [
     "Plus",
     "Times",
     "Power",
@@ -871,6 +871,9 @@ const BUILTINS: [&str; 763] = [
     "GridPaper",
     "LinePaper",
     "TrianglePaper",
+    "PlotWav",
+    "PlotSpectrum",
+    "Axes",
 ];
 
 /// Builtins that apply something to parts, only in the expression

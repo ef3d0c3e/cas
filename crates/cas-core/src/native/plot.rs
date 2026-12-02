@@ -106,11 +106,13 @@ mod lines;
 mod param;
 #[cfg(test)]
 mod tests;
+mod wav;
 
 pub(super) use lines::{
     dot_paper, grid_paper, line, line_horz, line_paper, line_vert, plot_seq, triangle_paper,
 };
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
+pub(super) use wav::{plot_spectrum, plot_wav};
 
 type Native = Result<Option<Expr>, EvalError>;
 
@@ -407,6 +409,8 @@ fn nested(e: &Expr) -> bool {
             Symbol::GRID_PAPER,
             Symbol::LINE_PAPER,
             Symbol::TRIANGLE_PAPER,
+            Symbol::PLOT_WAV,
+            Symbol::PLOT_SPECTRUM,
         ]
         .into_iter()
         .any(|h| holds_nested(e, h))

@@ -217,8 +217,17 @@ pub(in crate::native) fn stereo2mono(ev: &mut Eval<'_>, e: &Expr) -> Native {
     }) else {
         return warn(ev, e, BAD_SOUND);
     };
+    Ok(Some(answer(Clip {
+        rate: c.rate,
+        depth: c.depth,
+        channels: vec![mono(&c)],
+    })))
+}
+
+/// The codes of `c`'s channels mixed down to one (giac's `to_mono`).
+pub(in crate::native) fn mono(c: &Clip) -> Vec<i64> {
     let nc = double(count(c.channels.len()));
-    let mono = (0..c.len())
+    (0..c.len())
         .map(|i| {
             let tot = c
                 .channels
@@ -226,12 +235,7 @@ pub(in crate::native) fn stereo2mono(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 .fold(0.0, |tot, ch| tot + decode(c.depth, ch[i]));
             encode(c.depth, tot / nc)
         })
-        .collect();
-    Ok(Some(answer(Clip {
-        rate: c.rate,
-        depth: c.depth,
-        channels: vec![mono],
-    })))
+        .collect()
 }
 
 /// One clip of a mixdown and its parameters, in samples.

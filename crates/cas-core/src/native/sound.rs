@@ -72,7 +72,7 @@ use crate::trace::Warning;
 mod edits;
 mod resample;
 
-pub(super) use edits::{mixdown, set_channel_data, splice, stereo2mono};
+pub(super) use edits::{mixdown, mono, set_channel_data, splice, stereo2mono};
 pub(super) use resample::resample;
 
 type Native = Result<Option<Expr>, EvalError>;

@@ -79,7 +79,7 @@ const ARROW: i64 = 4_194_552;
 const MAX_ITERATIONS: u64 = 10000;
 
 /// `x + i*y` as an exact complex ball, when both are finite.
-fn z(x: f64, y: f64) -> Option<Expr> {
+pub(super) fn z(x: f64, y: f64) -> Option<Expr> {
     if !x.is_finite() || !y.is_finite() {
         return None;
     }
@@ -88,7 +88,7 @@ fn z(x: f64, y: f64) -> Option<Expr> {
 }
 
 /// `head[attr, "", points…]`.
-fn item(head: Symbol, attr: i64, points: Vec<Expr>) -> Expr {
+pub(super) fn item(head: Symbol, attr: i64, points: Vec<Expr>) -> Expr {
     let mut args = vec![Expr::from(attr), Expr::string("")];
     args.extend(points);
     Expr::call(head, args)

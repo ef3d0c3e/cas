@@ -194,6 +194,8 @@ static NATIVES: [Option<NativeFn>; builtin::COUNT] = {
         (Symbol::GRID_PAPER, plot::grid_paper),
         (Symbol::LINE_PAPER, plot::line_paper),
         (Symbol::TRIANGLE_PAPER, plot::triangle_paper),
+        (Symbol::PLOT_WAV, plot::plot_wav),
+        (Symbol::PLOT_SPECTRUM, plot::plot_spectrum),
         (Symbol::SOUND_SECONDS, sound::sound_seconds),
         (Symbol::SAMPLE_RATE, sound::property),
         (Symbol::BIT_DEPTH, sound::property),

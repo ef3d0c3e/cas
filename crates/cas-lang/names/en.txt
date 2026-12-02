@@ -1027,6 +1027,10 @@ DotPaper: dot_paper
 GridPaper: grid_paper
 LinePaper: line_paper
 TrianglePaper: triangle_paper
+# Sound clip plots (CAS-722), Xcas's.
+PlotWav: plotwav
+PlotSpectrum: plotspectrum
+Axes: axes
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ

@@ -937,3 +937,399 @@ fn plot_seq_nesting() {
     assert_eq!(found.unwrap().head(), e.head());
     assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
 }
+
+// Sound clip plots (CAS-722).
+
+/// `createwav([0, 0.5, 1, -0.5], samplerate = 4)` as giac encodes it (the
+/// peak at −1 dBFS: codes 14602, 29204), the stereo pair with `[1, 0, 0,
+/// 1]`, and the six samples `[0, 0.5, 1, -0.5, 0, 0.25]` (p5.cas, p6.cas).
+const MONO: &str = "SoundClip[4, 16, List[0, 14602, 29204, -14602]]";
+const STEREO: &str = "SoundClip[4, 16, List[0, 14602, 29204, -14602], List[29204, 0, 0, 29204]]";
+const SIX: &str = "SoundClip[4, 16, List[0, 14602, 29204, -14602, 0, 7301]]";
+
+/// The sample of a 16-bit code.
+fn s16(k: i32) -> f64 {
+    f64::from(k) / 32768.0
+}
+
+/// The view's `axes` value.
+fn axes(g: &Expr) -> i64 {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    let [lhs, rhs] = g.view[2].args() else {
+        panic!("not an equation: {:?}", g.view[2]);
+    };
+    assert_eq!(lhs.as_symbol(), Some(Symbol::AXES));
+    rhs.as_i64().expect("an integer")
+}
+
+/// The vertices of the `k`-th item, a polygon.
+fn vertices(g: &Expr, k: usize) -> Vec<(f64, f64)> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items[k].args()[2].args().iter().map(parts).collect()
+}
+
+fn all_near(found: &[(f64, f64)], expected: &[(f64, f64)]) -> bool {
+    found.len() == expected.len() && found.iter().zip(expected).all(|(p, q)| near(*p, *q))
+}
+
+/// A sawtooth of `n` 16-bit codes `1000·(7k mod 20) − 9500` at `sr` Hz.
+fn saw(n: usize, sr: u32) -> String {
+    let codes: Vec<String> = (0_i64..)
+        .take(n)
+        .map(|k| (1000 * ((k * 7) % 20) - 9500).to_string())
+        .collect();
+    format!("SoundClip[{sr}, 16, List[{}]]", codes.join(", "))
+}
+
+/// giac's mono `plotwav` (p5.out): one curve, samples at `k/4` s, view
+/// `0 .. 1` by `-1 .. 1`, `axes = 3`.
+#[test]
+fn wav_mono() {
+    let ctx = Context::new();
+    let g = eval(&ctx, &format!("PlotWav[{MONO}]"));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_CURVE, 216)]);
+    let expected = [
+        (0.0, 0.0),
+        (0.25, s16(14602)),
+        (0.5, s16(29204)),
+        (0.75, s16(-14602)),
+    ];
+    let found = runs(&g, 0);
+    assert_eq!(found.len(), 1);
+    assert!(all_near(&found[0], &expected), "{found:?}");
+    assert!(near(expected[1], (0.25, 0.445_617_675_781)));
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 1.0)) && near(y, (-1.0, 1.0)), "{x:?} {y:?}");
+    assert_eq!(axes(&g), 3);
+}
+
+/// giac's stereo `plotwav` (p5.out): left at `y + 1`, the separator, right
+/// at `y - 1`, the labels; view `-2 .. 2`, `axes = 4`.
+#[test]
+fn wav_stereo() {
+    let ctx = Context::new();
+    let g = eval(&ctx, &format!("PlotWav[{STEREO}]"));
+    assert_eq!(
+        kinds(&g),
+        [
+            (Symbol::GRAPHIC_CURVE, 216),
+            (Symbol::GRAPHIC_SEGMENT, 4_194_349),
+            (Symbol::GRAPHIC_CURVE, 216),
+            (Symbol::GRAPHIC_TEXT, 1_040_187_392),
+            (Symbol::GRAPHIC_TEXT, 1_040_187_392),
+        ]
+    );
+    let left = [
+        (0.0, 1.0),
+        (0.25, 1.0 + s16(14602)),
+        (0.5, 1.0 + s16(29204)),
+        (0.75, 1.0 + s16(-14602)),
+    ];
+    assert!(all_near(&runs(&g, 0)[0], &left));
+    assert!(all_near(&item_points(&g, 1), &[(0.0, 0.0), (1.0, 0.0)]));
+    let right = [
+        (0.0, s16(29204) - 1.0),
+        (0.25, -1.0),
+        (0.5, -1.0),
+        (0.75, s16(29204) - 1.0),
+    ];
+    assert!(all_near(&runs(&g, 2)[0], &right));
+    assert!(near(right[0], (0.0, -0.108_764_648_438)));
+    let items = graphic(&g).unwrap().items;
+    for (k, text, at) in [(3, "L", 1.95), (4, "R", -0.05)] {
+        assert_eq!(items[k].args()[1], Expr::string(text));
+        assert!(near(parts(&items[k].args()[2]), (0.0, at)));
+    }
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 1.0)) && near(y, (-2.0, 2.0)), "{x:?} {y:?}");
+    assert_eq!(axes(&g), 4);
+}
+
+/// `range = [a, b]` in samples and `range = a .. b` in seconds (p5.out).
+#[test]
+fn wav_ranges() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        &format!("PlotWav[{SIX}, Equation[range, List[1, 3]]]"),
+    );
+    let expected = [(0.25, s16(14602)), (0.5, s16(29204))];
+    assert!(all_near(&runs(&g, 0)[0], &expected));
+    let (x, y) = view(&g);
+    assert!(near(x, (0.25, 0.75)) && near(y, (-1.0, 1.0)), "{x:?} {y:?}");
+    let g = eval(
+        &ctx,
+        &format!("PlotWav[{SIX}, Equation[range, Range[0.25, 1.0]]]"),
+    );
+    let expected = [(0.25, s16(14602)), (0.5, s16(29204)), (0.75, s16(-14602))];
+    assert!(all_near(&runs(&g, 0)[0], &expected));
+    let (x, _) = view(&g);
+    assert!(near(x, (0.25, 1.0)), "{x:?}");
+}
+
+/// `tstep = 0.5` over 1.5 s: 3 columns of 2 samples, longer than the
+/// width, so one envelope polygon per channel: the columns' maxima left
+/// to right, then their minima right to left.
+#[test]
+fn wav_envelope() {
+    let ctx = Context::new();
+    let g = eval(&ctx, &format!("PlotWav[{SIX}, Equation[TStep, 0.5]]"));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_040)]);
+    let expected = [
+        (0.0, s16(14602)),
+        (0.5, s16(29204)),
+        (1.0, s16(7301)),
+        (1.0, 0.0),
+        (0.5, s16(-14602)),
+        (0.0, 0.0),
+    ];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 1.5)) && near(y, (-1.0, 1.0)), "{x:?} {y:?}");
+    let g = eval(&ctx, &format!("PlotWav[{STEREO}, Equation[TStep, 0.5]]"));
+    assert_eq!(
+        kinds(&g),
+        [
+            (Symbol::GRAPHIC_POLYGON, 1_073_742_040),
+            (Symbol::GRAPHIC_SEGMENT, 4_194_349),
+            (Symbol::GRAPHIC_POLYGON, 1_073_742_040),
+            (Symbol::GRAPHIC_TEXT, 1_040_187_392),
+            (Symbol::GRAPHIC_TEXT, 1_040_187_392),
+        ]
+    );
+    let expected = [
+        (0.0, 1.0 + s16(14602)),
+        (0.5, 1.0 + s16(29204)),
+        (0.5, 1.0 + s16(-14602)),
+        (0.0, 1.0),
+    ];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    // The default width: 600 samples in 500 columns.
+    let g = eval(&ctx, &format!("PlotWav[{}]", saw(600, 1000)));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_040)]);
+    assert_eq!(vertices(&g, 0).len(), 1000);
+}
+
+/// Bad ranges, steps and arguments, and more than 40000 points.
+#[test]
+fn wav_refusals() {
+    let ctx = Context::new();
+    for (option, why) in [
+        ("Equation[range, List[3, 1]]", "plotwav: empty range"),
+        ("Equation[range, List[10, 20]]", "plotwav: empty range"),
+        (
+            "Equation[range, Range[1.0, 0.25]]",
+            "plotwav: invalid range",
+        ),
+        ("Equation[range, List[1]]", "plotwav: invalid range"),
+        ("Equation[range, List[0.5, 1]]", "plotwav: invalid range"),
+        (
+            "Equation[TStep, 0]",
+            "plotwav: tstep should be a positive real",
+        ),
+        (
+            "Equation[TStep, -1]",
+            "plotwav: tstep should be a positive real",
+        ),
+        ("Equation[Color, 1]", "plotwav: invalid argument"),
+        ("x", "plotwav: invalid argument"),
+    ] {
+        refused(&ctx, &format!("PlotWav[{SIX}, {option}]"), why);
+    }
+    refused(
+        &ctx,
+        "PlotWav[List[1, 2]]",
+        "plotwav: expected an audio clip",
+    );
+    refused(&ctx, "PlotWav[]", "plotwav: expected an audio clip");
+    // 40001 points (one sample a column), then 2·25000 envelope points.
+    let zeros = |n: usize| vec!["0"; n].join(", ");
+    let clip = format!("SoundClip[1, 16, List[{}]]", zeros(40001));
+    refused(
+        &ctx,
+        &format!("PlotWav[{clip}, Equation[TStep, 0.5]]"),
+        "too many points",
+    );
+    let clip = format!("SoundClip[1, 16, List[{}]]", zeros(50000));
+    refused(
+        &ctx,
+        &format!("PlotWav[{clip}, Equation[TStep, 2]]"),
+        "too many points",
+    );
+}
+
+/// giac's short spectra (p5.out, p6.out): the DFT's power over `len²`,
+/// one polygon a bin, view `0 .. sr/2` by `0 .. 1.07·max`; stereo mixed
+/// as `stereo2mono`.
+#[test]
+fn spectrum_short() {
+    let ctx = Context::new();
+    let g = eval(&ctx, &format!("PlotSpectrum[{MONO}]"));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_043); 2]);
+    let h = 0.049_643_778_242_170_81;
+    let expected = [(0.0, 0.0), (1.0, 0.0), (1.0, h), (0.0, h)];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let h = 0.099_287_556_484_341_64;
+    let expected = [(1.0, 0.0), (2.0, 0.0), (2.0, h), (1.0, h)];
+    assert!(
+        all_near(&vertices(&g, 1), &expected),
+        "{:?}",
+        vertices(&g, 1)
+    );
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 2.0)), "{x:?}");
+    assert!(near(y, (0.0, 0.106_237_685_438_245_55)), "{y:?}");
+    assert_eq!(axes(&g), 4);
+    let g = eval(&ctx, &format!("PlotSpectrum[{STEREO}]"));
+    assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_043)]);
+    let h = 0.111_698_501_044_884_32;
+    let expected = [(0.0, 0.0), (1.0, 0.0), (1.0, h), (0.0, h)];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let (_, y) = view(&g);
+    assert!(near(y, (0.0, 0.119_517_396_118_026_24)), "{y:?}");
+    // A sawtooth of 1000 samples: its 9 harmonics of 50 Hz.
+    let g = eval(&ctx, &format!("PlotSpectrum[{}]", saw(1000, 1000)));
+    assert_eq!(kinds(&g).len(), 9);
+    let h = 0.001_129_657_029_248_583;
+    let expected = [(50.0, 0.0), (51.0, 0.0), (51.0, h), (50.0, h)];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 500.0)), "{x:?}");
+    assert!(near(y, (0.0, 0.010_180_263_841_127_96)), "{y:?}");
+}
+
+/// The STFT path (`len ≥ 2·bins`; values from a Python model of giac's
+/// `_plotspectrum` and `stft`, which reproduces p6.out): 2048 samples in
+/// 512 bins (`len = 1024`, `d = 1000/1024`), then `bins = 256`.
+#[test]
+fn spectrum_long() {
+    let ctx = Context::new();
+    let clip = saw(2048, 1000);
+    let g = eval(&ctx, &format!("PlotSpectrum[{clip}]"));
+    let found = kinds(&g);
+    assert_eq!(found.len(), 25);
+    assert!(
+        found
+            .iter()
+            .all(|k| *k == (Symbol::GRAPHIC_POLYGON, 1_073_742_043))
+    );
+    let (a, d, h) = (48.828_125, 0.976_562_5, 9.783_451_979_378_506e-6);
+    let expected = [(a, 0.0), (a + d, 0.0), (a + d, h), (a, h)];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let (x, y) = view(&g);
+    assert!(near(x, (0.0, 500.0)), "{x:?}");
+    assert!(near(y, (0.0, 0.003_267_324_679_616_962)), "{y:?}");
+    let g = eval(&ctx, &format!("PlotSpectrum[{clip}, Equation[Bins, 256]]"));
+    assert_eq!(kinds(&g).len(), 25);
+    let (a, d, h) = (48.828_125, 1.953_125, 0.000_237_423_553_081_019_39);
+    let expected = [(a, 0.0), (a + d, 0.0), (a + d, h), (a, h)];
+    assert!(
+        all_near(&vertices(&g, 0), &expected),
+        "{:?}",
+        vertices(&g, 0)
+    );
+    let (_, y) = view(&g);
+    assert!(near(y, (0.0, 0.004_150_702_578_795_073)), "{y:?}");
+}
+
+/// The band `[lo, hi]` and `frequencies = lo .. hi` agree (p6.out); the
+/// view is the band.
+#[test]
+fn spectrum_band() {
+    let ctx = Context::new();
+    let clip = saw(1000, 1000);
+    for option in ["List[10, 100]", "Equation[Frequencies, Range[10, 100]]"] {
+        let g = eval(&ctx, &format!("PlotSpectrum[{clip}, {option}]"));
+        assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_043)]);
+        let h = 0.001_129_657_029_248_583;
+        let expected = [(50.0, 0.0), (51.0, 0.0), (51.0, h), (50.0, h)];
+        assert!(all_near(&vertices(&g, 0), &expected), "{option}");
+        let (x, y) = view(&g);
+        assert!(near(x, (10.0, 100.0)), "{x:?}");
+        assert!(near(y, (0.0, 0.001_208_733_021_295_984)), "{y:?}");
+    }
+}
+
+/// Bad bands, bin counts and arguments; more than 40000 items (a silent
+/// clip: every node at the threshold 0, 65536 of them).
+#[test]
+fn spectrum_refusals() {
+    let ctx = Context::new();
+    for (option, why) in [
+        ("Equation[Bins, 3]", "invalid bin count"),
+        ("Equation[Bins, 1]", "invalid bin count"),
+        ("Equation[Bins, x]", "invalid bin count"),
+        (
+            "Equation[Frequencies, Range[1.5, 2]]",
+            "invalid frequency range spec",
+        ),
+        ("List[1, 2, 3]", "invalid frequency range spec"),
+        ("List[2, 5]", "plotspectrum: invalid frequency range"),
+        (
+            "Equation[Frequencies, Range[2, 1]]",
+            "plotspectrum: invalid frequency range",
+        ),
+        ("Equation[Color, 1]", "plotspectrum: invalid argument"),
+    ] {
+        refused(&ctx, &format!("PlotSpectrum[{MONO}, {option}]"), why);
+    }
+    refused(&ctx, "PlotSpectrum[]", "plotspectrum: too few arguments");
+    refused(
+        &ctx,
+        "PlotSpectrum[List[1]]",
+        "plotspectrum: expected an audio clip",
+    );
+    let zeros = vec!["0"; 131_072].join(", ");
+    refused(
+        &ctx,
+        &format!("PlotSpectrum[SoundClip[262144, 16, List[{zeros}]], Equation[Bins, 65536]]"),
+        "too many points or items",
+    );
+}
+
+/// The interrupt's error, never a partial graphic.
+#[test]
+fn wav_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    let clip = saw(2048, 1000);
+    for input in [
+        format!("PlotWav[{MONO}]"),
+        format!("PlotSpectrum[{MONO}]"),
+        format!("PlotSpectrum[{clip}]"),
+    ] {
+        assert_eq!(
+            ctx.eval(&read(&input)),
+            Err(EvalError::Interrupted),
+            "{input}"
+        );
+    }
+    interrupt.reset();
+    assert!(graphic(&ctx.eval(&read(&format!("PlotSpectrum[{MONO}]"))).unwrap()).is_some());
+}

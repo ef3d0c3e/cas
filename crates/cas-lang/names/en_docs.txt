@@ -378,6 +378,13 @@ ex: avgRC(f(x),x,h)
 ex: avgRC(x^2,x,0.1)
 ex: avgRC(x^2,x)
 
+[Axes]
+giac: axes
+sig: Opt
+doc: Global option (Maple compatibility) of a graphic command to put or not the axes.
+ex: axes=0;segment(0,point(1,1))
+ex: axes=1;segment(0,point(1,1),epaisseur=5)
+
 [BSpline]
 giac: bspline
 sig: Lst(c),[x[=Lst(t)||a..b],Intg(p)]
@@ -4819,6 +4826,23 @@ see: SeqSolve RSolve
 ex: plotseq(sqrt(2+x),6.0,5)
 ex: plotseq(sqrt(2+t),t=6,5)
 ex: plotseq(sqrt(2+x),x=[6,1,7],5,affichage=epaisseur_ligne_2)
+
+[PlotSpectrum]
+giac: plotspectrum
+sig: Audio(clip),[range=a..b]
+doc: Plots the power spectrum of an audio clip (on the specified frequency range).
+see: PlotWav
+ex: plotspectrum(readwav("/some/file"))
+ex: plotspectrum(readwav("/some/file"),range=100..1000)
+
+[PlotWav]
+giac: plotwav
+sig: Audio(clip),[range=a..b]
+doc: Plots the waveform of an audio clip (optionally at the specified range).
+see: PlotSpectrum
+ex: plotwav(readwav("/some/file"))
+ex: plotwav(readwav("/some/file"),range=1.0..2.5) // range in seconds
+ex: plotwav(readwav("/some/file"),range=[10000,22000]) // range in samples
 
 [PoissonCDF]
 giac: poisson_cdf

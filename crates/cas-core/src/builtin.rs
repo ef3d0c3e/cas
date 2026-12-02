@@ -221,6 +221,10 @@ builtins! {
     GRID_PAPER = "GridPaper" [PROTECTED];
     LINE_PAPER = "LinePaper" [PROTECTED];
     TRIANGLE_PAPER = "TrianglePaper" [PROTECTED];
+    // Sound clip plots (CAS-722).
+    PLOT_WAV = "PlotWav" [PROTECTED];
+    PLOT_SPECTRUM = "PlotSpectrum" [PROTECTED];
+    AXES = "Axes" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];
