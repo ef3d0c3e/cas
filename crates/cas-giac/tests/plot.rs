@@ -3157,7 +3157,8 @@ fn left(input: &str) -> Vec<String> {
 
 /// Departures of `plotfield`, ours checked (C0044). Class 6 `y'=x*y`
 /// (p10.out:14: giac reads the difference `y' - x*y` again and draws `q =
-/// -x*y`): ours `q = x*y`. Class 5 trailing ranges after `[x, y]` (p1.out:16:
+/// -x*y`): ours `q = x*y`, written `yp=x*y` (our reader lexes no `y'`;
+/// any equation's right side is the field). Class 5 trailing ranges after `[x, y]` (p1.out:16:
 /// giac ignores them and draws `-5 .. 5`): ours on `[-1, 1]²`. `plotode =
 /// [0, 1]` (p10.out:16): the vectors as giac's, our curve on `e^(x²/2)`
 /// over `-1 .. 1` by 100 steps (giac's curve is its own, attribute 0).
@@ -3169,7 +3170,7 @@ fn plot_field_departures() {
     let mut failures = Vec::new();
     for (input, f) in [
         (
-            "plotfield(y'=x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            "plotfield(yp=x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
             (|x, y| (1.0, x * y)) as fn(f64, f64) -> (f64, f64),
         ),
         (

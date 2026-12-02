@@ -3071,7 +3071,9 @@ fn field_shape() {
     assert_eq!(field_vectors(&g)[1], (56, (-1.0, 0.0), (-0.5, -0.5)));
     let g = eval(
         &ctx,
-        &format!("PlotField[Times[x, y], {square}, Equation[XStep, 1], Equation[YStep, 0.5]]"),
+        &format!(
+            "PlotField[Times[x, y], {square}, Equation[XStep, 1], Equation[YStep, Power[2, -1]]]"
+        ),
     );
     let v = field_vectors(&g);
     assert_eq!(v.len(), 15);
@@ -3207,11 +3209,9 @@ fn ode_shape() {
         }
     };
     let exp = |xs: &[f64]| xs.iter().map(|&x| (x, x.exp())).collect::<Vec<_>>();
-    let input =
-        "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[0, 1]], Equation[TStep, 0.5]]";
+    let input = "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[0, 1]], Equation[TStep, Power[2, -1]]]";
     close(&ode_run(&ctx, input), &exp(&[0.0, 0.5, 1.0]), input);
-    let input =
-        "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[-1, 1]], Equation[TStep, 0.25]]";
+    let input = "PlotOde[y, List[x, y], List[0, 1], Equation[x, Range[-1, 1]], Equation[TStep, Power[4, -1]]]";
     let xs: Vec<f64> = (0..9).map(|k| -1.0 + f64::from(k) * 0.25).collect();
     close(&ode_run(&ctx, input), &exp(&xs), input);
     let input = "PlotOde[y, List[x, y], List[2, 1], Equation[x, Range[0, 1]], Equation[NStep, 2]]";
@@ -3220,13 +3220,13 @@ fn ode_shape() {
         .map(|&x: &f64| (x, (x - 2.0).exp()))
         .collect();
     close(&ode_run(&ctx, input), &want, input);
-    let input = "PlotOde[Times[-1, y], List[x, y], List[0, 1], Equation[x, Range[0, 2]], Equation[TStep, 0.5]]";
+    let input = "PlotOde[Times[-1, y], List[x, y], List[0, 1], Equation[x, Range[0, 2]], Equation[TStep, Power[2, -1]]]";
     let want: Vec<(f64, f64)> = (0..5)
         .map(|k| f64::from(k) * 0.5)
         .map(|x| (x, (-x).exp()))
         .collect();
     close(&ode_run(&ctx, input), &want, input);
-    let input = "PlotOde[List[Times[-1, y], x], List[t, x, y], List[0, 1, 0], Equation[t, Range[0, 1]], Equation[TStep, 0.5]]";
+    let input = "PlotOde[List[Times[-1, y], x], List[t, x, y], List[0, 1, 0], Equation[t, Range[0, 1]], Equation[TStep, Power[2, -1]]]";
     let want: Vec<(f64, f64)> = [0.0, 0.5, 1.0_f64]
         .iter()
         .map(|t| (t.cos(), t.sin()))
@@ -3295,7 +3295,7 @@ fn ode_refusals() {
 #[test]
 fn ode_blow_up() {
     let ctx = Context::new();
-    let input = "PlotOde[Power[y, 2], List[x, y], List[0, 1], Equation[x, Range[0, 1.6]], Equation[NStep, 2]]";
+    let input = "PlotOde[Power[y, 2], List[x, y], List[0, 1], Equation[x, Range[0, Times[8, Power[5, -1]]]], Equation[NStep, 2]]";
     let (found, report) = ctx.eval_with(&read(input), &EvalOptions::default());
     let g = found.unwrap();
     let r = runs(&g, 0);
@@ -3444,7 +3444,10 @@ fn proba_shape() {
     let items = proba_items(&g);
     assert!(near(items[2].3[0], (0.5, 0.866_025_403_784)), "{items:?}");
     assert_eq!(proba_view(&g, 1), (-0.5, 1.0));
-    let g = eval(&ctx, "PlotProba[List[List[0.5, 0.5], List[0.25, 0.75]]]");
+    let g = eval(
+        &ctx,
+        "PlotProba[List[List[N[Power[2, -1]], N[Power[2, -1]]], List[N[Power[4, -1]], N[Times[3, Power[4, -1]]]]]]",
+    );
     assert_eq!(
         proba_words(&g),
         proba_want(&[
@@ -3531,7 +3534,7 @@ fn proba_forms() {
     let g = eval(&ctx, &format!("PlotProba[{m}, Equation[Color, Red]]"));
     let w: Vec<i64> = proba_items(&g).iter().map(|i| i.1).collect();
     assert_eq!(w, [536_870_912, 805_306_403, 35, 0]);
-    let g = eval(&ctx, "PlotProba[List[List[0.0, 1.0], List[1.0, 0.0]]]");
+    let g = eval(&ctx, "PlotProba[List[List[0, N[1]], List[N[1], 0]]]");
     assert_eq!(proba_items(&g)[2].2, "1.0");
     let eight: Vec<String> = (0..8)
         .map(|i| {

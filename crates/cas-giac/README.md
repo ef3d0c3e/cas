@@ -1391,7 +1391,7 @@ p10.cas:8-10, 12, 13, 15 (as `fieldplot`), 17, 18 by the decoder: one `vector` p
 `p` and `q` are finite reals (giac's grid in `f64`: `xstep`, `ystep`, `nstep`, the default 15 x 15,
 `normalize`, `1/x` skipping `x = 0`), attribute (`color=red` 1) and both ends. Departures, ours
 checked only (C0044), by `plot_field_departures`: class 6 `plotfield(y'=x*y,…)` (giac reads the
-difference again and draws `q = -x*y`, p10.out:14; ours `q = x*y`); class 5
+difference again and draws `q = -x*y`, p10.out:14; ours `q = x*y`, written `yp=x*y` as our reader lexes no `y'`); class 5
 `plotfield(x*y,[x,y],…,x=-1..1,y=-1..1)` (giac ignores the trailing ranges, p1.out:16; ours on
 `[-1, 1]²`); `plotode=[0,1]` (p10.out:16: the vectors as giac's, our curve on `e^(x²/2)` over
 `-1 .. 1` by 100 steps, attribute 56 where giac's is 0); `plotfield(-y,x,[…])` (giac "Invalid
