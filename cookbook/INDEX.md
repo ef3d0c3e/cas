@@ -171,3 +171,6 @@ C0167 | Eval fuzz: verify multiplies a native's budget; exact GramSchmidt swell 
 C0168 | giac plotarea: misc.cc source, methods, %.3g legend, printed polygon forms | giac,plot,oracle,plotarea,decoder | 2026-12-02 | 2.6/T7 | T7.c1 a9fcbfa8
 C0169 | Many contour levels from one interval quadtree: level ranges per cell, shared corners | plot,lattice,contour,interval,quadtree,budget | 2026-12-02 | 2.6/T7 | T7.c2 4f7548e2
 C0170 | Trace::verify re-runs sampling natives: make plot steps formal (holds_plot), not smaller budgets | fuzz,timeout,verify,trace,plot,budget | 2026-12-02 | 2.6/T7 | T7.c3 7dfb6796 CAS-732
+C0171 | giac plotfield and plotode: grid, scaling, quirks | giac,plot,oracle,plotfield,plotode | 2026-12-02 | 26/T8 | T8.c1 giac source + probes
+C0172 | giac plotproba: layout, words, column-sum order | giac,plot,oracle,plotproba,markov | 2026-12-02 | 26/T8 | T8.c2 giac source + probes
+C0173 | Step budget per call, not per segment, for integrators in samplers | fuzz,timeout,ode,plot,budget,ndsolve | 2026-12-02 | 26/T8 | T8.c3 CAS-726 plot fuzz timeout

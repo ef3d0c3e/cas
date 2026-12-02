@@ -3307,7 +3307,8 @@ fn ode_blow_up() {
 /// `y′ = x + y` from `(-2, -2)` grows like `e^(1.6 t)`, so `sin(cos(x))`
 /// oscillates ever faster and each segment took more Taylor steps (about
 /// 32000 in all, 87 s in the fuzz build). The call's `STEP_BUDGET` ends the
-/// curve, warned, the backward run kept, under 2 s.
+/// curve, warned, the backward run kept. The bound guards the 87 s case:
+/// CI's test job took 3.6 s at 512 steps (run 46878084775), 0.76 s locally.
 #[test]
 fn field_ode_step_budget() {
     let ctx = Context::new();
@@ -3315,7 +3316,7 @@ fn field_ode_step_budget() {
     let start = std::time::Instant::now();
     let (found, report) = ctx.eval_with(&read(input), &EvalOptions::default());
     let elapsed = start.elapsed();
-    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    assert!(elapsed.as_secs_f64() < 10.0, "{elapsed:?}"); // was 2.0
     let g = found.unwrap();
     let last = graphic(&g).expect("a graphic").items.len() - 1;
     let r = runs(&g, last);
