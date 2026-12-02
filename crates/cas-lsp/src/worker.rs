@@ -1,5 +1,6 @@
 //! Running documents (CAS-DOC-61 §16, §18): jobs, the `cas-run` worker
-//! loop, panics, the watchdog and what a job reports. A session never
+//! loop, panics, the watchdog and what a job reports; the last run's
+//! graphics, kept for `cas/plot` (CAS-DOC-63 §7). A session never
 //! crosses threads: a worker makes its own, and inline the thread calling
 //! `Server::settle` owns them. Only jobs and reports cross.
 
@@ -9,15 +10,17 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use cas_core::graphic;
+use cas_core::{EvalError, EvalOptions, Expr};
 use cas_lang::analysis::lines::{Encoding, LineIndex};
 use cas_lang::{Interrupt, Limits, Session};
 use crossbeam_channel::{Receiver, Sender};
 use lsp_server::RequestId;
 use lsp_types::{InlayHint, Uri};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::definitions::{self, Symbol};
-use crate::{inlay_hints, run};
+use crate::{graphics, inlay_hints, run};
 
 /// How a server runs documents (§16).
 #[derive(Clone, Debug, Default)]
@@ -56,6 +59,12 @@ pub(crate) enum Outcome {
     },
     /// A reset: the session is a fresh one.
     Reset,
+    /// A plot: `{version, graphics}` (CAS-DOC-63 §7).
+    Plotted(Value),
+    /// A plot of a version, or an id, the session does not keep.
+    Stale,
+    /// A plot stopped by its interrupt, with no result.
+    PlotStopped,
     /// The job panicked with this message; the session is a fresh one.
     Panicked(String),
 }
@@ -63,7 +72,7 @@ pub(crate) enum Outcome {
 /// A job for a document's session.
 #[derive(Debug)]
 pub(crate) struct Job {
-    /// The request it answers, `cas/run` or `cas/reset`.
+    /// The request it answers, `cas/run`, `cas/reset` or `cas/plot`.
     pub(crate) id: RequestId,
     pub(crate) uri: Uri,
     pub(crate) what: What,
@@ -83,11 +92,24 @@ pub(crate) enum What {
     },
     /// Drops the session and makes a fresh one.
     Reset,
+    /// Evaluates the kept commands `ids` of the run of `version` again for
+    /// the window `x` (and `y`), in `ids` order.
+    Plot {
+        version: i32,
+        ids: Vec<i64>,
+        x: (f64, f64),
+        y: Option<(f64, f64)>,
+    },
 }
 
 /// The message of a panicked job's `InternalError` (§16).
 pub(crate) fn failure(panic: &str) -> String {
     format!("the run failed: {panic}; the document's session was reset")
+}
+
+/// The message of a panicked plot's `InternalError` (CAS-DOC-63 §7).
+pub(crate) fn plot_failure(panic: &str) -> String {
+    format!("the plot failed: {panic}; the document's session was reset")
 }
 
 /// A document's session, and where each of its runs ran.
@@ -97,6 +119,9 @@ pub(crate) struct Live {
     /// Run `n` of the session (counted from 1, §20) at `runs[n - 1]`: the
     /// version that ran and the start of its slice.
     pub(crate) runs: Vec<(i32, usize)>,
+    /// The last run's version and the commands of its graphics, by id
+    /// (at most 256); None once a run or a reset starts.
+    pub(crate) kept: Option<(i32, Vec<Expr>)>,
 }
 
 /// A fresh session with `limits`, or `Session::new()`'s, and no runs.
@@ -108,11 +133,12 @@ pub(crate) fn session(limits: Option<Limits>) -> Live {
     Live {
         session,
         runs: Vec::new(),
+        kept: None,
     }
 }
 
-/// Runs a run job on `live` and builds its report; a reset job reports
-/// `Reset` and leaves the session to [`step`].
+/// Runs a run or a plot job on `live` and builds its report; a reset job
+/// reports `Reset` and leaves the session to [`step`].
 pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
     let outcome = match &job.what {
         What::Run {
@@ -121,12 +147,13 @@ pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
             version,
             encoding,
         } => {
+            live.kept = None;
             let session = &mut live.session;
             session.set_interrupt(job.interrupt.clone());
             let outputs = session.run(&text[range.clone()]);
             live.runs.push((*version, range.start));
             let index = LineIndex::new(text);
-            let (result, stopped) = run::result(
+            let (result, stopped, kept) = run::result(
                 &outputs,
                 &live.session,
                 &index,
@@ -134,6 +161,7 @@ pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
                 *version,
                 *encoding,
             );
+            live.kept = Some((*version, kept));
             let hints = inlay_hints::hints(&outputs, text, range, &index, *encoding);
             let definitions = definitions::symbols(
                 live.session.definitions(),
@@ -150,13 +178,66 @@ pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
                 definitions,
             }
         }
-        What::Reset => Outcome::Reset,
+        What::Reset => {
+            live.kept = None;
+            Outcome::Reset
+        }
+        What::Plot { version, ids, x, y } => plot(live, &job.interrupt, *version, ids, *x, *y),
     };
     Report {
         id: job.id.clone(),
         uri: job.uri.as_str().to_owned(),
         outcome,
     }
+}
+
+/// A plot job's outcome: each kept command of `ids` evaluated again for the
+/// window under `interrupt`, its graphic or its first message.
+fn plot(
+    live: &mut Live,
+    interrupt: &Interrupt,
+    version: i32,
+    ids: &[i64],
+    x: (f64, f64),
+    y: Option<(f64, f64)>,
+) -> Outcome {
+    if interrupt.is_interrupted() {
+        return Outcome::PlotStopped;
+    }
+    let Some((kept_version, kept)) = &live.kept else {
+        return Outcome::Stale;
+    };
+    let commands: Option<Vec<&Expr>> = ids
+        .iter()
+        .map(|&id| usize::try_from(id).ok().and_then(|id| kept.get(id)))
+        .collect();
+    let (Some(commands), true) = (commands, *kept_version == version) else {
+        return Outcome::Stale;
+    };
+    let commands: Vec<Expr> = commands.into_iter().cloned().collect();
+    live.session.set_interrupt(interrupt.clone());
+    let ctx = live.session.context();
+    let mut budget = graphics::Budget::new();
+    let mut drawn = Vec::with_capacity(ids.len());
+    for (&id, command) in ids.iter().zip(&commands) {
+        let (value, report) =
+            ctx.eval_with(&graphic::resample(command, x, y), &EvalOptions::default());
+        if interrupt.is_interrupted() || value == Err(EvalError::Interrupted) {
+            return Outcome::PlotStopped;
+        }
+        let first = report.warnings.first().map(ToString::to_string);
+        drawn.push(match value {
+            Ok(v) => match graphic::read(ctx, &v) {
+                Some(g) => graphics::json(&g, usize::try_from(id).ok(), &mut budget),
+                None => graphics::failed(
+                    id,
+                    &first.unwrap_or_else(|| "the command gave no graphic".to_owned()),
+                ),
+            },
+            Err(e) => graphics::failed(id, &e.to_string()),
+        });
+    }
+    Outcome::Plotted(json!({ "version": version, "graphics": drawn }))
 }
 
 /// One job on `session` through `work`, as both modes run it: inside
@@ -169,9 +250,11 @@ pub(crate) fn step(
     work: &impl Fn(&mut Live, &Job) -> Report,
 ) -> Report {
     let ran = match runs.time {
-        Some(time) if matches!(job.what, What::Run { .. }) => watched(time, &job.interrupt, || {
-            catch_unwind(AssertUnwindSafe(|| work(session, job)))
-        }),
+        Some(time) if matches!(job.what, What::Run { .. } | What::Plot { .. }) => {
+            watched(time, &job.interrupt, || {
+                catch_unwind(AssertUnwindSafe(|| work(session, job)))
+            })
+        }
         _ => catch_unwind(AssertUnwindSafe(|| work(session, job))),
     };
     match ran {
@@ -261,7 +344,7 @@ mod tests {
     use lsp_types::Uri;
     use serde_json::json;
 
-    use super::{Job, Live, Outcome, Report, Runs, What, failure, run_job, serve};
+    use super::{Job, Live, Outcome, Report, Runs, What, failure, run_job, serve, session};
 
     fn job(id: i32, text: &str) -> Job {
         Job {
@@ -275,6 +358,53 @@ mod tests {
             },
             interrupt: Interrupt::new(),
         }
+    }
+
+    /// A run keeps its graphics' commands; a later run replaces them, a
+    /// reset drops them, and a plot of another version is stale.
+    #[test]
+    fn a_run_or_a_reset_clears_the_kept_graphics() {
+        let mut live = session(None);
+        run_job(
+            &mut live,
+            &job(1, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)"),
+        );
+        assert!(
+            matches!(&live.kept, Some((1, kept)) if kept.len() == 1),
+            "{:?}",
+            live.kept
+        );
+        run_job(&mut live, &job(2, "1"));
+        assert!(
+            matches!(&live.kept, Some((1, kept)) if kept.is_empty()),
+            "{:?}",
+            live.kept
+        );
+        let plot = |version| Job {
+            id: RequestId::from(3),
+            uri: Uri::from_str("file:///p.cas").unwrap(),
+            what: What::Plot {
+                version,
+                ids: vec![0],
+                x: (-2.0, 2.0),
+                y: None,
+            },
+            interrupt: Interrupt::new(),
+        };
+        let stale = run_job(&mut live, &plot(1));
+        assert!(matches!(stale.outcome, Outcome::Stale), "{stale:?}");
+        run_job(
+            &mut live,
+            &job(4, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)"),
+        );
+        let stale = run_job(&mut live, &plot(2));
+        assert!(matches!(stale.outcome, Outcome::Stale), "{stale:?}");
+        let reset = Job {
+            what: What::Reset,
+            ..plot(1)
+        };
+        run_job(&mut live, &reset);
+        assert!(live.kept.is_none(), "{:?}", live.kept);
     }
 
     /// A job that panics gets its message, and the next job a fresh session

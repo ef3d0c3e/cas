@@ -29,7 +29,8 @@ fn params(range: Option<Value>) -> Value {
 fn shown(input: &str, latex: &str, mathml: &str) -> Value {
     json!({
         "input": input, "evaluator": false, "truncated": false,
-        "latex": latex, "mathml": format!("{MATHML}{mathml}</math>")
+        "latex": latex, "mathml": format!("{MATHML}{mathml}</math>"),
+        "graphics": null
     })
 }
 
@@ -306,6 +307,241 @@ fn execute_command() {
         ),
     ] {
         let got = request(&mut server, "workspace/executeCommand", params);
+        golden.check(case, &got, &expected);
+    }
+    golden.finish();
+}
+
+/// A one-statement document's first statement result.
+fn first_result(answer: &Value) -> Value {
+    answer["result"]["statements"][0]["result"].clone()
+}
+
+/// `cas/plot` params of `URI`.
+fn plot_params(version: i32, ids: Value, x: Value, y: Value) -> Value {
+    let mut params = json!({ "textDocument": { "uri": URI }, "version": version });
+    params["ids"] = ids;
+    params["window"] = json!({});
+    params["window"]["x"] = x;
+    params["window"]["y"] = y;
+    params
+}
+
+/// The style of a curve with giac's first attribute word, 56 (CAS-DOC-63 §6).
+fn first_curve_style() -> Value {
+    json!({
+        "color": "#000000", "lineWidth": 1, "line": "solid", "cap": null, "point": "cross",
+        "pointWidth": 1, "fill": false, "opacity": 1.0, "quadrant": 1, "hidden": false
+    })
+}
+
+/// A curve (CAS-DOC-63 §6): no LaTeX or `MathML`, its command as input, one
+/// graphic with id 0, a curve of five samples over `x = -1 .. 1`.
+#[test]
+fn a_curve() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    golden.check("latex", &got["latex"], &Value::Null);
+    golden.check("mathml", &got["mathml"], &Value::Null);
+    let input = got["input"].as_str().unwrap_or_default();
+    golden.check(
+        "input is the command",
+        &json!(input.contains("plotfunc") && input.contains("x^2")),
+        &json!(true),
+    );
+    let graphics = &got["graphics"];
+    golden.check(
+        "one graphic",
+        &json!(graphics.as_array().map(Vec::len)),
+        &json!(1),
+    );
+    let g = &graphics[0];
+    golden.check("id", &g["id"], &json!(0));
+    golden.check("truncated", &g["truncated"], &json!(false));
+    golden.check("view.x", &g["view"]["x"], &json!([-1.0, 1.0]));
+    golden.check("view.axes", &g["view"]["axes"], &json!(true));
+    golden.check("view.ortho", &g["view"]["ortho"], &json!(false));
+    golden.check("view.title", &g["view"]["title"], &Value::Null);
+    golden.check(
+        "one item",
+        &json!(g["items"].as_array().map(Vec::len)),
+        &json!(1),
+    );
+    let item = &g["items"][0];
+    golden.check("kind", &item["kind"], &json!("curve"));
+    golden.check("legend", &item["legend"], &Value::Null);
+    golden.check("style", &item["style"], &first_curve_style());
+    golden.check(
+        "runs",
+        &item["runs"],
+        &json!([[-1.0, 1.0, -0.5, 0.25, 0.0, 0.0, 0.5, 0.25, 1.0, 1.0]]),
+    );
+    golden.finish();
+}
+
+/// A filled region: `plotarea` with a count gives filled polygons.
+#[test]
+fn a_filled_region() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotarea(x^2, x = 0 .. 1, 2, trapezoid)");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    let item = &got["graphics"][0]["items"][0];
+    golden.check("kind", &item["kind"], &json!("polygon"));
+    golden.check("fill", &item["style"]["fill"], &json!(true));
+    golden.check("opacity", &item["style"]["opacity"], &json!(1.0));
+    golden.check(
+        "points are pairs",
+        &json!(
+            item["points"]
+                .as_array()
+                .is_some_and(|p| p.len() >= 6 && p.len() % 2 == 0)
+        ),
+        &json!(true),
+    );
+    golden.finish();
+}
+
+/// A list of graphics is one statement's `graphics`; ids count across
+/// the run, and a statement of another value has `graphics` null.
+#[test]
+fn a_list_of_graphics() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    let text = "[plotfunc(x, x = 0 .. 1, xstep = 1), plotfunc(x^2, x = 0 .. 1, xstep = 1)]\n\
+                plotfunc(x^3, x = 0 .. 1, xstep = 1)\n1/2";
+    open(&mut server, URI, text);
+    let got = run(&mut server, "cas/run", params(None));
+    let statements = &got["result"]["statements"];
+    let ids = |n: usize| {
+        json!(
+            statements[n]["result"]["graphics"]
+                .as_array()
+                .map(|g| g.iter().map(|g| g["id"].clone()).collect::<Vec<_>>())
+        )
+    };
+    golden.check("list", &ids(0), &json!([0, 1]));
+    golden.check("next statement", &ids(1), &json!([2]));
+    golden.check(
+        "a number",
+        &statements[2]["result"]["graphics"],
+        &Value::Null,
+    );
+    golden.check(
+        "kinds",
+        &statements[0]["result"]["graphics"][1]["items"][0]["kind"],
+        &json!("curve"),
+    );
+    golden.finish();
+}
+
+/// `cas/plot` re-samples a kept graphic over a new window: the same
+/// sample count, the new view; `y` given is the view's height.
+#[test]
+fn plots() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)");
+    run(&mut server, "cas/run", params(None));
+    let got = run(
+        &mut server,
+        "cas/plot",
+        plot_params(1, json!([0]), json!([-2, 2]), Value::Null),
+    );
+    let result = &got["result"];
+    golden.check("version", &result["version"], &json!(1));
+    let g = &result["graphics"][0];
+    golden.check("id", &g["id"], &json!(0));
+    golden.check("view.x", &g["view"]["x"], &json!([-2.0, 2.0]));
+    golden.check("kind", &g["items"][0]["kind"], &json!("curve"));
+    golden.check("style", &g["items"][0]["style"], &first_curve_style());
+    golden.check(
+        "samples",
+        &json!(g["items"][0]["runs"][0].as_array().map(Vec::len)),
+        &json!(10),
+    );
+    let got = run(
+        &mut server,
+        "cas/plot",
+        plot_params(1, json!([0, 0]), json!([0, 1]), json!([-3, 3])),
+    );
+    let graphics = &got["result"]["graphics"];
+    golden.check("two", &json!(graphics.as_array().map(Vec::len)), &json!(2));
+    golden.check("view.y", &graphics[1]["view"]["y"], &json!([-3.0, 3.0]));
+    golden.finish();
+}
+
+/// A plot of a version or an id no run keeps, after a reset, or before
+/// any run is stale (-32801).
+#[test]
+fn stale_plots() {
+    let mut golden = Golden::default();
+    let stale = json!({ "error": {
+        "code": -32801, "message": "the graphic is stale: run the document again"
+    } });
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)");
+    let window = || (json!([-2, 2]), Value::Null);
+    let (x, y) = window();
+    let got = request(&mut server, "cas/plot", plot_params(1, json!([0]), x, y));
+    golden.check("no run", &got, &stale);
+    run(&mut server, "cas/run", params(None));
+    for (case, version, ids) in [("version", 2, json!([0])), ("id", 1, json!([0, 1]))] {
+        let (x, y) = window();
+        let got = run(&mut server, "cas/plot", plot_params(version, ids, x, y));
+        golden.check(case, &got, &stale);
+    }
+    run(&mut server, "cas/reset", params(None));
+    let (x, y) = window();
+    let got = run(&mut server, "cas/plot", plot_params(1, json!([0]), x, y));
+    golden.check("after a reset", &got, &stale);
+    golden.finish();
+}
+
+/// Refused `cas/plot` params (-32602), answered at once.
+#[test]
+fn invalid_plot_params() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)");
+    run(&mut server, "cas/run", params(None));
+    let invalid = |message: &str| json!({ "error": { "code": -32602, "message": message } });
+    let ids = "`ids` holds 1 to 64 ids";
+    for (case, params, expected) in [
+        (
+            "no ids",
+            plot_params(1, json!([]), json!([0, 1]), Value::Null),
+            invalid(ids),
+        ),
+        (
+            "65 ids",
+            plot_params(1, json!(vec![0; 65]), json!([0, 1]), Value::Null),
+            invalid(ids),
+        ),
+        (
+            "empty x",
+            plot_params(1, json!([0]), json!([1, 1]), Value::Null),
+            invalid("`window.x` is not a range"),
+        ),
+        (
+            "reversed y",
+            plot_params(1, json!([0]), json!([0, 1]), json!([2, 1])),
+            invalid("`window.y` is not a range"),
+        ),
+        (
+            "no version",
+            json!({ "textDocument": { "uri": URI }, "ids": [0], "window": { "x": [0, 1] } }),
+            invalid("`version` is not a version"),
+        ),
+        (
+            "ids not integers",
+            plot_params(1, json!(["a"]), json!([0, 1]), Value::Null),
+            invalid("`ids` is not a list of integers"),
+        ),
+    ] {
+        let got = request(&mut server, "cas/plot", params);
         golden.check(case, &got, &expected);
     }
     golden.finish();

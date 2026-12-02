@@ -46,6 +46,7 @@ dependencies = [
 name = "cas-lsp"
 version = "0.1.0"
 dependencies = [
+ "cas-core",
  "cas-lang",
  "crossbeam-channel",
  "lsp-server",

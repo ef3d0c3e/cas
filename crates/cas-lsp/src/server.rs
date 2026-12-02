@@ -35,6 +35,7 @@ use crate::convert;
 use crate::definitions::{self, Symbol};
 use crate::diagnostics::publish;
 use crate::documents::{Document, Documents};
+use crate::graphics;
 use crate::hover::hover;
 use crate::inlay_hints;
 use crate::navigation;
@@ -102,6 +103,8 @@ struct Pending {
     cancelled: bool,
     /// A `cas/reset`, which no cancel withdraws.
     reset: bool,
+    /// A `cas/plot` (CAS-DOC-63 §7).
+    plot: bool,
 }
 
 /// A document's worker.
@@ -198,10 +201,27 @@ impl Server {
                 self.last.remove(&report.uri);
                 Response::new_ok(id, Value::Null)
             }
+            // A plot changes nothing a run left: no refresh after it.
+            Outcome::Plotted(result) => {
+                return vec![Message::Response(Response::new_ok(id, result))];
+            }
+            Outcome::Stale => return vec![Message::Response(stale(id))],
+            Outcome::PlotStopped => {
+                return vec![Message::Response(error(
+                    id,
+                    ErrorCode::RequestCanceled,
+                    "the plot was cancelled",
+                ))];
+            }
             // The session is a fresh one: what the last run left is gone.
             Outcome::Panicked(panic) => {
                 self.last.remove(&report.uri);
-                error(id, ErrorCode::InternalError, &worker::failure(&panic))
+                let failure = if pending.plot {
+                    worker::plot_failure(&panic)
+                } else {
+                    worker::failure(&panic)
+                };
+                error(id, ErrorCode::InternalError, &failure)
             }
         };
         let mut out = vec![Message::Response(response)];
@@ -257,7 +277,7 @@ impl Server {
                 if self.state == State::Running
                     && matches!(
                         request.method.as_str(),
-                        "cas/run" | "cas/reset" | "workspace/executeCommand"
+                        "cas/run" | "cas/reset" | "cas/plot" | "workspace/executeCommand"
                     ) =>
             {
                 let answer = if request.method == "workspace/executeCommand" {
@@ -399,11 +419,30 @@ impl Server {
         }
     }
 
-    /// `cas/run` and `cas/reset` (CAS-DOC-61 §17): an error or a reset with
-    /// nothing to reset is answered now, anything else becomes a job.
+    /// `cas/run`, `cas/reset` (CAS-DOC-61 §17) and `cas/plot` (CAS-DOC-63
+    /// §7): an error, a reset with nothing to reset or a plot with no run
+    /// is answered now, anything else becomes a job.
     fn job(&mut self, request: Request) -> Option<Response> {
         let id = request.id;
         let reset = request.method == "cas/reset";
+        let plot = request.method == "cas/plot";
+        if plot {
+            let params = match graphics::params(request.params) {
+                Ok(params) => params,
+                Err(e) => return Some(error(id, ErrorCode::InvalidParams, &e)),
+            };
+            // No worker: the document never ran, or was closed.
+            if !self.workers.contains_key(params.uri.as_str()) {
+                return Some(stale(id));
+            }
+            let what = What::Plot {
+                version: params.version,
+                ids: params.ids,
+                x: params.x,
+                y: params.y,
+            };
+            return self.send(id, params.uri, what, false, true);
+        }
         let params = match run::params(request.params) {
             Ok(params) => params,
             Err(e) => return Some(error(id, ErrorCode::InvalidParams, &e)),
@@ -438,9 +477,23 @@ impl Server {
                 encoding: self.encoding,
             }
         };
+        self.send(id, params.uri, what, reset, false)
+    }
+
+    /// Queues the job `what` of `uri` on its worker, made when there is
+    /// none; an answer when no worker takes it.
+    fn send(
+        &mut self,
+        id: RequestId,
+        uri: Uri,
+        what: What,
+        reset: bool,
+        plot: bool,
+    ) -> Option<Response> {
+        let key = uri.as_str().to_owned();
         let job = Job {
             id: id.clone(),
-            uri: params.uri,
+            uri,
             what,
             interrupt: Interrupt::new(),
         };
@@ -468,6 +521,7 @@ impl Server {
                 interrupt: job.interrupt.clone(),
                 cancelled: false,
                 reset,
+                plot,
             },
         );
         match self.workers.get(&key) {
@@ -808,7 +862,7 @@ impl Server {
                     NumberOrString::Number(n) => RequestId::from(n),
                     NumberOrString::String(s) => RequestId::from(s),
                 };
-                // Only a pending run: every other request was answered in
+                // Only a pending run or plot: every other request was answered in
                 // `handle`, and a reset is not withdrawn (§18).
                 let pending = self.pending.get_mut(&id).filter(|p| !p.reset)?;
                 pending.cancelled = true;
@@ -877,4 +931,13 @@ fn message<T>(e: &ExtractError<T>) -> String {
 /// An error response.
 fn error(id: RequestId, code: ErrorCode, message: &str) -> Response {
     Response::new_err(id, code as i32, message.to_owned())
+}
+
+/// A `cas/plot` of graphics the server does not keep (CAS-DOC-63 §7).
+fn stale(id: RequestId) -> Response {
+    error(
+        id,
+        ErrorCode::ContentModified,
+        "the graphic is stale: run the document again",
+    )
 }

@@ -12,6 +12,7 @@ mod convert;
 mod definitions;
 mod diagnostics;
 mod documents;
+mod graphics;
 mod hover;
 mod inlay_hints;
 mod navigation;

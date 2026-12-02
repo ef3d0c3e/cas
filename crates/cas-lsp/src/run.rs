@@ -1,14 +1,19 @@
 //! `cas/run`'s params and result (CAS-DOC-61 §17): which bytes to run, and
-//! the statements a run gave as JSON, every range a range of the document.
+//! the statements a run gave as JSON, every range a range of the document,
+//! a graphic's as CAS-DOC-63 §6's `graphics`.
 
 use std::ops::Range;
 
+use cas_core::graphic::{self, Graphic};
+use cas_core::{Expr, Symbol};
 use cas_lang::analysis::lines::{Encoding, LineIndex};
-use cas_lang::{Level, MathmlKind, Output, Progress, Session, Shown, export_mathml, latex};
+use cas_lang::{
+    Level, MathmlKind, Output, Progress, Session, Shown, export_mathml, latex, print_with,
+};
 use lsp_types::{TextDocumentIdentifier, Uri};
 use serde_json::{Value, json};
 
-use crate::convert;
+use crate::{convert, graphics};
 
 /// The longest `input` and `latex`, in bytes.
 pub(crate) const MAX_TEXT: usize = 65536;
@@ -51,9 +56,10 @@ pub(crate) fn params(value: Value) -> Result<Params, String> {
     })
 }
 
-/// The result of a run of `text[start..]`'s `outputs`, and whether it was
-/// stopped: its byte ranges shifted by `start` and converted through
-/// `index`, the index of `text`.
+/// The result of a run of `text[start..]`'s `outputs`, whether it was
+/// stopped, and the commands of its graphics, the ids of `graphics` (at
+/// most 256, counted across the run): its byte ranges shifted by `start`
+/// and converted through `index`, the index of `text`.
 pub(crate) fn result(
     outputs: &[Output],
     session: &Session,
@@ -61,7 +67,7 @@ pub(crate) fn result(
     start: usize,
     version: i32,
     encoding: Encoding,
-) -> (Value, bool) {
+) -> (Value, bool, Vec<Expr>) {
     let range = |r: &Range<usize>| {
         json!(convert::range(
             index,
@@ -70,6 +76,8 @@ pub(crate) fn result(
         ))
     };
     let mut stopped = false;
+    let mut kept = Vec::new();
+    let mut ids = 0;
     let statements: Vec<Value> = outputs
         .iter()
         .map(|output| {
@@ -81,9 +89,36 @@ pub(crate) fn result(
             };
             stopped |= matches!(output.progress, Progress::Interrupted | Progress::NotRun);
             let result = output.result.as_ref().map_or(Value::Null, |shown| {
-                let (input, truncated) = cut(shown.text(), MAX_TEXT);
                 let value = output.value.as_ref();
                 let names = session.names();
+                // A graphic shows its command(s), and §6's objects.
+                let drawn = value.and_then(|v| Some((v, drawn(session, &v.expr)?)));
+                if let Some((v, (commands, drawn))) = drawn {
+                    let text = print_with(&commands, names, v.balls);
+                    let (input, truncated) = cut(text.as_deref().unwrap_or(shown.text()), MAX_TEXT);
+                    let mut budget = graphics::Budget::new();
+                    let objects: Vec<Value> = drawn
+                        .into_iter()
+                        .map(|g| {
+                            let id = (ids < graphics::MAX_KEPT).then_some(ids);
+                            ids += 1;
+                            let object = graphics::json(&g, id, &mut budget);
+                            if id.is_some() {
+                                kept.push(g.command);
+                            }
+                            object
+                        })
+                        .collect();
+                    return json!({
+                        "input": input,
+                        "evaluator": matches!(shown, Shown::Evaluator(_)),
+                        "truncated": truncated,
+                        "latex": null,
+                        "mathml": null,
+                        "graphics": objects,
+                    });
+                }
+                let (input, truncated) = cut(shown.text(), MAX_TEXT);
                 json!({
                     "input": input,
                     "evaluator": matches!(shown, Shown::Evaluator(_)),
@@ -93,6 +128,7 @@ pub(crate) fn result(
                         export_mathml(&v.expr, names, v.balls, MAX_MATHML, MathmlKind::Display)
                             .ok()
                     }),
+                    "graphics": null,
                 })
             });
             let messages: Vec<Value> = output
@@ -127,7 +163,27 @@ pub(crate) fn result(
         "stopped": if stopped { json!("interrupted") } else { Value::Null },
         "statements": statements,
     });
-    (result, stopped)
+    (result, stopped, kept)
+}
+
+/// When `value` is a graphic or a flat list of them, each well formed: the
+/// command(s) to print (a list for a list) and the first 64 decoded.
+fn drawn(session: &Session, value: &Expr) -> Option<(Expr, Vec<Graphic>)> {
+    let all = graphic::graphics(value)?;
+    let drawn = all
+        .iter()
+        .take(graphics::MAX_GRAPHICS)
+        .map(|g| graphic::read(session.context(), g))
+        .collect::<Option<Vec<_>>>()?;
+    // `Graphic[command, view, items]`: its first argument, not decoded.
+    let command = |g: &Expr| g.args().first().cloned();
+    let commands = if value.head().and_then(Expr::as_symbol) == Some(Symbol::LIST) {
+        let commands = all.iter().map(|g| command(g)).collect::<Option<Vec<_>>>()?;
+        Expr::call(Symbol::LIST, commands)
+    } else {
+        command(value)?
+    };
+    Some((commands, drawn))
 }
 
 /// `text` cut to at most `max` bytes at a character boundary, and whether it

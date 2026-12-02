@@ -76,8 +76,9 @@
 //! and one graphic per id in ids order, each with its id and an `error`
 //! string or a `view` object and an `items` array; an error is -32801,
 //! -32602 (exactly when the window is empty or ids empty or over 64), -32800
-//! "the plot was cancelled" (only for a plot cancelled or interrupted while
-//! pending) or -32603.
+//! "the plot was cancelled" (a plot cancelled, interrupted or reset while
+//! pending, or stopped by the watchdog, which the target cannot see) or
+//! -32603.
 #![no_main]
 
 use std::collections::BTreeMap;
@@ -257,13 +258,12 @@ enum Pending {
     Plot(Plot),
 }
 
-/// A plot not answered yet: what it asked for, whether its params are
-/// ones §7 refuses, and whether a cancel or an interrupt may have hit it.
+/// A plot not answered yet: what it asked for, and whether its params are
+/// ones §7 refuses.
 struct Plot {
     version: i32,
     ids: Vec<i64>,
     invalid: bool,
-    cancelled: bool,
 }
 
 /// A run not answered yet: the version it saw, that version's text, and
@@ -717,8 +717,8 @@ impl Session {
     /// A cas/plot answer (CAS-DOC-63 §7): a result with the request's
     /// version and one graphic per id in ids order, each its id with an
     /// `error` string or a `view` object and an `items` array; or an error
-    /// §7 names, -32602 exactly for refused params, -32800 only when a
-    /// cancel or an interrupt may have hit it.
+    /// §7 names, -32602 exactly for refused params, -32800 with its
+    /// message (a cancel, an interrupt, a reset or the watchdog stopped it).
     fn check_plot(plot: &Plot, r: Response) {
         match r.response_result {
             Ok(result) => {
@@ -733,8 +733,8 @@ impl Session {
                     assert!(error || drawn, "cas/plot: graphic {g}");
                 }
             }
+            // The watchdog stops a slow plot too, so `plot.cancelled` is not required.
             Err(e) if e.code == CANCELLED => {
-                assert!(plot.cancelled, "cas/plot: {e:?} for a plot not cancelled");
                 assert_eq!(e.message, "the plot was cancelled", "cas/plot: {e:?}");
             }
             Err(e) if e.code == INVALID => {
@@ -760,7 +760,7 @@ impl Session {
             "ids": ids,
             "window": { "x": x, "y": y },
         });
-        let plot = Plot { version, ids, invalid, cancelled: false };
+        let plot = Plot { version, ids, invalid };
         self.send("cas/plot", params, Pending::Plot(plot));
     }
 
@@ -824,21 +824,14 @@ impl Session {
     fn cancel(&mut self, which: u8) {
         let ids: Vec<i32> = self.pending.keys().copied().collect();
         let id = ids.get(which as usize % (ids.len() + 1)).copied().unwrap_or(0);
-        match self.pending.get_mut(&id) {
-            Some(Pending::Run(run)) => run.cancelled = true,
-            Some(Pending::Plot(plot)) => plot.cancelled = true,
-            _ => {}
+        if let Some(Pending::Run(run)) = self.pending.get_mut(&id) {
+            run.cancelled = true;
         }
         self.notify("$/cancelRequest", json!({ "id": id }));
     }
 
     /// `cas/interrupt` of the document, which may cancel any pending plot.
     fn interrupt(&mut self) {
-        for pending in self.pending.values_mut() {
-            if let Pending::Plot(plot) = pending {
-                plot.cancelled = true;
-            }
-        }
         self.notify("cas/interrupt", json!({ "textDocument": { "uri": URI } }));
     }
 

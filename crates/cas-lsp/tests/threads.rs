@@ -195,3 +195,31 @@ fn a_close_stops_the_run() {
     );
     assert_stopped(&reported(&mut server, id)["result"]);
 }
+
+/// (g) `cas/interrupt` stops a `cas/plot` whose re-sample spins: the run
+/// kept `g(x)` unevaluated, and `g` is the spin by the time of the plot
+/// (CAS-DOC-63 §7's known gap). Stopped while queued or running, it is
+/// answered -32800, never with a partial result.
+#[test]
+fn an_interrupt_stops_a_plot() {
+    let text = "plotfunc(g(x), x = -1 .. 1, xstep = 0.5)\n\
+                g(x) := begin k := 0; while true do k := k + 1 end; k end";
+    let mut server = init(None);
+    open(&mut server, URI, text);
+    let id = queue(&mut server, "cas/run", params(URI));
+    let got = reported(&mut server, id);
+    let graphic = &got["result"]["statements"][0]["result"]["graphics"][0];
+    assert_eq!(graphic["id"], json!(0), "{got}");
+    let plot = json!({
+        "textDocument": { "uri": URI },
+        "version": 1,
+        "ids": [0],
+        "window": { "x": [-2, 2], "y": null }
+    });
+    let id = queue(&mut server, "cas/plot", plot);
+    assert!(notify(&mut server, "cas/interrupt", params(URI)).is_empty());
+    assert_eq!(
+        reported(&mut server, id),
+        json!({ "error": { "code": -32800, "message": "the plot was cancelled" } })
+    );
+}
