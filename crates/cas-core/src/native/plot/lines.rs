@@ -9,8 +9,14 @@
 //! `LineHorz(a)`: `GraphicLine[56, "", i*a, 1 + i*a]`, view `-5 .. 5` by
 //! `a - 5 .. a + 5`; `LineVert(a)`: `GraphicLine[56, "", a, a + i]`, the
 //! mirror. Real numeric arguments only; another count, a symbol or an
-//! equation is refused (giac refuses `Line(0, 1)` and `Line(y = 2x + 1)`),
-//! as are display options (they come with T5).
+//! equation is refused (giac refuses `Line(0, 1)` and `Line(y = 2x + 1)`).
+//!
+//! Every command here reads giac's display and view options
+//! ([`super::options`], CAS-723): each item's attribute word from its
+//! default (`k` its place; the papers' items all `k = 0`) and the legend;
+//! `gl_x` and `gl_y` replace the view's sides. giac ignores `display` and
+//! `legend` on `Line`, `LineHorz`, `LineVert` and the papers; ours honours
+//! them. Steps are accepted and ignored on all of them, as giac's.
 //!
 //! The papers: giac's `papier_lignes` and `Papier_pointe_quadrillage`
 //! (plot.cc:14354-14511) in `f64`, the same loops, accumulation (`x +=
@@ -56,6 +62,7 @@ use std::f64::consts::PI;
 
 use cas_num::ball::{Ball, ComplexBall, Float};
 
+use super::options::{self, Options, ends};
 use super::{
     COLOUR, MAX_ADAPTIVE, Native, Request, Window, adaptive, curve_runs, double, equation, is_list,
     list, nested, percentiles, real, refuse, sample, variable, window,
@@ -87,25 +94,17 @@ pub(super) fn z(x: f64, y: f64) -> Option<Expr> {
     Some(Expr::from(ComplexBall::new(Ball::exact(x), Ball::exact(y))))
 }
 
-/// `head[attr, "", points…]`.
-pub(super) fn item(head: Symbol, attr: i64, points: Vec<Expr>) -> Expr {
-    let mut args = vec![Expr::from(attr), Expr::string("")];
+/// `head[attr, legend, points…]`.
+pub(super) fn item(head: Symbol, attr: i64, legend: &str, points: Vec<Expr>) -> Expr {
+    let mut args = vec![Expr::from(attr), Expr::string(legend)];
     args.extend(points);
     Expr::call(head, args)
 }
 
-/// `Graphic[e, {gl_x = x0 .. x1, gl_y = y0 .. y1}, items]`.
-fn graphic(e: &Expr, x: (f64, f64), y: (f64, f64), items: Vec<Expr>) -> Expr {
-    let side = |s: Symbol, (a, b): (f64, f64)| {
-        Expr::call(
-            Symbol::EQUATION,
-            [
-                Expr::from(s),
-                Expr::call(Symbol::RANGE, [double(a), double(b)]),
-            ],
-        )
-    };
-    let view = list(vec![side(Symbol::GL_X, x), side(Symbol::GL_Y, y)]);
+/// `Graphic[e, {gl_x = x0 .. x1, gl_y = y0 .. y1, settings…}, items]`,
+/// the given `gl_x` and `gl_y` first.
+fn graphic(e: &Expr, o: &Options, x: (f64, f64), y: (f64, f64), items: Vec<Expr>) -> Expr {
+    let view = o.view(ends(o.gl_x.as_ref(), x), ends(o.gl_y.as_ref(), y), &[]);
     Expr::call(Symbol::GRAPHIC, [e.clone(), view, list(items)])
 }
 
@@ -136,22 +135,35 @@ fn reals(ev: &Eval<'_>, args: &[Expr]) -> Option<Vec<f64>> {
 /// `Line[a, b, c, d]`: the segment from `a + i*b` to `c + i*d`.
 pub(in crate::native) fn line(ev: &mut Eval<'_>, e: &Expr) -> Native {
     const BAD: &str = "Line: four reals expected (x1, y1, x2, y2)";
-    let v = match reals(ev, e.args()) {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let v = match reals(ev, &args) {
         Some(v) if v.len() == 4 => v,
         _ => return refuse(ev, e, BAD),
     };
     let (Some(p), Some(q)) = (z(v[0], v[1]), z(v[2], v[3])) else {
         return refuse(ev, e, BAD);
     };
-    let segment = item(Symbol::GRAPHIC_SEGMENT, COLOUR, vec![p, q]);
+    let segment = item(
+        Symbol::GRAPHIC_SEGMENT,
+        o.attr(0, COLOUR),
+        o.legend(),
+        vec![p, q],
+    );
     let view = (widen(v[0], v[2]), widen(v[1], v[3]));
-    Ok(Some(graphic(e, view.0, view.1, vec![segment])))
+    Ok(Some(graphic(e, &o, view.0, view.1, vec![segment])))
 }
 
 /// `LineHorz[a]` (`LineVert[a]` when `vertical`): the line `y = a` (`x =
 /// a`).
 fn axis_line(ev: &mut Eval<'_>, e: &Expr, vertical: bool) -> Native {
-    let Some(&[a]) = reals(ev, e.args()).as_deref() else {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let Some(&[a]) = reals(ev, &args).as_deref() else {
         return refuse(ev, e, "Line: one real expected");
     };
     let points = if vertical {
@@ -162,14 +174,19 @@ fn axis_line(ev: &mut Eval<'_>, e: &Expr, vertical: bool) -> Native {
     let (Some(p), Some(q)) = points else {
         return refuse(ev, e, "Line: one real expected");
     };
-    let line = item(Symbol::GRAPHIC_LINE, COLOUR, vec![p, q]);
+    let line = item(
+        Symbol::GRAPHIC_LINE,
+        o.attr(0, COLOUR),
+        o.legend(),
+        vec![p, q],
+    );
     let (fixed, around) = ((-5.0, 5.0), (a - 5.0, a + 5.0));
     let (x, y) = if vertical {
         (around, fixed)
     } else {
         (fixed, around)
     };
-    Ok(Some(graphic(e, x, y, vec![line])))
+    Ok(Some(graphic(e, &o, x, y, vec![line])))
 }
 
 /// `LineHorz[a]`: the line `y = a`.
@@ -183,12 +200,13 @@ pub(in crate::native) fn line_vert(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The items of a paper as giac pushes them, at most 40000.
-struct Paper {
+struct Paper<'a> {
     attr: i64,
+    legend: &'a str,
     items: Vec<Expr>,
 }
 
-impl Paper {
+impl Paper<'_> {
     fn push(&mut self, head: Symbol, points: &[(f64, f64)]) -> Result<(), &'static str> {
         if self.items.len() >= MAX_ITEMS {
             return Err("paper: too many items (at most 40000)");
@@ -198,7 +216,7 @@ impl Paper {
             .map(|&(x, y)| z(x, y))
             .collect::<Option<Vec<_>>>()
             .ok_or("paper: a coordinate is not finite")?;
-        self.items.push(item(head, self.attr, points));
+        self.items.push(item(head, self.attr, self.legend, points));
         Ok(())
     }
 
@@ -363,12 +381,14 @@ fn sheet(ev: &Eval<'_>, args: &[Expr]) -> Result<(Sheet, f64), &'static str> {
     Ok((w, angle))
 }
 
-/// giac's `Papier_pointe_quadrillage` (plot.cc:14424).
-fn paper_items(kind: Kind, w: &Sheet, angle: f64) -> Result<Vec<Expr>, &'static str> {
+/// giac's `Papier_pointe_quadrillage` (plot.cc:14424), under the options
+/// `o`.
+fn paper_items(kind: Kind, w: &Sheet, angle: f64, o: &Options) -> Result<Vec<Expr>, &'static str> {
     let (xmin, xmax, ymin, ymax, dx, dy) = (w.xmin, w.xmax, w.ymin, w.ymax, w.dx, w.dy);
     let attr = if kind == Kind::Dots { DOTS } else { COLOUR };
     let mut p = Paper {
-        attr,
+        attr: o.attr(0, attr),
+        legend: o.legend(),
         items: Vec::new(),
     };
     let pente = angle.tan();
@@ -417,10 +437,20 @@ fn paper_items(kind: Kind, w: &Sheet, angle: f64) -> Result<Vec<Expr>, &'static 
 }
 
 fn paper(ev: &mut Eval<'_>, e: &Expr, kind: Kind) -> Native {
-    let items = sheet(ev, e.args())
-        .and_then(|(w, angle)| paper_items(kind, &w, angle).map(|items| (w, items)));
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let items = sheet(ev, &args)
+        .and_then(|(w, angle)| paper_items(kind, &w, angle, &o).map(|items| (w, items)));
     match items {
-        Ok((w, items)) => Ok(Some(graphic(e, (w.xmin, w.xmax), (w.ymin, w.ymax), items))),
+        Ok((w, items)) => Ok(Some(graphic(
+            e,
+            &o,
+            (w.xmin, w.xmax),
+            (w.ymin, w.ymax),
+            items,
+        ))),
         Err(why) => refuse(ev, e, why),
     }
 }
@@ -504,7 +534,11 @@ pub(in crate::native) fn plot_seq(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let [f, rest @ ..] = e.args() else {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let [f, rest @ ..] = args.as_slice() else {
         return refuse(ev, e, "plotseq: invalid argument");
     };
     let s = match seq_request(ev, rest) {
@@ -565,11 +599,32 @@ pub(in crate::native) fn plot_seq(ev: &mut Eval<'_>, e: &Expr) -> Native {
     };
     let ylo = corners.iter().map(|c| c.1).fold(plo, f64::min);
     let yhi = corners.iter().map(|c| c.1).fold(phi, f64::max);
+    let legend = o.legend();
     let items = vec![
-        item(Symbol::GRAPHIC_CURVE, COLOUR, vec![list(runs)]),
-        item(Symbol::GRAPHIC_LINE, COLOUR, vec![diagonal.0, diagonal.1]),
-        item(Symbol::GRAPHIC_CURVE, COBWEB, vec![list(vec![list(web)])]),
-        item(Symbol::GRAPHIC_VECTOR, ARROW, vec![arrow.0, arrow.1]),
+        item(
+            Symbol::GRAPHIC_CURVE,
+            o.attr(0, COLOUR),
+            legend,
+            vec![list(runs)],
+        ),
+        item(
+            Symbol::GRAPHIC_LINE,
+            o.attr(1, COLOUR),
+            legend,
+            vec![diagonal.0, diagonal.1],
+        ),
+        item(
+            Symbol::GRAPHIC_CURVE,
+            o.attr(2, COBWEB),
+            legend,
+            vec![list(vec![list(web)])],
+        ),
+        item(
+            Symbol::GRAPHIC_VECTOR,
+            o.attr(3, ARROW),
+            legend,
+            vec![arrow.0, arrow.1],
+        ),
     ];
-    Ok(Some(graphic(e, (a, b), (ylo, yhi), items)))
+    Ok(Some(graphic(e, &o, (a, b), (ylo, yhi), items)))
 }

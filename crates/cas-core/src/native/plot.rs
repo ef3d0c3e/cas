@@ -15,11 +15,12 @@
 //! variable `x`, `x = a .. b` or `x, a, b` (default `x`, `-5 .. 5`), then
 //! `xstep = h` (its magnitude, as giac), `nstep = n` (the later of the two
 //! wins, as giac), `y = c .. d` or `gl_y = c .. d` (the view's height) and
-//! `gl_x = a .. b`. Refused, the call left with a warning: an empty range
-//! (giac answers `[]`), `xstep = 0`, `nstep` not a positive integer (giac
-//! ignores a non-integer one), a step below the window ends' ulp (giac
-//! never ends), any other argument (display options come with T5). `DrawInv(f, x = a .. b)` samples the range, where giac answers
-//! `[]`.
+//! `gl_x = a .. b`, and giac's display and view options ([`options`],
+//! CAS-723): curve `k` takes giac's attribute word plus `k`. Refused, the
+//! call left with a warning: an empty range (giac answers `[]`), `xstep =
+//! 0`, `nstep` not a positive integer (giac ignores a non-integer one), a
+//! step below the window ends' ulp (giac never ends), any other argument.
+//! `DrawInv(f, x = a .. b)` samples the range, where giac answers `[]`.
 //!
 //! Uniform sampling, under `xstep` or `nstep`, is giac's in `f64` (C0085):
 //! `nstep = int((xmax - xmin)/xstep + .5)` (plot.cc:2359), `step = (xmax -
@@ -103,6 +104,7 @@ use crate::symbol::Symbol;
 use crate::trace::Warning;
 
 mod lines;
+mod options;
 mod param;
 #[cfg(test)]
 mod tests;
@@ -294,10 +296,11 @@ fn window(ev: &Eval<'_>, r: &Expr) -> Option<Window> {
     })
 }
 
-/// The arguments of `e`, or the reason to refuse them.
-fn request(ev: &Eval<'_>, e: &Expr) -> Result<Request, &'static str> {
+/// The arguments of `e` and its options, or the reason to refuse them.
+fn request(ev: &Eval<'_>, e: &Expr) -> Result<(Request, options::Options), &'static str> {
     const BAD: &str = "plot: invalid argument";
-    let [f, rest @ ..] = e.args() else {
+    let (args, o) = options::read(ev, e.args())?;
+    let [f, rest @ ..] = args.as_slice() else {
         return Err(BAD);
     };
     let functions = if is_list(f) {
@@ -310,26 +313,14 @@ fn request(ev: &Eval<'_>, e: &Expr) -> Result<Request, &'static str> {
     }
     let mut var: Option<Expr> = None;
     let mut win: Option<Window> = None;
-    let mut steps = None;
-    let (mut y, mut gl_x, mut gl_y) = (None, None, None);
+    let steps = o.steps(ev, Symbol::X_STEP, "plot: xstep should be a nonzero real")?;
+    let mut y = None;
     let mut i = 0;
     while i < rest.len() {
         let a = &rest[i];
         i += 1;
         if let Some((lhs, rhs)) = equation(a) {
-            if is(lhs, Symbol::X_STEP, "xstep") {
-                let h = real(ev, rhs).map(f64::abs).filter(|h| *h > 0.0);
-                steps = Some(Steps::X(h.ok_or("plot: xstep should be a nonzero real")?));
-            } else if is(lhs, Symbol::N_STEP, "nstep") {
-                let n = rhs.as_i64().filter(|n| *n >= 1);
-                steps = Some(Steps::N(
-                    n.ok_or("plot: nstep should be a positive integer")?,
-                ));
-            } else if is(lhs, Symbol::GL_X, "gl_x") {
-                gl_x = Some(window(ev, rhs).ok_or(BAD)?);
-            } else if is(lhs, Symbol::GL_Y, "gl_y") {
-                gl_y = Some(window(ev, rhs).ok_or(BAD)?);
-            } else if variable(lhs) && range(rhs).is_some() {
+            if variable(lhs) && range(rhs).is_some() {
                 let w = window(ev, rhs).ok_or("plot: empty range")?;
                 if var.is_none() {
                     var = Some(lhs.clone());
@@ -365,14 +356,15 @@ fn request(ev: &Eval<'_>, e: &Expr) -> Result<Request, &'static str> {
             hi: 5.0,
         },
     };
-    Ok(Request {
+    let r = Request {
         functions,
         var: var.unwrap_or_else(|| Expr::from(Symbol::new("x"))),
         range,
         steps,
-        gl_y: gl_y.or(y),
-        gl_x,
-    })
+        gl_y: o.gl_y.clone().or(y),
+        gl_x: o.gl_x.clone(),
+    };
+    Ok((r, o))
 }
 
 /// A symbol a user may plot over.
@@ -420,7 +412,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, "plot: a plot inside a plot");
     }
-    let r = match request(ev, e) {
+    let (r, o) = match request(ev, e) {
         Ok(r) => r,
         Err(why) => return refuse(ev, e, why),
     };
@@ -459,10 +451,9 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     let mut items = Vec::with_capacity(curves);
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
         let runs = curve_runs(ev, f, &r.var, curve, height.1 - height.0, inverse)?;
-        let attr = COLOUR + i64::try_from(k).unwrap_or(i64::MAX - COLOUR);
         items.push(Expr::call(
             Symbol::GRAPHIC_CURVE,
-            [Expr::from(attr), Expr::string(""), list(runs)],
+            [Expr::from(o.curve(k)), Expr::string(o.legend()), list(runs)],
         ));
     }
     let values = values.map_or_else(|| (double(height.0), double(height.1)), |w| w.given.clone());
@@ -472,13 +463,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     } else {
         (other, values)
     };
-    let side = |s: Symbol, (a, b): (Expr, Expr)| {
-        Expr::call(
-            Symbol::EQUATION,
-            [Expr::from(s), Expr::call(Symbol::RANGE, [a, b])],
-        )
-    };
-    let view = list(vec![side(Symbol::GL_X, x_view), side(Symbol::GL_Y, y_view)]);
+    let view = o.view(x_view, y_view, &[]);
     Ok(Some(Expr::call(
         Symbol::GRAPHIC,
         [e.clone(), view, list(items)],

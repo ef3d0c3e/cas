@@ -57,6 +57,8 @@ pub(super) fn export_mathml(ev: &mut Eval<'_>, e: &Expr) -> Native {
         [_, kind] => match kind.as_symbol() {
             Some(Symbol::CONTENT) => Form::MathmlContent,
             Some(s) if s.name() == "content" => Form::MathmlContent,
+            // `display` is the plot option `Display` since CAS-723 (C0099).
+            Some(Symbol::DISPLAY) => Form::MathmlDisplay,
             Some(s) if s.name() == "display" => Form::MathmlDisplay,
             _ => return Ok(None),
         },

@@ -25,8 +25,7 @@
 //! The view `{gl_x = t0 .. t0 + dur, gl_y = y0 − 2nc + 1 .. y0 + 1, axes =
 //! 3}` (`axes = 4` for more than one channel). Refused: an empty range or
 //! `len ≤ 0` (giac answers `[]`), a range that is not two integers or two
-//! reals, `tstep` not a positive real, colour options (T5), any other
-//! argument.
+//! reals, `tstep` not a positive real, any other argument.
 //!
 //! `plotspectrum(clip, options…)`: a positional `[lo, hi]` or
 //! `frequencies = lo .. hi` (integers; the band `max(0, lo) .. min(sr/2,
@@ -46,7 +45,13 @@
 //! B, C, node}]`, `A = re(node)`, `B = A + d`, `C = node + d` (giac
 //! repeats `A` to close; ours is closed implicitly). The view `{gl_x = lo
 //! .. hi, gl_y = 0 .. 1.07 fmax/len², axes = 4}`. Refused: a bad band or
-//! bin count, //! colour options (T5), any other argument.
+//! bin count, any other argument.
+//!
+//! Both read giac's display and view options ([`super::options`],
+//! CAS-723), which giac ignores here; ours honours them: the waves'
+//! (channel `k`) and the bands' attribute words and legend (the separators
+//! and labels keep theirs), `gl_x` and `gl_y` replacing the view's sides,
+//! the settings after them (a given `axes` replaces the command's).
 //!
 //! Safety and caps (§5): more than 40000 points (plotwav) or items
 //! (plotspectrum) per call are refused before they are built, as is a
@@ -57,9 +62,8 @@
 use std::f64::consts::PI;
 
 use super::lines::{item, z};
-use super::{
-    Native, check_interrupt, double, equation, is, is_list, list, nested, range, real, refuse,
-};
+use super::options::{self, Options, ends};
+use super::{Native, check_interrupt, equation, is, is_list, list, nested, range, real, refuse};
 use crate::context::EvalError;
 use crate::eval::Eval;
 use crate::expr::Expr;
@@ -129,17 +133,18 @@ fn pt(x: f64, y: f64) -> Expr {
     z(x, y).unwrap_or_else(|| Expr::from(Symbol::INDETERMINATE))
 }
 
-/// `Graphic[e, {gl_x = …, gl_y = …, axes = n}, items]`.
-fn graphic(e: &Expr, x: (f64, f64), y: (f64, f64), axes: i64, items: Vec<Expr>) -> Expr {
-    let equation = |s: Symbol, v: Expr| Expr::call(Symbol::EQUATION, [Expr::from(s), v]);
-    let side = |s: Symbol, (a, b): (f64, f64)| {
-        equation(s, Expr::call(Symbol::RANGE, [double(a), double(b)]))
-    };
-    let view = list(vec![
-        side(Symbol::GL_X, x),
-        side(Symbol::GL_Y, y),
-        equation(Symbol::AXES, Expr::from(axes)),
-    ]);
+/// `Graphic[e, {gl_x = …, gl_y = …, axes = n, settings…}, items]`, the
+/// given `gl_x`, `gl_y` and `axes` first.
+fn graphic(
+    e: &Expr,
+    o: &Options,
+    x: (f64, f64),
+    y: (f64, f64),
+    axes: i64,
+    items: Vec<Expr>,
+) -> Expr {
+    let (x, y) = (ends(o.gl_x.as_ref(), x), ends(o.gl_y.as_ref(), y));
+    let view = o.view(x, y, &[(Symbol::AXES, Expr::from(axes))]);
     Expr::call(Symbol::GRAPHIC, [e.clone(), view, list(items)])
 }
 
@@ -149,6 +154,7 @@ fn wav_request(
     ev: &Eval<'_>,
     c: &Clip,
     options: &[Expr],
+    o: &Options,
 ) -> Result<(usize, usize, Option<f64>), &'static str> {
     const BAD: &str = "plotwav: invalid argument";
     const RANGE: &str = "plotwav: invalid range";
@@ -156,6 +162,10 @@ fn wav_request(
     let mut offset = 0_i64;
     let mut len = i64::try_from(c.channels[0].len()).unwrap_or(i64::MAX);
     let mut step = None;
+    for rhs in o.given(Symbol::T_STEP) {
+        let h = real(ev, rhs).filter(|h| *h > 0.0);
+        step = Some(h.ok_or("plotwav: tstep should be a positive real")?);
+    }
     for o in options {
         let Some((lhs, rhs)) = equation(o) else {
             return Err(BAD);
@@ -177,9 +187,6 @@ fn wav_request(
             };
             offset = offset.max(a);
             len = len.saturating_sub(offset).min(b.saturating_sub(offset));
-        } else if is(lhs, Symbol::T_STEP, "tstep") {
-            let h = real(ev, rhs).filter(|h| *h > 0.0);
-            step = Some(h.ok_or("plotwav: tstep should be a positive real")?);
         } else {
             return Err(BAD);
         }
@@ -197,10 +204,14 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let Some(c) = e.args().first().and_then(clip) else {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let Some(c) = args.first().and_then(clip) else {
         return refuse(ev, e, "plotwav: expected an audio clip");
     };
-    let (offset, len, step) = match wav_request(ev, &c, &e.args()[1..]) {
+    let (offset, len, step) = match wav_request(ev, &c, &args[1..], &o) {
         Ok(r) => r,
         Err(why) => return refuse(ev, e, why),
     };
@@ -228,7 +239,8 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 .collect();
             items.push(item(
                 Symbol::GRAPHIC_CURVE,
-                WAVE,
+                o.attr(k, WAVE),
+                o.legend(),
                 vec![list(vec![list(run)])],
             ));
         } else {
@@ -252,7 +264,8 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 upper.extend(lower.into_iter().rev());
                 items.push(item(
                     Symbol::GRAPHIC_POLYGON,
-                    WAVE | FILL,
+                    o.attr(k, WAVE | FILL),
+                    o.legend(),
                     vec![list(upper)],
                 ));
             }
@@ -261,6 +274,7 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
             items.push(item(
                 Symbol::GRAPHIC_SEGMENT,
                 SEPARATOR,
+                "",
                 vec![pt(t0, y - 1.0), pt(t0 + dur, y - 1.0)],
             ));
         }
@@ -276,7 +290,7 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
     }
     let axes = if nc == 1 { 3 } else { 4 };
     let height = (y0 - 2.0 * float(nc) + 1.0, y0 + 1.0);
-    Ok(Some(graphic(e, (t0, t0 + dur), height, axes, items)))
+    Ok(Some(graphic(e, &o, (t0, t0 + dur), height, axes, items)))
 }
 
 /// A frequency band `lo .. hi`, when given.
@@ -318,7 +332,11 @@ pub(in crate::native) fn plot_spectrum(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let Some((x, options)) = e.args().split_first() else {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let Some((x, options)) = args.split_first() else {
         return refuse(ev, e, "plotspectrum: too few arguments");
     };
     let (band, bins) = match spectrum_options(options) {
@@ -390,12 +408,18 @@ pub(in crate::native) fn plot_spectrum(ev: &mut Eval<'_>, e: &Expr) -> Native {
         .iter()
         .map(|&(x, y)| {
             let corners = vec![pt(x, 0.0), pt(x + d, 0.0), pt(x + d, y), pt(x, y)];
-            item(Symbol::GRAPHIC_POLYGON, BAND, vec![list(corners)])
+            item(
+                Symbol::GRAPHIC_POLYGON,
+                o.attr(0, BAND),
+                o.legend(),
+                vec![list(corners)],
+            )
         })
         .collect();
     let view_x = (float_i(lfreq), float_i(ufreq));
     Ok(Some(graphic(
         e,
+        &o,
         view_x,
         (0.0, 1.07 * fmax / len2),
         4,

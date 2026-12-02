@@ -7,9 +7,10 @@
 //! Arguments: the curve, `[x(t), y(t)]` or one `z(t)`, then the variable
 //! `t`, `t = a .. b` or `t, a, b` (default `t`, `-6 .. 6`), then `tstep =
 //! h` (its magnitude), `nstep = n` (the later of the two wins), `y = c ..
-//! d` or `gl_y = c .. d` and `gl_x = a .. b` (the view). Refused, the call
-//! left with a warning: an empty or reversed range, `xstep` (giac ignores
-//! it), a list of lists or of three (giac answers `[]`), a second parameter
+//! d` or `gl_y = c .. d` and `gl_x = a .. b` (the view), and giac's display
+//! and view options ([`super::options`], CAS-723; `xstep` accepted and
+//! ignored, as giac). Refused, the call left with a warning: an empty or
+//! reversed range, a list of lists or of three (giac answers `[]`), a second parameter
 //! (a surface), `nstep` not a positive integer, a step below the range
 //! ends' ulp, more than 10000 steps.
 //!
@@ -33,7 +34,8 @@
 //! evaluation of the arguments. `bezier(P0, …, Pn [, plot] [, tstep |
 //! nstep])`: at least 2 points, each a complex number or `[x, y]` of
 //! reals; `z(t) = Σ C(n, k) (1 - t)^(n - k) t^k Pk` over `t = 0 .. 1`, by
-//! default `tstep = 0.01` (giac's 101 samples, plot.cc:17251); drawn with or
+//! default `tstep = 0.01` (giac's 101 samples, plot.cc:17251), `xstep`
+//! ignored; drawn with or
 //! without `plot` (giac answers a Bézier object without it). `plotlist`: a
 //! list of `y` gives the points `k + i*y_k`, `k` from 0; a list or a
 //! sequence of `[x, y]` the points `x + i*y`, in complex arithmetic as
@@ -51,11 +53,12 @@
 
 use cas_num::ball::{Ball, ComplexBall, Float};
 
+use super::options::{self, ends};
 use super::{
     COLOUR, ENCLOSURES_PER_SAMPLE, ENCLOSURES_SPARE, LEVELS, MAX_ADAPTIVE, MAX_SAMPLES, MAX_STEPS,
     Native, Part, Point, START, Steps, TOO_MANY, Window, approximation, at, check_interrupt,
-    double, equation, evaluate, finite_complex, is, is_list, list, nested, percentiles, range,
-    real, refuse, sample, splits, variable, window,
+    equation, evaluate, finite_complex, is_list, list, nested, percentiles, range, real, refuse,
+    sample, splits, variable, window,
 };
 use crate::context::EvalError;
 use crate::eval::Eval;
@@ -65,6 +68,7 @@ use crate::symbol::Symbol;
 const BAD: &str = "plot: invalid argument";
 const NESTED: &str = "plot: a plot inside a plot";
 const SURFACE: &str = "plot: a parametric surface is not supported";
+const TSTEP: &str = "plot: tstep should be a nonzero real";
 
 /// The curve of a parametric call.
 enum Curve {
@@ -97,47 +101,23 @@ struct Options {
     steps: Option<Steps>,
     gl_x: Option<Window>,
     gl_y: Option<Window>,
+    /// The display and view options.
+    given: options::Options,
 }
 
-/// `lhs = rhs` as a step option, `None` when it is not one.
-fn step(ev: &Eval<'_>, lhs: &Expr, rhs: &Expr) -> Option<Result<Steps, &'static str>> {
-    if is(lhs, Symbol::T_STEP, "tstep") {
-        let h = real(ev, rhs).map(f64::abs).filter(|h| *h > 0.0);
-        Some(
-            h.map(Steps::X)
-                .ok_or("plot: tstep should be a nonzero real"),
-        )
-    } else if is(lhs, Symbol::N_STEP, "nstep") {
-        let n = rhs.as_i64().filter(|n| *n >= 1);
-        Some(
-            n.map(Steps::N)
-                .ok_or("plot: nstep should be a positive integer"),
-        )
-    } else {
-        None
-    }
-}
-
-/// The arguments after the curve, or the reason to refuse them.
-fn options(ev: &Eval<'_>, rest: &[Expr]) -> Result<Options, &'static str> {
+/// The arguments after the curve (`o` read out of them already), or the
+/// reason to refuse them.
+fn options(ev: &Eval<'_>, rest: &[Expr], o: options::Options) -> Result<Options, &'static str> {
     let mut var: Option<Expr> = None;
     let mut win: Option<Window> = None;
-    let mut steps = None;
-    let (mut y, mut gl_x, mut gl_y) = (None, None, None);
+    let steps = o.steps(ev, Symbol::T_STEP, TSTEP)?;
+    let mut y = None;
     let mut i = 0;
     while i < rest.len() {
         let a = &rest[i];
         i += 1;
         if let Some((lhs, rhs)) = equation(a) {
-            if let Some(s) = step(ev, lhs, rhs) {
-                steps = Some(s?);
-            } else if is(lhs, Symbol::X_STEP, "xstep") {
-                return Err("plot: xstep is not an option of a parametric plot (tstep is)");
-            } else if is(lhs, Symbol::GL_X, "gl_x") {
-                gl_x = Some(window(ev, rhs).ok_or(BAD)?);
-            } else if is(lhs, Symbol::GL_Y, "gl_y") {
-                gl_y = Some(window(ev, rhs).ok_or(BAD)?);
-            } else if variable(lhs) && range(rhs).is_some() {
+            if variable(lhs) && range(rhs).is_some() {
                 let w = window(ev, rhs).ok_or("plot: empty range")?;
                 if var.is_none() {
                     var = Some(lhs.clone());
@@ -178,8 +158,9 @@ fn options(ev: &Eval<'_>, rest: &[Expr]) -> Result<Options, &'static str> {
             hi: 6.0,
         }),
         steps,
-        gl_x,
-        gl_y: gl_y.or(y),
+        gl_x: o.gl_x.clone(),
+        gl_y: o.gl_y.clone().or(y),
+        given: o,
     })
 }
 
@@ -317,23 +298,23 @@ fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>
     Ok(pts)
 }
 
-/// The given window's ends, else `v`'s as exact balls.
-fn ends(given: Option<&Window>, v: (f64, f64)) -> (Expr, Expr) {
-    given.map_or_else(|| (double(v.0), double(v.1)), |w| w.given.clone())
-}
-
-/// `Graphic[e, {gl_x = …, gl_y = …}, {GraphicCurve[56, "", runs]}]`.
-fn graphic(e: &Expr, x: (Expr, Expr), y: (Expr, Expr), runs: Vec<Expr>) -> Expr {
-    let side = |s: Symbol, (a, b): (Expr, Expr)| {
-        Expr::call(
-            Symbol::EQUATION,
-            [Expr::from(s), Expr::call(Symbol::RANGE, [a, b])],
-        )
-    };
-    let view = list(vec![side(Symbol::GL_X, x), side(Symbol::GL_Y, y)]);
+/// `Graphic[e, {gl_x = …, gl_y = …, settings…}, {GraphicCurve[attr,
+/// legend, runs]}]`, `attr` 56 by default.
+fn graphic(
+    e: &Expr,
+    o: &options::Options,
+    x: (Expr, Expr),
+    y: (Expr, Expr),
+    runs: Vec<Expr>,
+) -> Expr {
+    let view = o.view(x, y, &[]);
     let curve = Expr::call(
         Symbol::GRAPHIC_CURVE,
-        [Expr::from(COLOUR), Expr::string(""), list(runs)],
+        [
+            Expr::from(o.attr(0, COLOUR)),
+            Expr::string(o.legend()),
+            list(runs),
+        ],
     );
     Expr::call(Symbol::GRAPHIC, [e.clone(), view, list(vec![curve])])
 }
@@ -384,7 +365,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, curve: &Curve, o: &Options) -> Native {
         runs.push(list(run));
     }
     let (x, y) = (ends(o.gl_x.as_ref(), xv), ends(o.gl_y.as_ref(), yv));
-    Ok(Some(graphic(e, x, y, runs)))
+    Ok(Some(graphic(e, &o.given, x, y, runs)))
 }
 
 /// `PlotParam[[x, y] or z, …]`: the curve of `x(t) + i*y(t)` or `z(t)`.
@@ -392,7 +373,11 @@ pub(in crate::native) fn plot_param(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let [f, rest @ ..] = e.args() else {
+    let (args, given) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let [f, rest @ ..] = args.as_slice() else {
         return refuse(ev, e, BAD);
     };
     let curve = if is_list(f) {
@@ -403,7 +388,7 @@ pub(in crate::native) fn plot_param(ev: &mut Eval<'_>, e: &Expr) -> Native {
     } else {
         Curve::Complex(f.clone())
     };
-    match options(ev, rest) {
+    match options(ev, rest, given) {
         Ok(o) => draw(ev, e, &curve, &o),
         Err(why) => refuse(ev, e, why),
     }
@@ -414,13 +399,17 @@ pub(in crate::native) fn plot_polar(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let [r, rest @ ..] = e.args() else {
+    let (args, given) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let [r, rest @ ..] = args.as_slice() else {
         return refuse(ev, e, BAD);
     };
     if is_list(r) {
         return refuse(ev, e, BAD);
     }
-    let o = match options(ev, rest) {
+    let o = match options(ev, rest, given) {
         Ok(o) => o,
         Err(why) => return refuse(ev, e, why),
     };
@@ -469,20 +458,22 @@ pub(in crate::native) fn bezier(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
+    let (args, given) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let steps = match given.steps(ev, Symbol::T_STEP, TSTEP) {
+        Ok(s) => s,
+        Err(why) => return refuse(ev, e, why),
+    };
     let mut points = Vec::new();
-    let mut steps = None;
-    for a in e.args() {
+    for a in &args {
         // The bare word `plot` (giac draws then).
         if a.as_symbol() == Some(Symbol::PLOT) {
             continue;
         }
-        if let Some((lhs, rhs)) = equation(a) {
-            match step(ev, lhs, rhs) {
-                Some(Ok(s)) => steps = Some(s),
-                Some(Err(why)) => return refuse(ev, e, why),
-                None => return refuse(ev, e, BAD),
-            }
-            continue;
+        if equation(a).is_some() {
+            return refuse(ev, e, BAD);
         }
         match control(ev, a) {
             Some(p) => points.push(p),
@@ -538,8 +529,9 @@ pub(in crate::native) fn bezier(ev: &mut Eval<'_>, e: &Expr) -> Native {
         },
         // giac's `tstep = 0.01` (plot.cc:17251).
         steps: Some(steps.unwrap_or(Steps::X(0.01))),
-        gl_x: None,
-        gl_y: None,
+        gl_x: given.gl_x.clone(),
+        gl_y: given.gl_y.clone(),
+        given,
     };
     draw(ev, e, &Curve::Complex(Expr::call(Symbol::PLUS, terms)), &o)
 }
@@ -556,7 +548,11 @@ pub(in crate::native) fn plot_list(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, NESTED);
     }
-    let rows: &[Expr] = match e.args() {
+    let (args, given) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    let rows: &[Expr] = match args.as_slice() {
         [l] if is_list(l) => l.args(),
         args if args.len() >= 2 && args.iter().all(is_list) => args,
         _ => return refuse(ev, e, ROWS),
@@ -613,8 +609,9 @@ pub(in crate::native) fn plot_list(ev: &mut Eval<'_>, e: &Expr) -> Native {
         .collect();
     Ok(Some(graphic(
         e,
-        ends(None, xv),
-        ends(None, yv),
+        &given,
+        ends(given.gl_x.as_ref(), xv),
+        ends(given.gl_y.as_ref(), yv),
         vec![list(run)],
     )))
 }

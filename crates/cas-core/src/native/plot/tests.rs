@@ -573,7 +573,6 @@ fn param_refusals() {
             "PlotParam[t, Equation[t, Range[0, 1]], Equation[TStep, Power[10, -5]]]",
             "too many samples",
         ),
-        ("PlotParam[t, Equation[XStep, 1]]", "xstep"),
         (
             "PlotParam[List[List[t, t], List[t, t]]]",
             "a parametric curve",
@@ -1148,7 +1147,6 @@ fn wav_refusals() {
             "Equation[TStep, -1]",
             "plotwav: tstep should be a positive real",
         ),
-        ("Equation[Color, 1]", "plotwav: invalid argument"),
         ("x", "plotwav: invalid argument"),
     ] {
         refused(&ctx, &format!("PlotWav[{SIX}, {option}]"), why);
@@ -1302,7 +1300,6 @@ fn spectrum_refusals() {
             "Equation[Frequencies, Range[2, 1]]",
             "plotspectrum: invalid frequency range",
         ),
-        ("Equation[Color, 1]", "plotspectrum: invalid argument"),
     ] {
         refused(&ctx, &format!("PlotSpectrum[{MONO}, {option}]"), why);
     }
@@ -1347,4 +1344,175 @@ fn wav_interrupted() {
     }
     interrupt.reset();
     assert!(graphic(&ctx.eval(&read(&format!("PlotSpectrum[{MONO}]"))).unwrap()).is_some());
+}
+
+// Display and view options (CAS-723).
+
+/// The attribute words of `x^2` (`x^2` and `x^3` when `two`) over `-1 ..
+/// 1` under `xstep = 1` and `options`.
+fn words(ctx: &Context, two: bool, options: &str) -> Vec<i64> {
+    let f = if two {
+        "List[Power[x, 2], Power[x, 3]]"
+    } else {
+        "Power[x, 2]"
+    };
+    let input = format!("PlotFunc[{f}, Equation[x, Range[-1, 1]], Equation[XStep, 1], {options}]");
+    kinds(&eval(ctx, &input)).into_iter().map(|k| k.1).collect()
+}
+
+/// giac's attribute rules (proto/plot/p2.out, p4.out and the T5 probes):
+/// `display`, `color`, `thickness`, `style`, lists, `legend`, a bare value.
+#[test]
+fn attributes() {
+    let ctx = Context::new();
+    for (two, options, expected) in [
+        (false, "Equation[Color, Red]", vec![1]),
+        (
+            false,
+            "Equation[Display, Plus[Red, LineWidth3]]",
+            vec![131_073],
+        ),
+        (
+            false,
+            "Equation[Display, Plus[Red, Times[2, LineWidth2]]]",
+            vec![131_073],
+        ),
+        (false, "Equation[Thickness, 3]", vec![131_128]),
+        (false, "Equation[Style, DashLine]", vec![4_194_360]),
+        (false, "Equation[Style, point]", vec![56]),
+        (false, "Equation[Display, HiddenName]", vec![2_147_483_648]),
+        (false, "Equation[Display, Filled1]", vec![1_076_887_552]),
+        (false, "Equation[Display, Quadrant2]", vec![268_435_456]),
+        (false, "Plus[DashLine, Red]", vec![4_194_305]),
+        (true, "Equation[Color, List[Red, Blue]]", vec![1, 4]),
+        (true, "Equation[Color, List[Red]]", vec![1, 56]),
+        (true, "Equation[Display, Red]", vec![1, 2]),
+        (true, "Equation[Thickness, 3]", vec![131_128, 131_129]),
+        (
+            true,
+            "Equation[Color, List[Red]], Equation[Thickness, 2]",
+            vec![65_537, 56],
+        ),
+        (
+            true,
+            "Equation[Thickness, 2], Equation[Color, List[Red]]",
+            vec![65_537, 56],
+        ),
+    ] {
+        assert_eq!(words(&ctx, two, options), expected, "{options}");
+    }
+    // `display = red, legend = "f", color = blue`: 4, legend `f`.
+    let g = eval(
+        &ctx,
+        "PlotFunc[Power[x, 2], Equation[x, Range[-1, 1]], Equation[XStep, 1], \
+         Equation[Display, Red], Equation[Legend, \"f\"], Equation[Color, Blue]]",
+    );
+    let curve = &graphic(&g).unwrap().items[0];
+    assert_eq!(curve.args()[0], Expr::from(4));
+    assert_eq!(curve.args()[1].as_str(), Some("f"));
+    for (option, why) in [
+        ("Equation[Thickness, 8]", "thickness should be"),
+        ("Equation[Thickness, 0]", "thickness should be"),
+        ("Equation[Legend, 1]", "legend should be"),
+        ("Equation[Display, c]", "display should be"),
+        ("Equation[Color, List[Red, c]]", "display should be"),
+        ("Equation[GlX, Range[1, 0]]", "invalid argument"),
+    ] {
+        refused(&ctx, &format!("PlotFunc[Power[x, 2], {option}]"), why);
+    }
+}
+
+/// View settings after `gl_x` and `gl_y`, in argument order, as given;
+/// `gl_showaxes` stored as `axes`; a list of option equations read as its
+/// elements.
+#[test]
+fn view_settings() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotFunc[Power[x, 2], Equation[x, Range[-1, 1]], Equation[XStep, 1], \
+         Equation[Title, \"T\"], Equation[GlShowaxes, 0], \
+         List[Equation[GlX, Range[-2, 2]], Equation[GlOrtho, 1]]]",
+    );
+    let parts = graphic(&g).unwrap();
+    let keys: Vec<_> = parts.view.iter().map(|v| v.args()[0].as_symbol()).collect();
+    assert_eq!(
+        keys,
+        [
+            Some(Symbol::GL_X),
+            Some(Symbol::GL_Y),
+            Some(Symbol::TITLE),
+            Some(Symbol::AXES),
+            Some(Symbol::GL_ORTHO),
+        ]
+    );
+    assert_eq!(parts.view[0].args()[1], read("Range[-2, 2]"));
+    assert_eq!(parts.view[2].args()[1].as_str(), Some("T"));
+    assert_eq!(parts.view[3].args()[1], Expr::from(0));
+    // A given `axes` replaces plotwav's.
+    let g = eval(&ctx, &format!("PlotWav[{MONO}, Equation[Axes, 0]]"));
+    assert_eq!(axes(&g), 0);
+    assert_eq!(graphic(&g).unwrap().view.len(), 3);
+}
+
+/// Options giac reads and ignores are accepted; a display option giac
+/// ignores on lines, papers and sound plots is honoured (ours).
+#[test]
+fn options_elsewhere() {
+    let ctx = Context::new();
+    for input in [
+        "PlotParam[t, Equation[t, Range[0, 1]], Equation[NStep, 2], Equation[XStep, 1]]",
+        "Bezier[0, 1, Equation[XStep, 1]]",
+        "PlotSeq[Cos[x], 0, 3, Equation[TStep, 1], Equation[XStep, 1]]",
+        "Line[0, 0, 1, 1, Equation[XStep, 1]]",
+        "GridPaper[1, Equation[NStep, 3]]",
+    ] {
+        let g = eval(&ctx, input);
+        assert_eq!(
+            g.head().and_then(Expr::as_symbol),
+            Some(Symbol::GRAPHIC),
+            "{input}"
+        );
+    }
+    for (input, expected) in [
+        (
+            "PlotParam[List[t, Power[t, 2]], Equation[t, Range[-1, 1]], Equation[TStep, 1], \
+             Equation[Color, Red]]"
+                .to_owned(),
+            vec![(Symbol::GRAPHIC_CURVE, 1)],
+        ),
+        (
+            "PlotList[List[1, 4, 9], Equation[Color, Red]]".to_owned(),
+            vec![(Symbol::GRAPHIC_CURVE, 1)],
+        ),
+        (
+            "LineHorz[1, Equation[Color, Red]]".to_owned(),
+            vec![(Symbol::GRAPHIC_LINE, 1)],
+        ),
+        (
+            "Line[0, 0, 1, 1, Equation[Thickness, 2]]".to_owned(),
+            vec![(Symbol::GRAPHIC_SEGMENT, 65_592)],
+        ),
+        (
+            format!("PlotWav[{MONO}, Equation[Color, 1]]"),
+            vec![(Symbol::GRAPHIC_CURVE, 1)],
+        ),
+        (
+            "PlotSeq[Cos[x], 0, 1, Equation[Color, Red]]".to_owned(),
+            vec![
+                (Symbol::GRAPHIC_CURVE, 1),
+                (Symbol::GRAPHIC_LINE, 1),
+                (Symbol::GRAPHIC_CURVE, 1),
+                (Symbol::GRAPHIC_VECTOR, 4_194_305),
+            ],
+        ),
+    ] {
+        assert_eq!(kinds(&eval(&ctx, &input)), expected, "{input}");
+    }
+    let g = eval(&ctx, &format!("PlotSpectrum[{MONO}, Equation[Color, 1]]"));
+    let found = kinds(&g);
+    assert!(!found.is_empty());
+    assert!(found.iter().all(|k| k.1 == (1 << 30) | 1), "{found:?}");
+    let g = eval(&ctx, "LineVert[2, Equation[Legend, \"v\"]]");
+    assert_eq!(graphic(&g).unwrap().items[0].args()[1].as_str(), Some("v"));
 }

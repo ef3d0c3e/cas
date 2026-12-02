@@ -314,9 +314,10 @@ fn output(rh: &Expr, tree: bool) -> Result<Output, &'static str> {
     }
 }
 
-/// Options that only draw: the call stays without a warning.
+/// Options that only draw: the call stays without a warning. The plot
+/// option words are builtins since CAS-723 (C0099).
 fn drawing(lh: &Expr) -> bool {
-    named(lh, "display") || named(lh, "color")
+    is(lh, Symbol::DISPLAY, "display") || is(lh, Symbol::COLOR, "color")
 }
 
 /// `count_sup=k` and `count_inf=k`: any integer.
@@ -2350,7 +2351,7 @@ pub(in crate::native) fn cluster(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 bound(rh).map(|v| min_k = v.max(2))
             } else if is(lh, Symbol::FIRST_POSITION, "index") {
                 index(rh, hclust_index, SILHOUETTE).map(|v| indf = v)
-            } else if drawing(lh) || named(lh, "labels") {
+            } else if drawing(lh) || is(lh, Symbol::LABELS, "labels") {
                 stays = true;
                 Ok(())
             } else if is(lh, Symbol::TYPE, "type") {

@@ -382,6 +382,7 @@ ex: avgRC(x^2,x)
 giac: axes
 sig: Opt
 doc: Global option (Maple compatibility) of a graphic command to put or not the axes.
+see: GlShowaxes
 ex: axes=0;segment(0,point(1,1))
 ex: axes=1;segment(0,point(1,1),epaisseur=5)
 
@@ -580,6 +581,14 @@ doc: Exclusive logical bit or.
 see: BitOr BitAnd
 ex: bitxor(0x12,0x38)
 
+[Black]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [BlackmanHarrisWindow]
 giac: blackman_harris_window
 sig: Lst,[Interval(n1..n2)]
@@ -609,6 +618,14 @@ doc: Returns the matrix obtained from the list divided into n lists of dimension
 see: ListToMatrix
 ex: blockmatrix(2,3,[idn(2),idn(2),idn(2),idn(2),idn(2),idn(2)])
 ex: blockmatrix(2,2,[idn(2),newMat(2,3),newMat(3,2),idn(3)])
+
+[Blue]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [BohmanWindow]
 giac: bohman_window
@@ -651,6 +668,14 @@ ex: fsolve(cos(x)=x,x,0,newton_solver)
 ex: fsolve(cos(x)=x,x,0,secant_solver)
 ex: fsolve(cos(x)=x,x,0,steffenson_solver)
 
+[Brown]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [CDF]
 giac: cdf
 sig: Func,FuncParams
@@ -686,6 +711,30 @@ doc: Returns the list [A/gcd(A,B),B/gcd(A,B)].
 see: GCD
 ex: simp2(12,18)
 ex: simp2(x^3-1,x^2-1)
+
+[CapFlatLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
+
+[CapRoundLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
+
+[CapSquareLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
 
 [CasSetup]
 giac: cas_setup
@@ -909,6 +958,21 @@ doc: Returns a matrix where the columns are a basis of the vector space generate
 see: RowSpace
 ex: colspace([[1,2,3],[1,2,3],[1,2,4],[1,2,5]])
 ex: colspace([[1,2,3],[1,3,6],[2,5,9]],d)
+
+[Color]
+giac: display color
+sig: [GeoObj or legende],Intg
+doc: Draws a geometrical object with colors black=0 red=1 green=2 yellow=3 blue=4, filled with the color in the interior of a closed curve,line_width_n (0<n<8) is for the width of the line and dash_line is for dotted line.
+ex: display(A,1)
+ex: display(F:=point(2+1.5*i),2)
+ex: display(point(2+1.5*i),2)
+ex: display(legende(1+i,"abc"),4)
+ex: display(square(0,1),filled+red)
+ex: display(carre(0,1),rempli+rouge)
+ex: display(circle(0,1),filled)
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(red);square(0,1);
+ex: display(red+filled);square(0,1);
 
 [ColumnDimension]
 giac: coldim ncols colDim
@@ -1298,6 +1362,14 @@ doc: Returns the cross_correlation of two signals u and v.
 see: AutoCorrelation Correlation
 ex: cross_correlation([1,2],[3,4,5])
 
+[CrossPoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
+
 [Csc]
 giac: csc CSC
 sig: Expr
@@ -1335,6 +1407,14 @@ ex: curvature([t,t^2],t,1)
 ex: curvature([3*exp(t/2)*cos(t),3*exp(t/2)*sin(t)],t)
 ex: curvature([3*exp(t/2)*cos(t),3*exp(t/2)*sin(t)],t,7)
 ex: trigcos(curvature([2*cos(t),2*sin(t),3*t],t))
+
+[Cyan]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [CyclePermutation]
 giac: cycle2perm
@@ -1417,6 +1497,30 @@ ex: desolve([z''+2*z'+z,z(0)=1,z'(0)=0],u,z)
 ex: desolve([z''+2*z'+z,z(0)=1,z'(0)=0],z(u))
 ex: desolve([z'=[[1,2],[2,1]]*z+[t,t+1],z(0)=[1,2]],t,z)
 ex: desolve([z'=[[1,2],[2,1]]*z+[t,t+1],z(0)=[1,2]],z(t))
+
+[DashDotDotLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
+
+[DashDotLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
+
+[DashLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
 
 [DayOfWeek]
 giac: dayofweek
@@ -1569,6 +1673,21 @@ doc: Discriminant of a polynomials.
 see: SylvesterMatrix GCD
 ex: discriminant(2x^2+3x+1)
 ex: discriminant(x^3-p*x+q,x)
+
+[Display]
+giac: display color
+sig: [GeoObj or legende],Intg
+doc: Draws a geometrical object with colors black=0 red=1 green=2 yellow=3 blue=4, filled with the color in the interior of a closed curve,line_width_n (0<n<8) is for the width of the line and dash_line is for dotted line.
+ex: display(A,1)
+ex: display(F:=point(2+1.5*i),2)
+ex: display(point(2+1.5*i),2)
+ex: display(legende(1+i,"abc"),4)
+ex: display(square(0,1),filled+red)
+ex: display(carre(0,1),rempli+rouge)
+ex: display(circle(0,1),filled)
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(red);square(0,1);
+ex: display(red+filled);square(0,1);
 
 [Divergence]
 giac: divergence
@@ -2152,6 +2271,62 @@ ex: fsolve(cos(x)=x,x,0,newton_solver)
 ex: fsolve(cos(x)=x,x,0,secant_solver)
 ex: fsolve(cos(x)=x,x,0,steffenson_solver)
 
+[Filled]
+giac: filled
+sig: Opt
+doc: Option of the display command to fill figures.
+see: Display
+ex: F:=display(square(0,2+i),filled)
+ex: C:=display(square(2,2+i),red+filled)
+
+[Filled1]
+giac: filled_1
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_1)
+ex: C:=square(2,2+i,display=red+filled_1)
+
+[Filled2]
+giac: filled_2
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_2)
+ex: C:=square(2,2+i,display=red+filled_2)
+
+[Filled3]
+giac: filled_3
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_3)
+ex: C:=square(2,2+i,display=red+filled_3)
+
+[Filled4]
+giac: filled_4
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_4)
+ex: C:=square(2,2+i,display=red+filled_4)
+
+[Filled5]
+giac: filled_5
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_5)
+ex: C:=square(2,2+i,display=red+filled_5)
+
+[Filled6]
+giac: filled_6
+sig: Opt
+doc: Option of the display command to fill figures with transparency
+see: Display
+ex: F:=square(0,2+i,display=filled_6)
+ex: C:=square(2,2+i,display=red+filled_6)
+
 [FindMinimum]
 giac: find_minimum
 sig: (Expr||Func)(f),Real(a),Real(b),[Real(eps),Intg(maxiter)]
@@ -2544,17 +2719,104 @@ ex: getType(2+i)
 ex: getType(x->cos(2*x))
 ex: getType(1.414)
 
+[GlOrtho]
+giac: gl_ortho
+sig: Opt=Interval
+doc: Global option that sets a orthonormal graphic configuration.
+ex: gl_ortho=1; cercle(i,1+i)
+
+[GlShowaxes]
+giac: gl_showaxes
+sig: Opt=Boolean
+doc: Option that shows or hides axes.
+see: Axes
+ex: gl_showaxes=true;plot(sin(x))
+ex: gl_showaxes=false;plot(sin(x))
+
+[GlShownames]
+giac: gl_shownames
+sig: Opt=Boolean
+doc: Option that shows or hides objects names.
+ex: gl_shownames=true;K:=carre(i,1+i)
+ex: gl_shownames=false;K:=carre(i,1+i)
+
 [GlX]
 giac: gl_x gl_y gl_z
 sig: Opt=Interval
 doc: Global option that sets the graphic configuration.
 ex: gl_x=0..2; carre(i,1+i)
 
+[GlXAxisColor]
+giac: gl_x_axis_color gl_y_axis_color gl_z_axis_color
+sig: Opt=Intg
+doc: Global option that is an individual definition of the colors of the x, (or y or z) axis.
+ex: gl_x_axis_color=123;
+ex: gl_y_axis_color=216;
+ex: gl_z_axis_color=3;
+
+[GlXAxisName]
+giac: gl_x_axis_name gl_y_axis_name gl_z_axis_name
+sig: Opt=Str
+doc: Global option that is an individual definition of the names of the x (or y or z) axis.
+ex: gl_x_axis_name="s";
+ex: gl_y_axis_name="m/s";
+
+[GlXAxisUnit]
+giac: gl_x_axis_unit gl_y_axis_unit gl_z_axis_unit
+sig: Opt=Str
+doc: Global option that is an individual definition of the units of the x, (or y or z) axis.
+ex: gl_x_axis_unit="s";
+ex: gl_y_axis_unit="m/s";
+
+[GlXtick]
+giac: gl_xtick gl_ytick gl_ztick
+sig: Opt=Real
+doc: Global option that defines the interval between tick marks on the x (resp. y, z) axis.
+ex: gl_xtick=0.5
+ex: gl_ytick=1
+
 [GlY]
 giac: gl_x gl_y gl_z
 sig: Opt=Interval
 doc: Global option that sets the graphic configuration.
 ex: gl_x=0..2; carre(i,1+i)
+
+[GlYAxisColor]
+giac: gl_x_axis_color gl_y_axis_color gl_z_axis_color
+sig: Opt=Intg
+doc: Global option that is an individual definition of the colors of the x, (or y or z) axis.
+ex: gl_x_axis_color=123;
+ex: gl_y_axis_color=216;
+ex: gl_z_axis_color=3;
+
+[GlYAxisName]
+giac: gl_x_axis_name gl_y_axis_name gl_z_axis_name
+sig: Opt=Str
+doc: Global option that is an individual definition of the names of the x (or y or z) axis.
+ex: gl_x_axis_name="s";
+ex: gl_y_axis_name="m/s";
+
+[GlYAxisUnit]
+giac: gl_x_axis_unit gl_y_axis_unit gl_z_axis_unit
+sig: Opt=Str
+doc: Global option that is an individual definition of the units of the x, (or y or z) axis.
+ex: gl_x_axis_unit="s";
+ex: gl_y_axis_unit="m/s";
+
+[GlYtick]
+giac: gl_xtick gl_ytick gl_ztick
+sig: Opt=Real
+doc: Global option that defines the interval between tick marks on the x (resp. y, z) axis.
+ex: gl_xtick=0.5
+ex: gl_ytick=1
+
+[Gold]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [Grad]
 giac: grad
@@ -2568,6 +2830,22 @@ giac: gramschmidt
 sig: Basis(B),ScalarProd(Sp)
 doc: Returns an orthonormal basis of E with basis B for the scalar product Sp.
 ex: gramschmidt([1,1+x],(p,q)->integrate(p*q,x,-1,1))
+
+[Green]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
+[Grey]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [GridPaper]
 giac: grid_paper
@@ -2744,6 +3022,14 @@ sig: Poly,Poly
 doc: GCD of 2 polynomials, with the algorithm called heuristic pgcd.
 see: GCD ModularGCD EZGCD SubresultantGCD
 ex: heugcd(x^4-1,(x-1)^2)
+
+[HiddenName]
+giac: hidden_name
+sig: Opt
+doc: Option of the display command to hide the name.
+see: Display
+ex: F:=display(point(2+1.5*i),hidden_name)
+ex: F:=display(point(2+1.5*i),point_point+hidden_name)
 
 [HighPass]
 giac: highpass
@@ -3193,6 +3479,14 @@ see: ZTransform LaplaceTransform
 ex: invztrans(1/(x^2+1)^2)
 ex: invztrans(z/(z^4-1),z,n)
 
+[InvisiblePoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
+
 [IrreduciblePolynomialQ]
 giac: is_irreducible
 sig: Polynomial
@@ -3596,6 +3890,16 @@ see: MathML
 ex: latex(1/2)
 ex: latex((x^4-1)/(x^2+3))
 
+[Labels]
+giac: labels
+sig: Cplx or Lst,Str
+doc: labels=["u","v"] renames the axes with "u" and "v".
+see: Legend
+ex: legend(1+i,"Hello")
+ex: legend([30,20],"bonjour")
+ex: legende=["m","s"];point(1,1);
+ex: display(legend(1+i,"A"),red)
+
 [LaguerreL]
 giac: laguerre
 sig: Intg(n)
@@ -3680,6 +3984,25 @@ ex: plotarea(x^2,x=0..1,5,right_rectangle)
 ex: plotarea(x^2,x=0..1,5,left_rectangle)
 ex: area(x^2,x=0..1,5,middle_point)
 ex: area(x^2,x=0..1,5,trapezoid)
+
+[Legend]
+giac: legend
+sig: Cplx or Lst,Str
+doc: legend(za,"here") (or legend([20,60],"here")) "here" is written at the point of affix za (or at the pixel position [20,60]) and legend=["m","s"] writes "m","s" as units on the axis.
+see: Labels
+ex: legend(1+i,"Hello")
+ex: legend(point([0,2,3],"Hello")
+ex: legend(point(0,1),"Hello",vert)
+ex: legend(point(0,1,0),"Hello",vert)
+ex: legend(1+i,"Hello",quadrant4,red)
+ex: legend([30,20],"bonjour")
+ex: r:=evalf(sqrt(2));legend([30,20],string(r))
+ex: r:=evalf(sqrt(2));legend([30,20],r)
+ex: legende=["m","s"];point(1,1);
+ex: display(legend(1+i,"A"),red)
+ex: point(2+i,legend="2+i",display=quadrant2+red)
+ex: point([2,2*i],legend="1+i",display=quadrant2+red)
+ex: polygon(2,1,i,2*i,legend="1+i",display=quadrant2+red)
 
 [LegendreP]
 giac: legendre
@@ -3784,6 +4107,69 @@ sig: Expr(a)
 doc: Draws the vertical line x=a.
 see: Line LineHorz
 ex: LineVert(2)
+
+[LineWidth1]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth2]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth3]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth4]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth5]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth6]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
+
+[LineWidth7]
+giac: line_width_1 line_width_2 line_width_3 line_width_4 line_width_5 line_width_6 line_width_7 epaisseur_ligne_1 epaisseur_ligne_2 epaisseur_ligne_3 epaisseur_ligne_4 epaisseur_ligne_5 epaisseur_ligne_6 epaisseur_ligne_7
+sig: Opt
+doc: Option of the display command for a line.
+see: Display Thickness
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: display(segment(0,1+i),line_width_5)
+ex: segment(1,i,affichage=epaisseur_ligne_4)
 
 [LinearInterpolate]
 giac: linear_interpolate
@@ -3932,6 +4318,14 @@ doc: Returns the lower triangular matrix (under the diagonal, included) or write
 see: DiagonalMatrix UpperTriangle
 ex: lower([[1,2,3],[4,5,6],[7,8,9]])
 ex: lower("HELLO")
+
+[Magenta]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [MakeList]
 giac: makelist
@@ -4425,6 +4819,14 @@ giac: xstep ystep zstep nstep tstep ustep vstep
 sig: Opt
 doc: Option for plotting commands.
 
+[Navy]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [NegativeBinomialCDF]
 giac: negbinomial_cdf
 sig: Intg(n),Real(p),Real(x),[Real(y)]
@@ -4626,6 +5028,22 @@ see: EvenQ
 ex: odd(6)
 ex: odd(1251)
 
+[Olive]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
+[Orange]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [Ord]
 giac: ord
 sig: Char||LstChar
@@ -4755,6 +5173,14 @@ doc: If condition1 returns expr1 else...if condition2p returns expr2p else retur
 ex: piecewise(x<=-pi,x+2*pi,x<=pi,x,x+2*pi)
 ex: piecewise(x<-2,-2,x<-1,3x+4,x<0,1,x+1)
 
+[Pink]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [Pivot]
 giac: pivot
 sig: Mtrx(A),Intg(nl),Intg(nc)
@@ -4843,6 +5269,85 @@ see: PlotSpectrum
 ex: plotwav(readwav("/some/file"))
 ex: plotwav(readwav("/some/file"),range=1.0..2.5) // range in seconds
 ex: plotwav(readwav("/some/file"),range=[10000,22000]) // range in samples
+
+[PlusPoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
+
+[PointPoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
+
+[PointWidth1]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth2]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth3]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth4]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth5]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth6]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
+
+[PointWidth7]
+giac: point_width_1 point_width_2 point_width_3 point_width_4 point_width_5 point_width_6 point_width_7 epaisseur_point_1 epaisseur_point_2 epaisseur_point_3 epaisseur_point_4 epaisseur_point_5 epaisseur_point_6 epaisseur_point_7
+sig: Opt
+doc: Option of the display command for a point.
+see: Display Thickness
+ex: display(point(1+i),green+point_triangle+point_width_2)
+ex: display(milieu(segment(0,1+i)),point_width_5)
+ex: point(i,affichage=epaisseur_point_3)
 
 [PoissonCDF]
 giac: poisson_cdf
@@ -5194,12 +5699,48 @@ ex: is_pseudoprime(1999)
 ex: is_pseudoprime(9856989898997)
 ex: is_pseudoprime(9856989898997789789)
 
+[Purple]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [QRDecomposition]
 giac: qr
 sig: Mtrx
 doc: For a numerical matrix A, returns R (right) such that A=QR and Q orthogonal.
 see: LUDecomposition
 ex: qr([[1,2],[3,4]])
+
+[Quadrant1]
+giac: quadrant1 quadrant2 quadrant3 quadrant4
+sig: Opt
+doc: Option of the display command to write a legend.
+see: Display
+ex: display(legende(1+i,"abc"),4+quadrant2)
+
+[Quadrant2]
+giac: quadrant1 quadrant2 quadrant3 quadrant4
+sig: Opt
+doc: Option of the display command to write a legend.
+see: Display
+ex: display(legende(1+i,"abc"),4+quadrant2)
+
+[Quadrant3]
+giac: quadrant1 quadrant2 quadrant3 quadrant4
+sig: Opt
+doc: Option of the display command to write a legend.
+see: Display
+ex: display(legende(1+i,"abc"),4+quadrant2)
+
+[Quadrant4]
+giac: quadrant1 quadrant2 quadrant3 quadrant4
+sig: Opt
+doc: Option of the display command to write a legend.
+see: Display
+ex: display(legende(1+i,"abc"),4+quadrant2)
 
 [QuadraticToMatrix]
 giac: q2a
@@ -5570,6 +6111,14 @@ ex: realroot(x^5-2*x^4+x^3+1)
 ex: realroot(x^5-2*x^4+x^3+1,0.1)
 ex: realroot(x^3+x+8,1e-5,-4,4)
 
+[Red]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [Redimension]
 giac: REDIM redim
 sig: Mtrx||Vect,Intg(n1),Intg(n2)
@@ -5692,6 +6241,14 @@ sig: Expr
 doc: Returns the inverse expansion of a series expansion at 0.
 see: Series
 ex: revert(x+x^2+x^4)
+
+[RhombusPoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
 
 [RiemannWindow]
 giac: riemann_window
@@ -6140,6 +6697,14 @@ see: HermiteDecomposition
 ex: ismith([[9,-36,30],[-36,192,-180],[30,-180,180]])
 ex: ismith([[1,2,3],[4,5,6],[7,8,9]])
 
+[SolidLine]
+giac: dash_line ligne_tiret solid_line ligne_trait_plein dashdot_line ligne_tiret_point dashdotdot_line ligne_tiret_pointpoint cap_flat_line ligne_chapeau_plat cap_square_line ligne_chapeau_carre cap_round_line ligne_chapeau_rond
+sig: Opt
+doc: Option of the display command for a line.
+see: Display
+ex: display(line(y=x),green+dash_line+line_width_2)
+ex: d:=display(line(2+i,1),cap_round_line)
+
 [Solve]
 giac: solve resoudre
 sig: Expr,[Var]
@@ -6235,6 +6800,14 @@ see: Surd
 ex: sqrt(50)
 ex: sqrt(x^2)
 
+[SquarePoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
+
 [StandardDeviation]
 giac: stddevp stdDev ecart_type_population
 sig: Lst||Mtrx,[Lst]
@@ -6243,6 +6816,14 @@ see: Mean PopulationStandardDeviation
 ex: stddevp([1,2,3])
 ex: stddevp([1,2,3],[1,2,1])
 ex: stddevp([[1,2,3],[5,6,7]])
+
+[StarPoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
 
 [SteffensenSolver]
 giac: bisection_solver brent_solver falsepos_solver newton_solver secant_solver steffenson_solver
@@ -6309,6 +6890,13 @@ see: CountRoots
 ex: sturmseq(x^3-1,x)
 ex: sturmseq(x^5-x^3,x)
 ex: sturmseq((x^5-x^3)/(x+2),x)
+
+[Style]
+giac: style
+sig: Opt
+doc: Local option (Maple compatibility) of a graphic command to plot a line with dots with style=point.
+ex: segment(0,point(1,1),style=point)
+ex: line(y=x,style=point,display=green+line_width_2)
 
 [SubMatrix]
 giac: subMat
@@ -6523,6 +7111,21 @@ ex: ptayl(y^2+2*y+1,1.1,y)
 ex: ptayl(y^3+y^2+2*y+1,2,y)
 ex: subst(ptayl(y^3+y^2+2*y+1,2,y),y,y-2)
 
+[Teal]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
+[Thickness]
+giac: thickness epaisseur
+sig: Opt
+doc: Option (Maple compatibility) of a graphic command to define the thickness of lines.
+ex: segment(0,point(1,1),thickness=5)
+ex: segment(0,point(1,1),epaisseur=5)
+
 [ThieleInterpolation]
 giac: thiele
 sig: [Mtrx(P) || List(X)],[List(Y)],[Var(x)]
@@ -6553,6 +7156,13 @@ sig: NULL
 doc: Returns the time to compute a command or from the beginning of the session.
 ex: time(factor(x^10-1))
 ex: time()
+
+[Title]
+giac: title titre
+sig: Opt
+doc: Global option of a graphic command to put a title in a graphic.
+ex: title="segment";segment(0,point(1,1),epaisseur=5)
+ex: titre="segment";segment(0,point(1,1),epaisseur=5)
 
 [ToExpression]
 giac: expr execute
@@ -6642,6 +7252,14 @@ ex: triangle_paper(1,pi/3,sqrt(3)/2)
 ex: triangle_paper(1,pi/3,sqrt(3)/2,x=-1..4,y=-2..2)
 ex: papier_triangule(1,pi/3,sqrt(3)/2,x=-2..6,y=-4*sqrt(3)..4*sqrt(3))
 ex: triangle_paper(0.5,3*pi/4,0.5)
+
+[TrianglePoint]
+giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
+sig: Opt
+doc: Option of the display command for a point.
+see: Display
+ex: F:=display(point(2+1.5*i),point_point)
+ex: F:=display(point(2+1.5*i),rhombus_point)
 
 [TriangleWindow]
 giac: triangle_window
@@ -6758,6 +7376,11 @@ see: DomFloat DomInt DomComplex DomIdent DomList DomSymbolic DomRat DomString Do
 ex: type("abc")
 ex: type([1,2,3])
 
+[UStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
+
 [Unapply]
 giac: unapply
 sig: Expr,Var
@@ -6765,6 +7388,16 @@ doc: Returns a function defined by an expression.
 see: ApplyEach
 ex: unapply(2*x^2,x)
 ex: f(x):=x*exp(x);g:=unapply(diff(f(x),x),x)
+
+[Unfactored]
+giac: unfactored sans_factoriser
+sig: Opt.
+doc: Option of the plotimplicit command.
+ex: plotimplicit(x^2+y^2-1,x,y,unfactored)
+ex: plotimplicit(x^2+y^2-1,[x,y],unfactored)
+ex: plotimplicit(x^2+y^2+z^2-1,x,y,z,xstep=0.2,ystep=0.2,zstep=0.2,unfactored)
+ex: plotimplicit(x^2+y^2+z^2-1,[x,y,z],xstep=0.2,ystep=0.2,zstep=0.2,unfactored)
+ex: plotimplicit(x^2+y^2+z^2-1,x=0..1,y=0..1,z=0..1,xstep=0.2,ystep=0.2,zstep=0.2,unfactored)
 
 [UniformCDF]
 giac: uniform_cdf uniformd_cdf
@@ -6846,6 +7479,11 @@ see: DiagonalMatrix LowerTriangle
 ex: upper([[1,2,3],[4,5,6],[7,8,9]])
 ex: upper("hello")
 
+[VStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
+
 [Valuation]
 giac: valuation ldegree
 sig: Poly(P)
@@ -6883,6 +7521,14 @@ giac: version
 sig: NULL
 doc: Returns the giac version number; for example, you are using : giac 0.4.0
 ex: version()
+
+[Violet]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
 
 [WZCertificate]
 giac: wz_certificate
@@ -6929,6 +7575,14 @@ doc: Applies the Welch windowing function to the given signal u (or to the eleme
 see: BlackmanHarrisWindow BlackmanWindow BohmanWindow CosineWindow GaussianWindow HammingWindow HannPoissonWindow HannWindow ParzenWindow PoissonWindow RiemannWindow TriangleWindow TukeyWindow BartlettHannWindow
 ex: scatterplot(welch_window(randvector(1000,0..1)))
 
+[White]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
 [WilcoxonDistribution]
 giac: wilcoxonp
 sig: Intg,[Intg]
@@ -6964,6 +7618,24 @@ ex: with_sqrt:=1
 ex: with_sqrt:=0
 
 [XStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
+
+[YStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
+
+[Yellow]
+giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
+sig: Opt
+doc: Option of the display command to display with color.
+see: Display
+ex: F:=display(point(2+1.5*i),red)
+ex: F:=display(point(2+1.5*i),point_point+green)
+
+[ZStep]
 giac: xstep ystep zstep nstep tstep ustep vstep
 sig: Opt
 doc: Option for plotting commands.
