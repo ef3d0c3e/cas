@@ -8,3 +8,4 @@ T5 | done | display and attribute options for every 2D command: colours, line an
 T6 | done | plotimplicit and plotinequation by interval subdivision | - | tasks/T6.md | logs/T6.md | -
 T7 | done | plotcontour, plotdensity and plotarea | - | tasks/T7.md | logs/T7.md | -
 T8 | done | plotfield, plotode and the remaining 2D commands the page builds | - | tasks/T8.md | logs/T8.md | -
+T9 | done | graphics on the wire: the graphic's JSON in cas/run and the cas/plot re-sample request | - | tasks/T9.md | logs/T9.md | R2.6-003,R2.5-002,R2.4-002
