@@ -3651,3 +3651,400 @@ fn proba_nesting_interrupted() {
     let e = read("PlotProba[List[List[0, 1], List[1, 0]]]");
     assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted));
 }
+
+// Statistics plots (CAS-734, CAS-DOC-63 §15.1-§15.3, §16).
+
+/// A statistics item: head, word, text (a text's, else the legend), its
+/// numbers as `(re, im)`: a polygon's vertices, a segment's ends, a
+/// text's point, an arc's centre, radius and angles.
+type StatItem = (Symbol, i64, String, Vec<(f64, f64)>);
+
+fn stat_items(g: &Expr) -> Vec<StatItem> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items
+        .iter()
+        .map(|v| {
+            let head = v.head().and_then(Expr::as_symbol).expect("a head");
+            let a = v.args();
+            let word = a[0].as_i64().expect("a word");
+            let text = a[1].as_str().expect("a text").to_owned();
+            let numbers = if head == Symbol::GRAPHIC_POLYGON {
+                a[2].args().iter().map(parts).collect()
+            } else {
+                a[2..].iter().map(parts).collect()
+            };
+            (head, word, text, numbers)
+        })
+        .collect()
+}
+
+/// Whether `got` is `want` (numbers within `close`).
+fn stat_is(got: &StatItem, want: &(Symbol, i64, &str, &[(f64, f64)])) -> bool {
+    got.0 == want.0
+        && got.1 == want.1
+        && got.2 == want.2
+        && got.3.len() == want.3.len()
+        && got
+            .3
+            .iter()
+            .zip(want.3)
+            .all(|(a, b)| close(a.0, b.0) && close(a.1, b.1))
+}
+
+const POLYGON: Symbol = Symbol::GRAPHIC_POLYGON;
+const SEGMENT: Symbol = Symbol::GRAPHIC_SEGMENT;
+const TEXT: Symbol = Symbol::GRAPHIC_TEXT;
+const ARC: Symbol = Symbol::GRAPHIC_ARC;
+/// giac's histogram polygon (`FL_DARK1 | _FILL_POLYGON`) and bar words.
+const DARK_FILL: i64 = 1_073_741_871;
+const BAR_FILL: i64 = 1_073_741_880;
+
+/// The `k`-th bar of a histogram (items from `start`): its polygon over
+/// `a .. b` at `h`, left edge and top.
+fn bar_is(items: &[StatItem], start: usize, word: i64, (a, b, h): (f64, f64, f64)) {
+    let polygon: &[(f64, f64)] = &[(a, 0.0), (b, 0.0), (b, h), (a, h)];
+    assert!(
+        stat_is(&items[start], &(POLYGON, word, "", polygon)),
+        "{:?}",
+        items[start]
+    );
+    let left: &[(f64, f64)] = &[(a, 0.0), (a, h)];
+    assert!(
+        stat_is(&items[start + 1], &(SEGMENT, 56, "", left)),
+        "{:?}",
+        items[start + 1]
+    );
+    let top: &[(f64, f64)] = &[(a, h), (b, h)];
+    assert!(
+        stat_is(&items[start + 2], &(SEGMENT, 56, "", top)),
+        "{:?}",
+        items[start + 2]
+    );
+}
+
+/// giac's histograms (crates/cas-core/proto/plot/stats.out:1-7,
+/// stats2.out:18): classes from 0 of width 1, heights count/(n w), the
+/// connector from the lower bar's top to the previous one, the right
+/// edge last; the view `gl_x` by the extent, giac's `gl_y`, `axes = 3`.
+#[test]
+fn histogram_data() {
+    let ctx = Context::new();
+    let data = "List[1, 2, 1, 1, 2, 1, 2, 4, 3, 3]";
+    let g = eval(&ctx, &format!("Histogram[{data}]"));
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 16);
+    bar_is(&items, 0, DARK_FILL, (1.0, 2.0, 0.4));
+    bar_is(&items, 3, DARK_FILL, (2.0, 3.0, 0.3));
+    let connector: &[(f64, f64)] = &[(2.0, 0.3), (2.0, 0.4)];
+    assert!(stat_is(&items[6], &(SEGMENT, 56, "", connector)));
+    bar_is(&items, 11, DARK_FILL, (4.0, 5.0, 0.1));
+    let right: &[(f64, f64)] = &[(5.0, 0.0), (5.0, 0.1)];
+    assert!(stat_is(&items[15], &(SEGMENT, 56, "", right)));
+    let x = proba_view(&g, 0);
+    assert!(close(x.0, 0.8) && close(x.1, 5.2), "{x:?}");
+    let y = proba_view(&g, 1);
+    assert!(close(y.0, 0.0) && close(y.1, 0.46), "{y:?}");
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 3]"));
+    assert_eq!(view.len(), 3);
+    // `a, w`: a class below `a` drawn (giac counts in doubles, not as
+    // `classes`); the `barplot` word gives counts.
+    let g = eval(&ctx, "Histogram[List[-1, 2, 1, 1, 2], 0, 1]");
+    bar_is(&stat_items(&g), 0, DARK_FILL, (-1.0, 0.0, 0.2));
+    let g = eval(&ctx, &format!("Histogram[{data}, BarPlot]"));
+    let items = stat_items(&g);
+    bar_is(&items, 0, DARK_FILL, (1.0, 2.0, 4.0));
+    assert!(close(proba_view(&g, 1).1, 4.6));
+    // An empty class draws nothing and breaks the connector.
+    let g = eval(&ctx, &format!("Histogram[{data}, 0, Power[2, -1]]"));
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 13);
+    bar_is(&items, 3, DARK_FILL, (2.0, 2.5, 0.6));
+    // `nc` classes from the minimum, width (max - min)(1 + 1e-12)/nc.
+    let g = eval(&ctx, &format!("Histogram[{data}, 3]"));
+    let items = stat_items(&g);
+    let w = (3.0 * (1.0 + 1e-12)) / 3.0;
+    bar_is(&items, 0, DARK_FILL, (1.0, 1.0 + w, 7.0 / (10.0 * w)));
+    assert_eq!(items.len(), 12);
+    // A given colour keeps the fill bit.
+    let g = eval(&ctx, &format!("Histogram[{data}, Equation[Color, Red]]"));
+    assert_eq!(stat_items(&g)[0].1, 1_073_741_825);
+}
+
+/// giac's class forms (stats.out:3-4, .run/2.7/t2/c1/h.out:6-7, T2.c1's probes, not kept): centres
+/// to classes, classes as given, values with counts; heights
+/// `1/(b - a)*count/n`.
+#[test]
+fn histogram_classes() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "Histogram[List[List[0, 1], List[1, 4], List[2, 3], List[3, 2], List[4, 1]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 19);
+    bar_is(&items, 0, DARK_FILL, (-0.5, 0.5, 1.0 / 11.0));
+    bar_is(&items, 3, DARK_FILL, (0.5, 1.5, 4.0 / 11.0));
+    let g = eval(
+        &ctx,
+        "Histogram[List[List[Range[Times[3, Power[2, -1]], Times[33, Power[20, -1]]], 50], \
+         List[Range[Times[33, Power[20, -1]], Times[17, Power[10, -1]]], 20], \
+         List[Range[Times[17, Power[10, -1]], Times[9, Power[5, -1]]], 30]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 11);
+    bar_is(
+        &items,
+        0,
+        DARK_FILL,
+        (1.5, 1.65, 1.0 / (1.65 - 1.5) * 50.0 / 100.0),
+    );
+    let g = eval(&ctx, "Histogram[List[1, 2, 3], List[3, 5, 2]]");
+    bar_is(&stat_items(&g), 0, DARK_FILL, (0.5, 1.5, 0.3));
+    let g = eval(
+        &ctx,
+        "Histogram[List[List[0, 1], List[1, 4], List[2, 3]], Times[-1, Power[2, -1]]]",
+    );
+    bar_is(&stat_items(&g), 0, DARK_FILL, (-0.5, 0.5, 0.125));
+}
+
+/// giac's law form (stats.out:6, h.out:4): bars `k ± 0.5` at `P(k)`,
+/// the connector from the previous height down to this one.
+#[test]
+fn histogram_law() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "Histogram[Binomial, 4, Power[2, -1]]");
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 18);
+    bar_is(&items, 0, DARK_FILL, (-0.5, 0.5, 0.0625));
+    bar_is(&items, 9, DARK_FILL, (2.5, 3.5, 0.25));
+    let connector: &[(f64, f64)] = &[(2.5, 0.375), (2.5, 0.25)];
+    assert!(
+        stat_is(&items[12], &(SEGMENT, 56, "", connector)),
+        "{:?}",
+        items[12]
+    );
+    let right: &[(f64, f64)] = &[(4.5, 0.0), (4.5, 0.0625)];
+    assert!(stat_is(&items[17], &(SEGMENT, 56, "", right)));
+    assert!(close(proba_view(&g, 1).1, 0.43125));
+    // Geometric over giac's 1 .. 10.
+    let g = eval(&ctx, "Histogram[GeometricPDF, Power[2, -1]]");
+    bar_is(&stat_items(&g), 0, DARK_FILL, (0.5, 1.5, 0.5));
+}
+
+/// giac's `bar_plot` (stats.out:16-17, stats2.out:15, h.out:11): bars of
+/// width 0.75 from `-1`, labels raised by 2% of the largest value, a
+/// group's title below; numeric names place the bars, unlabelled.
+#[test]
+fn bar_plot_shape() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "BarPlot[List[List[\"France\", 6], List[\"Allemagne\", 12], List[\"Suisse\", 5]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 6);
+    let bar: &[(f64, f64)] = &[(-0.625, 6.0), (-0.625, 0.0), (-1.375, 0.0), (-1.375, 6.0)];
+    assert!(
+        stat_is(&items[0], &(POLYGON, BAR_FILL, "", bar)),
+        "{:?}",
+        items[0]
+    );
+    let label: &[(f64, f64)] = &[(-0.625, 6.24)];
+    assert!(
+        stat_is(&items[1], &(TEXT, 402_653_184, "France", label)),
+        "{:?}",
+        items[1]
+    );
+    let label: &[(f64, f64)] = &[(0.375, 12.24)];
+    assert!(stat_is(&items[3], &(TEXT, 402_653_184, "Allemagne", label)));
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 2]"));
+    let g = eval(
+        &ctx,
+        "BarPlot[List[List[2, \"xyz\", \"abc\"], List[\"A\", 2, 5], List[\"B\", 5, 6], List[\"C\", 7, 7]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 14);
+    let title: &[(f64, f64)] = &[(-0.375, -0.7)];
+    assert!(
+        stat_is(&items[0], &(TEXT, 134_217_728, "xyz", title)),
+        "{:?}",
+        items[0]
+    );
+    let title: &[(f64, f64)] = &[(3.375, -0.7)];
+    assert!(
+        stat_is(&items[7], &(TEXT, 134_217_728, "abc", title)),
+        "{:?}",
+        items[7]
+    );
+    let bar: &[(f64, f64)] = &[(4.125, 5.0), (4.125, 0.0), (3.375, 0.0), (3.375, 5.0)];
+    assert!(
+        stat_is(&items[8], &(POLYGON, BAR_FILL, "", bar)),
+        "{:?}",
+        items[8]
+    );
+    let g = eval(&ctx, "BarPlot[List[List[1, 3], List[2, 5], List[3, 2]]]");
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 3);
+    let bar: &[(f64, f64)] = &[(1.375, 3.0), (1.375, 0.0), (0.625, 0.0), (0.625, 3.0)];
+    assert!(
+        stat_is(&items[0], &(POLYGON, BAR_FILL, "", bar)),
+        "{:?}",
+        items[0]
+    );
+    assert_eq!(graphic(&g).expect("a graphic").view.len(), 2);
+    let g = eval(
+        &ctx,
+        "BarPlot[List[1, 2, 3], Equation[width, Power[2, -1]]]",
+    );
+    let bar: &[(f64, f64)] = &[(-0.75, 1.0), (-0.75, 0.0), (-1.25, 0.0), (-1.25, 1.0)];
+    assert!(stat_is(&stat_items(&g)[0], &(POLYGON, BAR_FILL, "", bar)));
+}
+
+/// giac's pie (stats.out:18-19, stats2.out:14, h.out:16): sectors with
+/// the colours 0, 1, 2, …, labels at the middle angle with giac's
+/// quadrant words; a zero value draws nothing; titles and centres of
+/// several pies.
+#[test]
+fn pie_shape() {
+    use std::f64::consts::PI;
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "Pie[List[List[\"France\", 6], List[\"Allemagne\", 12], List[\"Suisse\", 5]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 6);
+    let arc: &[(f64, f64)] = &[
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+        (2.0 * PI * 6.0 / 23.0, 0.0),
+    ];
+    assert!(
+        stat_is(&items[0], &(ARC, 1 << 30, "", arc)),
+        "{:?}",
+        items[0]
+    );
+    let m = PI * 6.0 / 23.0;
+    let label: &[(f64, f64)] = &[(m.cos(), m.sin())];
+    assert!(
+        stat_is(&items[1], &(TEXT, 134_217_728, "France: 26.09%", label)),
+        "{:?}",
+        items[1]
+    );
+    assert_eq!(
+        (items[2].1, items[3].1, items[3].2.as_str()),
+        ((1 << 30) + 1, 671_088_640, "Allemagne: 52.17%")
+    );
+    assert_eq!(
+        (items[4].1, items[5].1, items[5].2.as_str()),
+        ((1 << 30) + 2, 939_524_096, "Suisse: 21.74%")
+    );
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 0]"));
+    assert_eq!(view[3], read("Equation[GlOrtho, 1]"));
+    let g = eval(&ctx, "Pie[List[1, 0, 3]]");
+    let words: Vec<(i64, String)> = stat_items(&g).into_iter().map(|i| (i.1, i.2)).collect();
+    assert_eq!(
+        words,
+        proba_want(&[
+            (1 << 30, ""),
+            (134_217_728, "25%"),
+            ((1 << 30) + 2, ""),
+            (671_088_640, "75%")
+        ])
+    );
+    let g = eval(
+        &ctx,
+        "Pie[List[List[2, \"xyz\", \"abc\"], List[\"A\", 2, 5], List[\"B\", 5, 6], List[\"C\", 7, 7]]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 14);
+    let title: &[(f64, f64)] = &[(-1.0, 1.5)];
+    assert!(
+        stat_is(&items[0], &(TEXT, 134_217_728, "xyz", title)),
+        "{:?}",
+        items[0]
+    );
+    let label: &[(f64, f64)] = &[(0.0, -1.0)];
+    assert!(
+        stat_is(&items[6], &(TEXT, 671_088_640, "C: 50%", label)),
+        "{:?}",
+        items[6]
+    );
+    let title: &[(f64, f64)] = &[(4.0, 1.5)];
+    assert!(
+        stat_is(&items[7], &(TEXT, 134_217_728, "abc", title)),
+        "{:?}",
+        items[7]
+    );
+    assert_eq!(
+        parts(&graphic(&g).expect("a graphic").items[8].args()[2]),
+        (5.0, 0.0)
+    );
+    // giac's colours wrap after 7.
+    let g = eval(&ctx, "Pie[List[1, 1, 1, 1, 1, 1, 1, 1]]");
+    assert_eq!(stat_items(&g)[14].1, 1 << 30);
+}
+
+/// Refusals and the caps of §16: the call stays with the message.
+#[test]
+fn statistics_refusals() {
+    let ctx = Context::new();
+    refused(&ctx, "Pie[List[1, -2, 3]]", "negative value");
+    refused(&ctx, "Pie[List[0, 0]]", "not all be 0");
+    refused(&ctx, "Pie[List[1, a]]", "pie:");
+    refused(&ctx, "Histogram[NormalPDF, 0, 1]", "binomial, negbinomial");
+    refused(&ctx, "Histogram[List[1, a]]", "real numbers");
+    refused(&ctx, "Histogram[List[1, 2], 0, 0]", "histogram:");
+    refused(&ctx, "Histogram[x]", "histogram:");
+    refused(&ctx, "BarPlot[List[1, 2], Equation[width, 2]]", "width");
+    refused(&ctx, "Histogram[List[0, 100000], 0, 1]", "too many classes");
+    refused(&ctx, "Histogram[List[1, 2], 20000]", "too many classes");
+    refused(
+        &ctx,
+        "Histogram[Binomial, 20000, Power[2, -1]]",
+        "too many classes",
+    );
+    let many = format!("List[{}]", vec!["1"; 10001].join(", "));
+    refused(&ctx, &format!("BarPlot[{many}]"), "too many bars");
+    refused(&ctx, &format!("Pie[{many}]"), "too many sectors");
+}
+
+/// C0118 and the interrupt: each statistics head nested 30 deep refused
+/// at once at each level, under 2 s; depth 1 answers; an interrupted
+/// session answers the error.
+#[test]
+fn statistics_nesting_interrupted() {
+    let mut ctx = Context::new();
+    for head in ["Histogram", "BarPlot", "Pie"] {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(&ctx, &format!("{head}[List[1, 2, 3]]"));
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in [
+        "Histogram[List[1, 2]]",
+        "BarPlot[List[1, 2]]",
+        "Pie[List[1, 2]]",
+    ] {
+        assert_eq!(
+            ctx.eval(&read(input)),
+            Err(EvalError::Interrupted),
+            "{input}"
+        );
+    }
+}

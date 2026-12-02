@@ -199,6 +199,8 @@ builtins! {
     GRAPHIC_POLYGON = "GraphicPolygon" [PROTECTED];
     GRAPHIC_TEXT = "GraphicText" [PROTECTED];
     GRAPHIC_CELLS = "GraphicCells" [PROTECTED];
+    // A pie's sector (CAS-734, CAS-DOC-63 §15.3).
+    GRAPHIC_ARC = "GraphicArc" [PROTECTED];
     PLOT = "Plot" [PROTECTED];
     PLOT_FUNC = "PlotFunc" [PROTECTED];
     DRAW_INV = "DrawInv" [PROTECTED];
@@ -238,6 +240,10 @@ builtins! {
     PLOT_FIELD = "PlotField" [PROTECTED];
     PLOT_ODE = "PlotOde" [PROTECTED];
     PLOT_PROBA = "PlotProba" [PROTECTED];
+    // Statistics plots (CAS-734).
+    HISTOGRAM = "Histogram" [PROTECTED];
+    BAR_PLOT = "BarPlot" [PROTECTED];
+    PIE = "Pie" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.

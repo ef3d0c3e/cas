@@ -35,7 +35,8 @@
 //! system from small starts over the same windows, `tstep`/`nstep`, each
 //! curve at most 10000 samples (CAS-726); `plotproba` of a small matrix
 //! (ragged sometimes), a legend row, names, positions or strings
-//! (CAS-726). The answer is an
+//! (CAS-726); `histogram`, `bar_plot` and `pie` of small data in every
+//! form (CAS-734). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -563,7 +564,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=21u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=22u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -608,6 +609,10 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         19 => (Symbol::PLOT_FIELD, field(u)?, 10000.0),
         20 => (Symbol::PLOT_ODE, ode(u)?, 10000.0),
         21 => (Symbol::PLOT_PROBA, proba(u)?, f64::INFINITY),
+        22 => {
+            let (head, args) = stats(u)?;
+            (head, args, f64::INFINITY)
+        }
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -960,6 +965,103 @@ fn proba(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
         }
     }
     Ok(args)
+}
+
+/// `histogram`, `bar_plot` and `pie` (CAS-734): 1 to 20 small values;
+/// histogram's data alone, with `a, w`, with `nc` 0 to 12 or with counts,
+/// `[v, count]` or `[a .. b, count]` rows (`a` after them sometimes), a
+/// law and its parameters (continuous sometimes), the `barplot` word in 1
+/// input in 4; for the others a list, or a matrix of a names row (strings
+/// or numbers) and 1 to 3 value rows (a title string first sometimes),
+/// transposed sometimes, and for `bar_plot` a width (`width =` or
+/// trailing, out of `]0, 1]` sometimes).
+fn stats(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
+    let n = u.int_in_range(1usize..=20)?;
+    let values = |u: &mut Unstructured<'_>| (0..n).map(|_| small(u)).collect::<Result<Vec<_>>>();
+    let half = |k: usize| {
+        let k = i64::try_from(k).unwrap_or(0);
+        Expr::from(Rational::new(Integer::from(k), Integer::from(2)))
+    };
+    let kind = u.int_in_range(0..=2u8)?;
+    if kind == 0 {
+        let mut args = match u.int_in_range(0..=6u8)? {
+            0 => vec![list(values(u)?)],
+            1 => vec![list(values(u)?), small(u)?, small(u)?],
+            2 => vec![list(values(u)?), Expr::from(u.int_in_range(0i64..=12)?)],
+            3 => vec![list(values(u)?), list(values(u)?)],
+            4 | 5 => {
+                let ranges = u.ratio(1, 2)?;
+                let mut rows = Vec::with_capacity(n);
+                for k in 0..n {
+                    let class = if ranges {
+                        Expr::call(Symbol::RANGE, [half(k), half(k + 1)])
+                    } else if u.ratio(1, 8)? {
+                        small(u)?
+                    } else {
+                        half(k)
+                    };
+                    rows.push(list(vec![class, small(u)?]));
+                }
+                let mut args = vec![list(rows)];
+                if u.ratio(1, 4)? {
+                    args.push(small(u)?);
+                }
+                args
+            }
+            _ => match u.int_in_range(0..=3u8)? {
+                0 => vec![
+                    Expr::from(Symbol::BINOMIAL),
+                    Expr::from(u.int_in_range(-1i64..=12)?),
+                    small(u)?,
+                ],
+                1 => vec![Expr::from(Symbol::POISSON_PDF), small(u)?],
+                2 => vec![Expr::from(Symbol::GEOMETRIC_PDF), small(u)?],
+                _ => vec![Expr::from(Symbol::NORMAL_PDF), small(u)?, small(u)?],
+            },
+        };
+        if u.ratio(1, 4)? {
+            args.push(Expr::from(Symbol::BAR_PLOT));
+        }
+        return Ok((Symbol::HISTOGRAM, args));
+    }
+    let head = if kind == 1 { Symbol::BAR_PLOT } else { Symbol::PIE };
+    let data = if u.ratio(1, 3)? {
+        list(values(u)?)
+    } else {
+        let titled = u.ratio(1, 3)?;
+        let strings = u.ratio(2, 3)?;
+        let mut names = Vec::with_capacity(n + 1);
+        if titled {
+            names.push(Expr::from(0));
+        }
+        for i in 0..n {
+            names.push(if strings { Expr::string(&format!("s{i}")) } else { half(i) });
+        }
+        let mut rows = vec![names];
+        for j in 0..u.int_in_range(1usize..=3)? {
+            let mut row = Vec::with_capacity(n + 1);
+            if titled {
+                row.push(Expr::string(&format!("t{j}")));
+            }
+            row.extend(values(u)?);
+            rows.push(row);
+        }
+        if u.ratio(1, 2)? {
+            let c = rows[0].len();
+            rows = (0..c).map(|k| rows.iter().map(|r| r[k].clone()).collect()).collect();
+        }
+        list(rows.into_iter().map(list).collect())
+    };
+    let mut args = vec![data];
+    if head == Symbol::BAR_PLOT && u.ratio(1, 4)? {
+        let w = double(f64::from(u.int_in_range(-1i32..=6)?) / 4.0);
+        args.push(if u.ratio(1, 2)? {
+            equation(Expr::from(Symbol::new("width")), w)
+        } else {
+            w
+        });
+    }
+    Ok((head, args))
 }
 
 fn run(u: &mut Unstructured<'_>) -> Result<()> {

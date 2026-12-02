@@ -221,7 +221,7 @@ fn legend(o: &Options, value: f64) -> String {
 }
 
 /// `GraphicPolygon[attr, legend, vertices]`.
-fn polygon(attr: i64, legend: &str, vertices: Vec<Expr>) -> Expr {
+pub(super) fn polygon(attr: i64, legend: &str, vertices: Vec<Expr>) -> Expr {
     Expr::call(
         Symbol::GRAPHIC_POLYGON,
         [Expr::from(attr), Expr::string(legend), list(vertices)],

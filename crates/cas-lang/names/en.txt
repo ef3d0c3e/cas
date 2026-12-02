@@ -1044,6 +1044,10 @@ PlotDensity: plotdensity densityplot
 PlotField: plotfield fieldplot
 PlotOde: plotode odeplot
 PlotProba: plotproba
+# Statistics plots (CAS-734), Xcas's; camembert not built (R112).
+Histogram: histogram
+BarPlot: bar_plot barplot
+Pie: pie
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black
@@ -1219,4 +1223,4 @@ Decimal
 # A graphic and its primitives (CAS-721): a graphic prints as its command, so
 # none is ever printed (CAS-DOC-63 §1, §4).
 Graphic GraphicCurve GraphicPoint GraphicSegment GraphicLine GraphicVector GraphicPolygon
-GraphicText GraphicCells
+GraphicText GraphicCells GraphicArc

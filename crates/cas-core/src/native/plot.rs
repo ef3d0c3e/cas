@@ -1,6 +1,7 @@
 //! Function plots (CAS-721, CAS-DOC-63 §1, §2, §5): giac's `plotfunc`
 //! (`funcplot`, `DrawFunc`, `Graph`), `plot` and `DrawInv`, as the inert
-//! `Graphic[command, view, items]`.
+//! `Graphic[command, view, items]`. Statistics plots (CAS-734) are
+//! `plot/stats.rs`: `histogram`, `bar_plot`, `pie`.
 //!
 //! The object: `command` is the call with its arguments evaluated once,
 //! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
@@ -115,6 +116,7 @@ mod ode;
 pub(crate) mod options;
 mod param;
 mod proba;
+mod stats;
 #[cfg(test)]
 mod tests;
 mod wav;
@@ -133,6 +135,7 @@ pub(super) use lines::{
 pub(super) use ode::plot_ode;
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 pub(super) use proba::plot_proba;
+pub(super) use stats::{bar_plot, histogram, pie};
 pub(super) use wav::{plot_spectrum, plot_wav};
 
 type Native = Result<Option<Expr>, EvalError>;
@@ -394,7 +397,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 26] = [
+const HEADS: [Symbol; 29] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -421,6 +424,9 @@ const HEADS: [Symbol; 26] = [
     Symbol::PLOT_FIELD,
     Symbol::PLOT_ODE,
     Symbol::PLOT_PROBA,
+    Symbol::HISTOGRAM,
+    Symbol::BAR_PLOT,
+    Symbol::PIE,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

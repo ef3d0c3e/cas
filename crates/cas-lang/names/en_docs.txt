@@ -413,6 +413,15 @@ sig: Opt
 doc: Option for the kernel_density command.
 see: KernelDensity Bins
 
+[BarPlot]
+giac: bar_plot barplot
+sig: Mtrx
+doc: Draws a barplot of a one variable statistical series.
+see: Histogram Frequencies
+ex: bar_plot([["France",6],["Allemagne",12],["Suisse",5]])
+ex: bar_plot([3/2,2/3,5/4,4/5,7/6,6/7,9/8,8/9,11/10])
+ex: bar_plot([[2,"xyz","abc"],["A",2,5],["B",5,6],["C",7,7]])
+
 [BartlettHannWindow]
 giac: bartlett_hann_window
 sig: Lst,[Interval(n1..n2)]
@@ -922,7 +931,7 @@ ex: cholesky([[3,1],[1,4]])
 giac: classes
 sig: Lst(l),[ClassMin],[ClassSize||Lst(Center)]
 doc: Returns the matrix [[class,number],...] obtained with class_min and class_size: see init of geo or argument 2 and 3 or with the list of centers.
-see: CumulatedFrequencies Frequencies
+see: Histogram CumulatedFrequencies BarPlot Frequencies
 ex: classes([1,1.2,1.4,1.6,1.8,2,2.5])
 ex: classes([1,1.2,1.4,1.6,1.8,2,2.5],1.2,0.5)
 ex: classes([1,1.2,1.4,1.6,1.8,2,2.5],1,[1.2,1.6,2,2.4])
@@ -1398,7 +1407,7 @@ ex: csc(pi/2)
 giac: cumulated_frequencies
 sig: Lst || Mtrx
 doc: Draws the diagram of the cumulated frequencies (rows=[value,frequencies])
-see: Classes
+see: Histogram Classes BarPlot
 ex: cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])
 ex: cumulated_frequencies([(rand(6)+1)$(k=1..100)])
 ex: cumulated_frequencies([[1,0.3],[2,0.5],[3,0.2]])
@@ -2561,7 +2570,7 @@ ex: [t,t^2],t,1
 giac: frequencies
 sig: Lst
 doc: Returns the frequencies of a list of values.
-see: CumulatedFrequencies Classes
+see: Histogram CumulatedFrequencies BarPlot Classes
 ex: frequencies([1,2,1,1,2,1,2,4,3,3])
 ex: frequencies([(rand(6)+1)$(k=1..100)])
 
@@ -3085,6 +3094,21 @@ ex: hilbert(4)
 ex: hilbert(1/(1+t^2),t)
 ex: hilbert(sinc(x))
 ex: hilbert([0.7,0.2,-0.5,-0.6,-0.2,0.3,0.5,-0.1,-0.3])
+
+[Histogram]
+giac: histogram
+sig: Lst(data),[Lst(eff) || Intg(nc) || Real(classmin)],[Real(classsize)]
+doc: Draws the histogram of data, optional arguments are eff (number of data for each data element) or nc the number of classes or the classes minimum and size. Add barplot as optional argument to avoid normalization of total area to 1.
+see: CumulatedFrequencies Classes BarPlot Frequencies
+ex: histogram([1,2,1,1,2,1,2,4,3,3])
+ex: histogram([1,2,1,1,2,1,2,4,3,3],barplot)
+ex: histogram([1,2,1,1,2,1,2,4,3,3],0.5,1)
+ex: histogram(seq(rand(1000),k,0,100),0,100)
+ex: histogram(binomial,10,.5)
+ex: histogram([[0,1],[1,4],[2,3],[3,2],[4,1]])
+ex: histogram([[1.5..1.65,50],[1.65..1.7,20],[1.7..1.8,30]])
+ex: histogram(seq(rand(1000),k,0,100),0,100)
+ex: histogram(seq(rand(1000),k,0,100),10)
 
 [Hold]
 giac: quote hold
@@ -5230,6 +5254,15 @@ ex: pi/4
 ex: Pi/4
 ex: evalf(pi)
 ex: evalf(Pi)
+
+[Pie]
+giac: camembert pie
+sig: Mtrx
+doc: Draws pie chart of a one variable statistical series.
+see: BarPlot
+ex: camembert([["France",6],["Allemagne",12],["Suisse",5]])
+ex: camembert([3/2,2/3,5/4,4/5,7/6,6/7,9/8,8/9,11/10])
+ex: camembert([[2,"xyz","abc"],["A",2,5],["B",5,6],["C",7,7]])
 
 [Piecewise]
 giac: piecewise
