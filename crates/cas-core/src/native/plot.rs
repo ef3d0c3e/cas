@@ -103,6 +103,7 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 use crate::trace::Warning;
 
+mod colour;
 mod lines;
 mod options;
 mod param;
@@ -110,8 +111,10 @@ mod param;
 mod tests;
 mod wav;
 
+pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
 pub(super) use lines::{
-    dot_paper, grid_paper, line, line_horz, line_paper, line_vert, plot_seq, triangle_paper,
+    axis, dot_paper, frame_2d, grid_paper, legend, line, line_horz, line_paper, line_vert,
+    ox_2d_unit_vector, oy_2d_unit_vector, plot_seq, triangle_paper,
 };
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 pub(super) use wav::{plot_spectrum, plot_wav};
@@ -453,7 +456,11 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
         let runs = curve_runs(ev, f, &r.var, curve, height.1 - height.0, inverse)?;
         items.push(Expr::call(
             Symbol::GRAPHIC_CURVE,
-            [Expr::from(o.curve(k)), Expr::string(o.legend()), list(runs)],
+            [
+                Expr::from(o.curve(k)),
+                Expr::string(o.legend(k)),
+                list(runs),
+            ],
         ));
     }
     let values = values.map_or_else(|| (double(height.0), double(height.1)), |w| w.given.clone());

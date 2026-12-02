@@ -386,6 +386,12 @@ see: GlShowaxes
 ex: axes=0;segment(0,point(1,1))
 ex: axes=1;segment(0,point(1,1),epaisseur=5)
 
+[Axis]
+giac: axis
+sig: xmin,xmax,ymin,ymax,[zmin,zmaz]
+doc: Defines the graphic display
+ex: axis(-2,4,-1,6)
+
 [BSpline]
 giac: bspline
 sig: Lst(c),[x[=Lst(t)||a..b],Intg(p)]
@@ -973,6 +979,17 @@ ex: display(circle(0,1),filled)
 ex: display(line(y=x),green+dash_line+line_width_2)
 ex: display(red);square(0,1);
 ex: display(red+filled);square(0,1);
+
+[Colormap]
+giac: colormap
+sig: Str(palette)||Lst(palettes),[Intg(n)||Real(t)||Str(colorname)||display]
+doc: Return the colormap index for a given palette name or a extract specified color(s) or display selected colormap(s).
+see: Color Rgb Hsv
+ex: colormap("default")
+ex: colormap("inferno")
+ex: colormap("viridis",25)
+ex: colormap("discrete","vivid")
+ex: colormap(["cubic","isoluminant","haline"],display)
 
 [ColumnDimension]
 giac: coldim ncols colDim
@@ -2518,6 +2535,13 @@ ex: fPart(1.2)
 ex: fPart(-1.2)
 ex: fPart([3.4,sqrt(2)])
 
+[Frame2d]
+giac: frame_2d
+sig: NULL
+doc: frame_2d() draws the axes of the 2-d graphic-screen.
+see: Ox2dUnitVector Oy2dUnitVector
+ex: frame_2d()
+
 [FrankWolfe]
 giac: frank_wolfe
 sig: Expr(f),Mtrx(A),[opts]
@@ -3049,7 +3073,7 @@ ex: Hilbert(y(x),x)
 giac: hht
 sig: Lst(data)||Mtrx(imf),[opts]
 doc: Hilbert-Huang transform.
-see: EmpiricalModeDecomposition
+see: EmpiricalModeDecomposition Colormap
 ex: hht(apply(x->cos(10*x^2*pi),linspace(-pi,pi,500)),color=false,frequencies=0.1..2.5,output=plot)
 
 [HilbertMatrix]
@@ -3084,6 +3108,24 @@ doc: Evaluates at a point x0, a polynomial given by its coefficients.
 see: PolynomialRoots FromRoots
 ex: peval([1,0,-2],1)
 ex: peval([1,2,-25,-26,120],8)
+
+[Hsv]
+giac: hsv
+sig: Lst(h,s,v)||Color(c)
+doc: Convert a HSV specification [h,s,v] to xcas color or return the HSV specification of a xcas color c.
+see: Rgb Hsv2Rgb Rgb2Hsv
+ex: hsv(220,90,100)
+ex: hsv([0.3,0.7,0.5])
+ex: hsv(teal)
+
+[Hsv2Rgb]
+giac: hsv2rgb
+sig: Lst(h,s,v)
+doc: Convert HSV to RGB.
+see: Rgb2Hsv Rgb Hsv
+ex: hsv2rgb(220,75,49)
+ex: hsv2rgb([0.0833,0.67,0.3])
+ex: hsv2rgb(0.0833,0.67,0.3)
 
 [HybridSolver]
 giac: dnewton_solver hybrid_solver hybrids_solver hybridj_solver hybridsj_solver newtonj_solver
@@ -5061,6 +5103,22 @@ see: Series
 ex: order_size(x)
 ex: limit(sqrt(x)*order_size(x),x=0)
 
+[Ox2dUnitVector]
+giac: Ox_2d_unit_vector
+sig: NULL
+doc: Ox_2d_unit_vector() draws the unit vector of the x-axis of the 2-d graphic-screen.
+see: Frame2d Oy2dUnitVector GlXAxisUnit GlXAxisName
+ex: Ox_2d_unit_vector()
+ex: legende(1,"u",vert,quadrant4),Ox_2d_unit_vector()
+
+[Oy2dUnitVector]
+giac: Oy_2d_unit_vector
+sig: NULL
+doc: Oy_2d_unit_vector() draws the unit vector of the y-axis of the 2-d graphic-screen.
+see: Frame2d Ox2dUnitVector GlYAxisUnit GlYAxisName
+ex: Oy_2d_unit_vector()
+ex: legende(i,"v",vert,quadrant2),Oy_2d_unit_vector()
+
 [PadeApproximant]
 giac: pade
 sig: Expr(Xpr), Var(x), (Intg(n) || Poly(N)), Intg(p)
@@ -6241,6 +6299,39 @@ sig: Expr
 doc: Returns the inverse expansion of a series expansion at 0.
 see: Series
 ex: revert(x+x^2+x^4)
+
+[Rgb]
+giac: rgb
+sig: Lst(r,g,b)||Intg(rrggbb)||Str(rrggbb)||Color(c)
+doc: Convert a RGB triple [r,g,b] or a hexadecimal integer or string rrggbb into xcas color or return RGB specification of xcas color c.
+see: Hsv Rgb2Hsv Hsv2Rgb
+ex: rgb(0x00ff00)
+ex: rgb(red)
+ex: rgb(255,0,255)
+ex: redcolor:=rgb(0.99,0,0);display(square(0,2+i),filled+redcolor)
+ex: greencolor:=rgb(0,0.99,0);display(square(0,2+i),filled+greencolor)
+ex: bluecolor:=rgb(0,0,0.99);display(square(0,2+i),filled+bluecolor)
+ex: greycolor:=rgb(0.5,0.5,0.5);display(square(0,2+i),filled+greycolor)
+ex: F:=display(square(0,2+i),filled+rgb(rand(),rand(),rand()))
+ex: L:=rand(),rand(),rand();affichage(square(0,2+i),rgb(L)+rempli);legend(0.2,[L])
+
+[Rgb2Hsv]
+giac: rgb2hsv
+sig: Lst(r,g,b)
+doc: Convert RGB to HSV.
+see: Hsv2Rgb Rgb Hsv
+ex: rgb2hsv(32,64,126)
+ex: rgb2hsv([0.3,0.2,0.1])
+ex: rgb2hsv(0.3,0.2,0.1)
+
+[Rgb2Xyz]
+giac: rgb2xyz
+sig: Lst(r,g,b)||Color(c)
+doc: Convert RGB to XYZ.
+see: Xyz2Rgb Rgb InterpolatingPolynomial
+ex: rgb2xyz(teal)
+ex: rgb2xyz([0,255,255])
+ex: rgb2xyz(0.7,0.8,0.9)
 
 [RhombusPoint]
 giac: rhombus_point point_losange plus_point point_plus square_point point_carre cross_point point_croix triangle_point point_triangle star_point point_etoile point_point invisible_point point_invisible
@@ -7621,6 +7712,13 @@ ex: with_sqrt:=0
 giac: xstep ystep zstep nstep tstep ustep vstep
 sig: Opt
 doc: Option for plotting commands.
+
+[Xyz2Rgb]
+giac: xyz2rgb
+sig: Lst(x,y,z)
+doc: Convert XYZ to RGB.
+see: Rgb2Xyz InterpolatingPolynomial
+ex: xyz2rgb(0.1,0.2,0.3)
 
 [YStep]
 giac: xstep ystep zstep nstep tstep ustep vstep

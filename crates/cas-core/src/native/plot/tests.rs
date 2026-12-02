@@ -1516,3 +1516,488 @@ fn options_elsewhere() {
     let g = eval(&ctx, "LineVert[2, Equation[Legend, \"v\"]]");
     assert_eq!(graphic(&g).unwrap().items[0].args()[1].as_str(), Some("v"));
 }
+
+/// A double as an exact ball.
+fn dbl(x: f64) -> Expr {
+    Expr::from(cas_num::ball::Ball::exact(
+        cas_num::ball::Float::from_f64(x).unwrap(),
+    ))
+}
+
+/// `head[args…]` evaluated.
+fn apply(ctx: &Context, head: Symbol, args: Vec<Expr>) -> Expr {
+    ctx.eval(&Expr::call(head, args)).unwrap()
+}
+
+/// Integers as a list.
+fn ints(v: &[i64]) -> Expr {
+    Expr::call(Symbol::LIST, v.iter().copied())
+}
+
+/// giac's colours (libgiac 2.0.0.21, .run/2.6/t5 p7.out, p8.out, p9.out),
+/// exact arguments; FLTK's colormap where libgiac has none (`rgb(red)`,
+/// `hsv(red)` are `undef` there).
+#[test]
+fn colours() {
+    let ctx = Context::new();
+    let discrete = "List[23178, 59164, 61701, 63519, 6118, 13343, 64866, 45069, 8185, 38243, \
+                    11999, 56607, 43135, 64787, 13011, 49699, 7178, 33569, 45172, 65316, 7657, \
+                    63504, 63735, 63252, 50100, 31062, 44960, 48767, 33123, 46966, 32442, 7154, \
+                    56062, 27087, 26015, 14367]";
+    let vivid = "List[61701, 63519, 6118, 64866, 45069, 38243, 11999, 43135, 7178, 45172, \
+                 65316, 7657, 63504, 63735, 31062, 44960, 56062, 14367]";
+    for (input, expected) in [
+        ("Rgb[255, 0, 0]", "63488"),
+        ("Rgb[1, 0, 0]", "0"),
+        ("Rgb[0, 0, 1]", "0"),
+        ("Rgb[300, 0, 0]", "63488"),
+        ("Rgb[List[255, 0, 0]]", "63488"),
+        ("Rgb[255, 0, 0, 888]", "16711680"),
+        ("Rgb[0, 0, 1, 888]", "65537"),
+        ("Rgb[1, 2, 3, 565]", "0"),
+        ("Rgb[1000]", "2077"),
+        ("Rgb[-5]", "65535"),
+        ("Rgb[1]", "1"),
+        ("Rgb[382]", "382"),
+        ("Rgb[383]", "Indeterminate"),
+        ("Rgb[400]", "Indeterminate"),
+        ("Rgb[\"#ff8000\"]", "64512"),
+        ("Rgb[\"#00ff00\"]", "2016"),
+        ("Rgb[\"ff\"]", "63488"),
+        ("Rgb[\"\"]", "56"),
+        ("Rgb[Red]", "List[255, 0, 0]"),
+        ("Hsv[120, 100, 100]", "2016"),
+        ("Hsv[List[120, 100, 100]]", "2016"),
+        ("Hsv[400, 50, 50]", "33608"),
+        ("Hsv[-30, 50, 50]", "33288"),
+        ("Hsv[Power[2, -1], Power[2, -1], Power[2, -1]]", "17424"),
+        ("Hsv[Red]", "List[360, 100, 100]"),
+        ("Rgb2Hsv[List[255, 0, 0]]", "List[360, 100, 100]"),
+        ("Rgb2Hsv[List[255, 128, 0]]", "List[30, 100, 100]"),
+        ("Rgb2Hsv[List[0, 0, 1]]", "List[240, 100, 0]"),
+        ("Rgb2Hsv[List[1, 1, 1]]", "List[0, 0, 0]"),
+        ("Rgb2Hsv[List[0, 0, 0]]", "List[0, 0, 0]"),
+        (
+            "Rgb2Hsv[List[Power[2, -1], Power[2, -1], Power[2, -1]]]",
+            "List[0, 0, 50]",
+        ),
+        ("Rgb2Hsv[1000]", "List[242, 100, 91]"),
+        ("Rgb2Hsv[Red]", "Indeterminate"),
+        ("Hsv2Rgb[List[200, 50, 80]]", "List[102, 170, 204]"),
+        ("Hsv2Rgb[List[0, 0, 50]]", "List[128, 128, 128]"),
+        ("Colormap[\"viridis\"]", "140"),
+        ("Colormap[Blue]", "200"),
+        ("Colormap[\"rainbow\"]", "28"),
+        ("Colormap[\"default\"]", "0"),
+        ("Colormap[\"viridis\", 3]", "List[16394, 9361, 65316]"),
+        ("Colormap[Red, 4]", "List[65470, 64752, 57700, 24577]"),
+        ("Colormap[Orange, 2]", "List[65469, 31008]"),
+        ("Colormap[5, 2]", "List[12624, 65473]"),
+        (
+            "Colormap[\"cubehelix\", 5]",
+            "List[0, 4745, 41929, 50589, 65535]",
+        ),
+        ("Colormap[\"viridis\", 1]", "List[16394]"),
+        ("Colormap[\"viridis\", 0]", "List[]"),
+        ("Colormap[\"jet\", Power[3, -1]]", "1759"),
+        (
+            "Colormap[\"viridis\", Inverse, 3]",
+            "List[49141, 56174, 2267]",
+        ),
+        (
+            "Colormap[\"viridis\", Inverse, Inverse, 3]",
+            "List[49141, 56174, 2267]",
+        ),
+        (
+            "Colormap[\"viridis\", Reverse, 3]",
+            "List[65316, 9361, 16394]",
+        ),
+        ("Colormap[\"viridis\", Inverse]", "142"),
+        ("Colormap[\"viridis\", Reverse, Inverse]", "143"),
+        ("Colormap[Red, Inverse]", "218"),
+        ("Colormap[\"rainbow\", 3]", "List[256, 308, 361]"),
+        ("Colormap[\"default\", 3]", "List[256, 318, 381]"),
+        ("Colormap[\"discrete\"]", discrete),
+        ("Colormap[\"polychrome\"]", discrete),
+        (
+            "Colormap[\"discrete\", \"red\"]",
+            "List[61701, 45069, 63504, 63735]",
+        ),
+        ("Colormap[\"discrete\", \"vivid red\"]", "61701"),
+        ("Colormap[\"discrete\", \"vivid\"]", vivid),
+        ("Colormap[\"discrete\", \"nothing\"]", "List[]"),
+        ("Colormap[\"discrete\", List[1, 2]]", "List[59164, 61701]"),
+        ("Colormap[\"discrete\", 1, 2]", "List[59164, 61701]"),
+        ("Colormap[\"discrete\", -1]", "List[14367]"),
+    ] {
+        assert_eq!(eval(&ctx, input), read(expected), "{input}");
+    }
+}
+
+/// giac's colours of doubles (exact balls), as probed.
+#[test]
+fn colour_doubles() {
+    let ctx = Context::new();
+    let d = |v: &[f64]| v.iter().map(|x| dbl(*x)).collect::<Vec<_>>();
+    let list = |v: &[f64]| Expr::call(Symbol::LIST, d(v));
+    for (head, args, expected) in [
+        (Symbol::RGB, d(&[0.5, 0.25, 1.0]), Expr::from(33311)),
+        (Symbol::RGB, d(&[0.5, 1.0, 0.0]), Expr::from(34784)),
+        (Symbol::RGB, d(&[1.5, 0.0, 0.0]), Expr::from(63488)),
+        (
+            Symbol::RGB,
+            [d(&[0.5, 0.5, 0.5]), vec![Expr::from(888)]].concat(),
+            Expr::from(8_421_504),
+        ),
+        (Symbol::HSV, d(&[0.5, 0.5, 0.5]), Expr::from(17424)),
+        (Symbol::HSV, d(&[0.5, 1.0, 0.0]), Expr::from(0)),
+        (
+            Symbol::RGB2HSV,
+            vec![list(&[0.2, 0.4, 0.6])],
+            ints(&[210, 67, 60]),
+        ),
+        (
+            Symbol::RGB2HSV,
+            vec![list(&[0.5, 1.0, 0.0])],
+            ints(&[90, 100, 100]),
+        ),
+        (
+            Symbol::RGB2HSV,
+            vec![list(&[0.5, 0.5, 0.5])],
+            ints(&[0, 0, 50]),
+        ),
+        (
+            Symbol::HSV2RGB,
+            vec![list(&[0.3, 0.5, 0.7])],
+            ints(&[107, 178, 89]),
+        ),
+        (
+            Symbol::HSV2RGB,
+            vec![list(&[0.0, 0.0, 0.5])],
+            ints(&[128, 128, 128]),
+        ),
+        (
+            Symbol::XYZ2RGB,
+            vec![list(&[0.3, 0.4, 0.5])],
+            ints(&[54, 188, 189]),
+        ),
+        (
+            Symbol::COLORMAP,
+            vec![Expr::string("viridis"), dbl(0.5)],
+            Expr::from(9361),
+        ),
+        (
+            Symbol::COLORMAP,
+            vec![
+                Expr::string("viridis"),
+                Expr::from(Symbol::INVERSE),
+                dbl(0.5),
+            ],
+            Expr::from(56174),
+        ),
+    ] {
+        assert_eq!(
+            apply(&ctx, head, args.clone()),
+            expected,
+            "{head:?} {args:?}"
+        );
+    }
+    // rgb2xyz: doubles as balls.
+    for (args, expected) in [
+        (
+            vec![ints(&[255, 0, 0])],
+            [0.438_495_828_59, 0.222_853_758_543, 0.017_320_808_895_7],
+        ),
+        (
+            vec![Expr::from(Symbol::RED)],
+            [0.438_495_828_59, 0.222_853_758_543, 0.017_320_808_895_7],
+        ),
+        (
+            vec![list(&[0.2, 0.4, 0.6])],
+            [0.120_569_672_664, 0.123_349_737_334, 0.293_092_632_593],
+        ),
+        (
+            vec![ints(&[1, 0, 0])],
+            [
+                0.000_133_095_316_151,
+                6.764_212_910_3e-5,
+                5.257_332_876_75e-6,
+            ],
+        ),
+    ] {
+        let found = apply(&ctx, Symbol::RGB2XYZ, args.clone());
+        let found: Vec<f64> = found.args().iter().map(|x| parts(x).0).collect();
+        assert!(
+            found.len() == 3 && (0..3).all(|k| (found[k] - expected[k]).abs() < 1e-11),
+            "{args:?}: {found:?}"
+        );
+    }
+}
+
+/// Refused where giac errors, with giac's message.
+#[test]
+fn colour_refusals() {
+    let ctx = Context::new();
+    let d = |v: &[f64]| v.iter().map(|x| dbl(*x)).collect::<Vec<_>>();
+    for (input, why) in [
+        ("Rgb[-1, 0, 0]", "Bad Argument Value"),
+        ("Rgb[Power[2, -1], 0, 0]", "Bad Argument Value"),
+        ("Rgb[1, 2, 3, 4]", "Bad Argument Value"),
+        ("Rgb[1, 2]", "Bad Argument Value"),
+        ("Rgb[Power[2, 40]]", "Bad Argument Value"),
+        ("Hsv[120, 100]", "Invalid dimension"),
+        ("Hsv[5]", "Bad Argument Type"),
+        ("Hsv2Rgb[List[400, 50, 50]]", "Bad Argument Value"),
+        ("Hsv2Rgb[List[1, 2]]", "Invalid dimension"),
+        ("Rgb2Hsv[List[256, 0, 0]]", "Bad Argument Value"),
+        ("Rgb2Xyz[List[300, 0, 0]]", "Invalid RGB value(s)"),
+        ("Rgb2Xyz[List[1, 2]]", "Invalid dimension"),
+        ("Rgb2Xyz[1000]", "Invalid argument"),
+        ("Xyz2Rgb[List[0, 0, 0]]", "Expected a list of three"),
+        ("Colormap[30]", "Invalid colormap specification"),
+        ("Colormap[\"foo\"]", "Unknown colormap"),
+        ("Colormap[\"viridis\", -1]", "Invalid dimension"),
+        (
+            "Colormap[\"viridis\", Times[3, Power[2, -1]]]",
+            "Expected a palette modifier",
+        ),
+        (
+            "Colormap[\"viridis\", Display, 3]",
+            "Expected a palette modifier",
+        ),
+        (
+            "Colormap[List[\"viridis\"], 3]",
+            "Multiple colormaps can be displayed only",
+        ),
+        ("Colormap[30, 3]", "Invalid colormap index"),
+        ("Colormap[x, 3]", "First argument should be"),
+        (
+            "Colormap[\"discrete\", Times[3, Power[2, -1]]]",
+            "Color indices must be integers",
+        ),
+        ("Colormap[\"viridis\", 40001]", "too many colours"),
+    ] {
+        refused(&ctx, input, why);
+    }
+    let xyz = vec![Expr::call(Symbol::LIST, d(&[0.3, 0.4, 1.5]))];
+    let e = Expr::call(Symbol::XYZ2RGB, xyz);
+    let (found, report) = ctx.eval_with(&e, &EvalOptions::default());
+    assert_eq!(found.unwrap(), e);
+    assert!(format!("{:?}", report.warnings).contains("Invalid XYZ value(s)"));
+}
+
+/// The corners of polygon `k`.
+fn corners(g: &Expr, k: usize) -> Vec<(f64, f64)> {
+    let g = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    g.items[k].args()[2].args().iter().map(parts).collect()
+}
+
+/// `colormap(map, display)` (giac's drawing, p7.out, p8.out): 200 filled
+/// strips, the name, `axes = 0`, `gl_ortho = 1`; a list of maps 15 apart.
+#[test]
+fn colormap_drawing() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "Colormap[\"viridis\", Display]");
+    let found = kinds(&g);
+    assert_eq!(found.len(), 201);
+    assert_eq!(found[0], (Symbol::GRAPHIC_POLYGON, 1_073_758_218));
+    assert_eq!(found[1], (Symbol::GRAPHIC_POLYGON, 1_073_758_218));
+    assert_eq!(found[2], (Symbol::GRAPHIC_POLYGON, 1_073_758_251));
+    assert_eq!(found[200], (Symbol::GRAPHIC_TEXT, 771_751_936));
+    assert_eq!(
+        corners(&g, 0),
+        [(0.0, 0.0), (1.0, 0.0), (1.0, 12.0), (0.0, 12.0), (0.0, 0.0)]
+    );
+    let parts = graphic(&g).unwrap();
+    assert_eq!(parts.items[200].args()[1].as_str(), Some("viridis"));
+    let keys: Vec<_> = parts.view.iter().map(|v| v.args()[0].as_symbol()).collect();
+    assert_eq!(
+        keys,
+        [
+            Some(Symbol::GL_X),
+            Some(Symbol::GL_Y),
+            Some(Symbol::AXES),
+            Some(Symbol::GL_ORTHO),
+        ]
+    );
+    assert_eq!(parts.view[2].args()[1], Expr::from(0));
+    assert_eq!(parts.view[3].args()[1], Expr::from(1));
+    let g = eval(&ctx, "Colormap[List[\"viridis\", \"jet\"], Display]");
+    let found = kinds(&g);
+    assert_eq!(found.len(), 402);
+    assert_eq!(found[201], (Symbol::GRAPHIC_POLYGON, 1_073_743_889));
+    assert_eq!(found[202], (Symbol::GRAPHIC_POLYGON, 1_073_743_890));
+    assert_eq!(
+        corners(&g, 201),
+        [
+            (0.0, -15.0),
+            (1.0, -15.0),
+            (1.0, -3.0),
+            (0.0, -3.0),
+            (0.0, -15.0)
+        ]
+    );
+    assert_eq!(
+        graphic(&g).unwrap().items[401].args()[1].as_str(),
+        Some("jet")
+    );
+    assert_eq!(item_points(&g, 401), [(0.0, -3.0)]);
+    let g = eval(&ctx, "Colormap[\"viridis\", Inverse, Display]");
+    assert_eq!(
+        graphic(&g).unwrap().items[200].args()[1].as_str(),
+        Some("viridis (I)")
+    );
+}
+
+/// `axis`, the unit vectors, `frame_2d` and `legend` (giac's answers,
+/// probes p4.out, p7.out, p8.out).
+#[test]
+fn small_2d() {
+    let ctx = Context::new();
+    assert_eq!(
+        eval(&ctx, "Axis[-2, 4, -1, 6]"),
+        read("List[Equation[GlX, Range[-2, 4]], Equation[GlY, Range[-1, 6]]]")
+    );
+    let vector = Symbol::GRAPHIC_VECTOR;
+    let text = Symbol::GRAPHIC_TEXT;
+    for (input, expected) in [
+        ("Ox2dUnitVector[]", vec![(vector, 56)]),
+        ("Oy2dUnitVector[]", vec![(vector, 56)]),
+        ("Frame2d[]", vec![(vector, 56), (vector, 56)]),
+        ("Ox2dUnitVector[Equation[Color, Red]]", vec![(vector, 1)]),
+        (
+            "Frame2d[Equation[Display, Red]]",
+            vec![(vector, 1), (vector, 1)],
+        ),
+        ("Legend[Complex[1, 1], \"A\"]", vec![(text, 234_881_024)]),
+        (
+            "Legend[Complex[1, 1], \"A\", Quadrant2]",
+            vec![(text, 503_316_480)],
+        ),
+        (
+            "Legend[Complex[1, 1], \"A\", Equation[Display, Red]]",
+            vec![(text, 234_881_025)],
+        ),
+        (
+            "Legend[Complex[1, 1], \"A\", Equation[Color, 5]]",
+            vec![(text, 234_881_029)],
+        ),
+        (
+            "Legend[Complex[1, 1], \"A\", Red, Blue]",
+            vec![(text, 234_881_029)],
+        ),
+    ] {
+        assert_eq!(kinds(&eval(&ctx, input)), expected, "{input}");
+    }
+    let g = eval(&ctx, "Ox2dUnitVector[]");
+    assert_eq!(item_points(&g, 0), [(0.0, 0.0), (1.0, 0.0)]);
+    let g = eval(&ctx, "Frame2d[]");
+    assert_eq!(item_points(&g, 1), [(0.0, 0.0), (0.0, 1.0)]);
+    let g = eval(&ctx, "Oy2dUnitVector[Equation[Legend, \"u\"]]");
+    assert_eq!(item_points(&g, 0), [(0.0, 0.0), (0.0, 1.0)]);
+    assert_eq!(graphic(&g).unwrap().items[0].args()[1].as_str(), Some("u"));
+    let g = eval(&ctx, "Legend[Complex[1, 1], \"A\", \"B\"]");
+    assert_eq!(graphic(&g).unwrap().items[0].args()[1].as_str(), Some("AB"));
+    assert_eq!(item_points(&g, 0), [(1.0, 1.0)]);
+    let g = eval(&ctx, "Legend[1, 2, \"A\"]");
+    assert_eq!(item_points(&g, 0), [(1.0, 2.0)]);
+    for (input, why) in [
+        ("Axis[1, 2, 3]", "Bad Argument Value"),
+        ("Axis[1, 2, 3, 4, 5, 6]", "no gl_z"),
+        ("Ox2dUnitVector[3]", "invalid argument"),
+        ("Legend[Complex[1, 1], \"A\", 5]", "strings and attributes"),
+        ("Legend[Complex[1, 1]]", "strings and attributes"),
+        ("Legend[x, \"A\"]", "strings and attributes"),
+    ] {
+        refused(&ctx, input, why);
+    }
+}
+
+/// The attribute decoder (dispatch.h:500-573).
+#[test]
+fn style() {
+    use super::colour::{Cap, Line, Mark, style};
+    let s = style(56);
+    assert_eq!(s.color, "#000000");
+    assert_eq!((s.line_width, s.point_width, s.quadrant), (1, 1, 1));
+    assert_eq!((s.line, s.cap, s.point), (Line::Solid, None, Mark::Cross));
+    assert!(!s.fill && !s.hidden);
+    assert!((s.opacity - 1.0).abs() < 1e-15);
+    for (word, colour) in [
+        (1, "#ff0000"),
+        (5, "#ff00ff"),
+        (400, "#000000"),
+        (300, "#00fbb3"),
+        (2077, "#0800e8"),
+    ] {
+        assert_eq!(style(word).color, colour, "{word}");
+    }
+    let s = style(131_073);
+    assert_eq!((s.color.as_str(), s.line_width), ("#ff0000", 3));
+    for (word, line, cap) in [
+        (1 << 22, Line::Dash, None),
+        (2 << 22, Line::Dot, None),
+        (3 << 22, Line::DashDot, None),
+        (4 << 22, Line::DashDotDot, None),
+        (5 << 22, Line::Solid, Some(Cap::Flat)),
+        (6 << 22, Line::Solid, Some(Cap::Round)),
+        (7 << 22, Line::Solid, Some(Cap::Square)),
+    ] {
+        assert_eq!((style(word).line, style(word).cap), (line, cap), "{word}");
+    }
+    for (k, mark) in (0_i64..).zip([
+        Mark::Cross,
+        Mark::Rhombus,
+        Mark::Plus,
+        Mark::Square,
+        Mark::Invisible,
+        Mark::Triangle,
+        Mark::Star,
+        Mark::Point,
+    ]) {
+        assert_eq!(style(k << 25).point, mark);
+    }
+    let s = style(1_076_887_552);
+    assert!(s.fill);
+    assert_eq!(s.point_width, 7);
+    assert!((s.opacity - 1.0 / 7.0).abs() < 1e-15);
+    assert!((style(1 << 30).opacity - 1.0).abs() < 1e-15);
+    assert!((style((1 << 30) | (1 << 19)).opacity - 6.0 / 7.0).abs() < 1e-15);
+    assert!(style(1 << 31).hidden);
+    assert_eq!(style(1 << 28).quadrant, 2);
+    assert_eq!(style(3 << 28).quadrant, 4);
+}
+
+/// `legend = ["a", "b", …]`: item `k` the `k`-th (giac's, p8.out); one
+/// legend over several curves on each (c1's).
+#[test]
+fn legend_lists() {
+    let ctx = Context::new();
+    let legends = |input: &str| -> Vec<String> {
+        let g = eval(&ctx, input);
+        let items = graphic(&g).unwrap().items.to_vec();
+        items
+            .iter()
+            .map(|i| i.args()[1].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let f = "PlotFunc[List[Power[x, 2], Power[x, 3]], Equation[x, Range[-1, 1]], \
+             Equation[XStep, 1]";
+    assert_eq!(
+        legends(&format!("{f}, Equation[Legend, List[\"a\", \"b\"]]]")),
+        ["a", "b"]
+    );
+    assert_eq!(
+        legends(&format!("{f}, Equation[Legend, List[\"a\"]]]")),
+        ["a", ""]
+    );
+    assert_eq!(
+        legends(&format!("{f}, Equation[Legend, \"a\"]]")),
+        ["a", "a"]
+    );
+    refused(
+        &ctx,
+        &format!("{f}, Equation[Legend, List[\"a\", 1]]]"),
+        "legend should be",
+    );
+}

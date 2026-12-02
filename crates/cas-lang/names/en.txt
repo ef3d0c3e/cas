@@ -1114,6 +1114,18 @@ ZStep: zstep
 UStep: ustep
 VStep: vstep
 Unfactored: unfactored
+# Colours and small 2D commands (CAS-723), Xcas's.
+Rgb: rgb
+Hsv: hsv
+Rgb2Hsv: rgb2hsv
+Hsv2Rgb: hsv2rgb
+Rgb2Xyz: rgb2xyz
+Xyz2Rgb: xyz2rgb
+Colormap: colormap
+Axis: axis
+Ox2dUnitVector: Ox_2d_unit_vector
+Oy2dUnitVector: Oy_2d_unit_vector
+Frame2d: frame_2d
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ

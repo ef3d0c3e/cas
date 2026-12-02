@@ -52,6 +52,19 @@
 //! `gl_x = a .. b`, `gl_y` the curve's percentile window (§2.4) hulled with
 //! the cobweb. Safety (§5): the iterates and samples run under the caller's
 //! `Eval`, the interrupt checked between them; a nested plot is refused.
+//!
+//! The small 2D commands (CAS-723): `axis(a, b, c, d)` is `{gl_x = a .. b,
+//! gl_y = c .. d}` as given (giac's sequence as a list, which the plots
+//! read as options; a fifth argument ignored as giac's, six refused: no
+//! `gl_z`). `Ox_2d_unit_vector()`, `Oy_2d_unit_vector()` and `frame_2d()`
+//! (plot.cc:16968-17012): `GraphicVector[56, "", 0, 1]`, `[56, "", 0, i]`,
+//! both, under the options (item `k` the `k`-th vector), the view their box
+//! widened as `Line`'s. `legend(z, "s", attributes…)` and `legend(x, y,
+//! "s")` (plot.cc:11150-11215): `GraphicText[attr, s, z]`, `s` the strings
+//! joined, `attr` `point_point` (7 << 25) or'ed with each attribute value
+//! ([`options::attribute`]: a word, `display = w`, `color = w`); `z` a
+//! number, anything else refused (giac prints it into `s`; a sum of words
+//! giac prints, ours ors).
 
 #![allow(
     clippy::many_single_char_names,
@@ -64,8 +77,8 @@ use cas_num::ball::{Ball, ComplexBall, Float};
 
 use super::options::{self, Options, ends};
 use super::{
-    COLOUR, MAX_ADAPTIVE, Native, Request, Window, adaptive, curve_runs, double, equation, is_list,
-    list, nested, percentiles, real, refuse, sample, variable, window,
+    COLOUR, MAX_ADAPTIVE, Native, Request, Window, adaptive, complex_ball, curve_runs, double,
+    equation, is_list, list, nested, percentiles, real, refuse, sample, variable, window,
 };
 use crate::eval::Eval;
 use crate::expr::Expr;
@@ -109,7 +122,7 @@ fn graphic(e: &Expr, o: &Options, x: (f64, f64), y: (f64, f64), items: Vec<Expr>
 }
 
 /// `[lo, hi]` widened by 5% each side, ±1 around a degenerate one.
-fn widen(a: f64, b: f64) -> (f64, f64) {
+pub(super) fn widen(a: f64, b: f64) -> (f64, f64) {
     let (lo, hi) = (a.min(b), a.max(b));
     let d = 0.05 * (hi - lo);
     if d > 0.0 && d.is_finite() {
@@ -149,7 +162,7 @@ pub(in crate::native) fn line(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let segment = item(
         Symbol::GRAPHIC_SEGMENT,
         o.attr(0, COLOUR),
-        o.legend(),
+        o.legend(0),
         vec![p, q],
     );
     let view = (widen(v[0], v[2]), widen(v[1], v[3]));
@@ -177,7 +190,7 @@ fn axis_line(ev: &mut Eval<'_>, e: &Expr, vertical: bool) -> Native {
     let line = item(
         Symbol::GRAPHIC_LINE,
         o.attr(0, COLOUR),
-        o.legend(),
+        o.legend(0),
         vec![p, q],
     );
     let (fixed, around) = ((-5.0, 5.0), (a - 5.0, a + 5.0));
@@ -197,6 +210,105 @@ pub(in crate::native) fn line_horz(ev: &mut Eval<'_>, e: &Expr) -> Native {
 /// `LineVert[a]`: the line `x = a`.
 pub(in crate::native) fn line_vert(ev: &mut Eval<'_>, e: &Expr) -> Native {
     axis_line(ev, e, true)
+}
+
+/// `Axis[a, b, c, d]`: `{gl_x = a .. b, gl_y = c .. d}`.
+pub(in crate::native) fn axis(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    let [a, b, c, d, rest @ ..] = e.args() else {
+        return refuse(ev, e, "axis: Bad Argument Value");
+    };
+    if rest.len() > 1 {
+        return refuse(ev, e, "axis: four bounds expected (no gl_z)");
+    }
+    let side = |s: Symbol, lo: &Expr, hi: &Expr| {
+        let range = Expr::call(Symbol::RANGE, [lo.clone(), hi.clone()]);
+        Expr::call(Symbol::EQUATION, [Expr::from(s), range])
+    };
+    Ok(Some(list(vec![
+        side(Symbol::GL_X, a, b),
+        side(Symbol::GL_Y, c, d),
+    ])))
+}
+
+/// The vectors from 0 to each of `ends`, under the options.
+fn unit_vectors(ev: &mut Eval<'_>, e: &Expr, ends: &[(f64, f64)]) -> Native {
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    if !args.is_empty() {
+        return refuse(ev, e, "plot: invalid argument");
+    }
+    let (mut x, mut y) = ((0.0_f64, 0.0_f64), (0.0_f64, 0.0_f64));
+    let mut items = Vec::new();
+    for (k, &(a, b)) in ends.iter().enumerate() {
+        let (Some(p), Some(q)) = (z(0.0, 0.0), z(a, b)) else {
+            return refuse(ev, e, "plot: invalid argument");
+        };
+        items.push(item(
+            Symbol::GRAPHIC_VECTOR,
+            o.attr(k, COLOUR),
+            o.legend(k),
+            vec![p, q],
+        ));
+        x = (x.0.min(a), x.1.max(a));
+        y = (y.0.min(b), y.1.max(b));
+    }
+    let view = (widen(x.0, x.1), widen(y.0, y.1));
+    Ok(Some(graphic(e, &o, view.0, view.1, items)))
+}
+
+/// `Ox2dUnitVector[]`: the vector from 0 to 1.
+pub(in crate::native) fn ox_2d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors(ev, e, &[(1.0, 0.0)])
+}
+
+/// `Oy2dUnitVector[]`: the vector from 0 to `i`.
+pub(in crate::native) fn oy_2d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors(ev, e, &[(0.0, 1.0)])
+}
+
+/// `Frame2d[]`: both unit vectors.
+pub(in crate::native) fn frame_2d(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors(ev, e, &[(1.0, 0.0), (0.0, 1.0)])
+}
+
+/// `Legend[z, "s", attributes…]` or `Legend[x, y, "s"]`: the text `s` at
+/// `z` (`x + i*y`).
+pub(in crate::native) fn legend(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    const BAD: &str = "legend: a point, then strings and attributes expected";
+    /// giac's `_POINT_POINT`, every legend's.
+    const TEXT: i64 = 7 << 25;
+    let args = e.args();
+    let at = match args {
+        [x, y, s] if s.as_str().is_some() => real(ev, x).zip(real(ev, y)).map(|p| (p, &args[2..])),
+        _ => None,
+    };
+    let at = at.or_else(|| match args {
+        [p, rest @ ..] if !rest.is_empty() => complex_ball(p)
+            .map(|z| (z.re().mid().to_f64(), z.im().mid().to_f64()))
+            .map(|p| (p, rest)),
+        _ => None,
+    });
+    let Some(((x, y), rest)) = at else {
+        return refuse(ev, e, BAD);
+    };
+    let (mut attr, mut text) = (TEXT, String::new());
+    for a in rest {
+        if let Some(s) = a.as_str() {
+            text.push_str(s);
+        } else if let Some(w) = options::attribute(a) {
+            attr |= w;
+        } else {
+            return refuse(ev, e, BAD);
+        }
+    }
+    let Some(p) = z(x, y) else {
+        return refuse(ev, e, BAD);
+    };
+    let label = item(Symbol::GRAPHIC_TEXT, attr, &text, vec![p]);
+    let o = Options::default();
+    Ok(Some(graphic(e, &o, widen(x, x), widen(y, y), vec![label])))
 }
 
 /// The items of a paper as giac pushes them, at most 40000.
@@ -388,7 +500,7 @@ fn paper_items(kind: Kind, w: &Sheet, angle: f64, o: &Options) -> Result<Vec<Exp
     let attr = if kind == Kind::Dots { DOTS } else { COLOUR };
     let mut p = Paper {
         attr: o.attr(0, attr),
-        legend: o.legend(),
+        legend: o.legend(0),
         items: Vec::new(),
     };
     let pente = angle.tan();
@@ -599,30 +711,29 @@ pub(in crate::native) fn plot_seq(ev: &mut Eval<'_>, e: &Expr) -> Native {
     };
     let ylo = corners.iter().map(|c| c.1).fold(plo, f64::min);
     let yhi = corners.iter().map(|c| c.1).fold(phi, f64::max);
-    let legend = o.legend();
     let items = vec![
         item(
             Symbol::GRAPHIC_CURVE,
             o.attr(0, COLOUR),
-            legend,
+            o.legend(0),
             vec![list(runs)],
         ),
         item(
             Symbol::GRAPHIC_LINE,
             o.attr(1, COLOUR),
-            legend,
+            o.legend(1),
             vec![diagonal.0, diagonal.1],
         ),
         item(
             Symbol::GRAPHIC_CURVE,
             o.attr(2, COBWEB),
-            legend,
+            o.legend(2),
             vec![list(vec![list(web)])],
         ),
         item(
             Symbol::GRAPHIC_VECTOR,
             o.attr(3, ARROW),
-            legend,
+            o.legend(3),
             vec![arrow.0, arrow.1],
         ),
     ];

@@ -15,7 +15,9 @@
 //! integer 1 .. 7 (else refused), gives `(a & 0xfff8ffff) | (n - 1) << 16`;
 //! `style = w` gives `a | w` when `w` is an attribute value, else `a`
 //! (`style = point`). After a list, each applies to each of its words.
-//! `legend = "s"` (a string, else refused) is each item's legend. A bare
+//! `legend = "s"` (a string, else refused) is each item's legend, `legend =
+//! ["a", "b", …]` (strings) item `k`'s the `k`-th (past it none, giac's for
+//! a list of functions; giac keeps the list on one curve). A bare
 //! attribute value holding a word (`red`, `dash_line + red`) is read as
 //! `display = ` it (ours; giac ignores it); a bare integer is the
 //! command's. The function plots' curve `k` ([`Options::curve`]) takes
@@ -234,6 +236,31 @@ fn value(e: &Expr) -> Option<(i64, bool)> {
     (0..LIMIT).contains(&v).then_some((v, held))
 }
 
+/// `e` as a colour word's value, giac's `_INT_COLOR` integer: one word
+/// (`red`), not a plain integer.
+pub(super) fn colour(e: &Expr) -> Option<i64> {
+    e.as_symbol().and_then(word)
+}
+
+/// What `e` adds to an attribute word (`legend`'s arguments): an attribute
+/// value holding a word, or `display = w` and `color = w`.
+pub(super) fn attribute(e: &Expr) -> Option<i64> {
+    match equation(e) {
+        Some((lhs, rhs)) => match key(lhs) {
+            Some(Key::Colour) => value(rhs).map(|v| v.0),
+            _ => None,
+        },
+        None => value(e).filter(|v| v.1).map(|v| v.0),
+    }
+}
+
+/// A legend: one for every item, or one per item.
+#[derive(Clone, Debug)]
+enum Legend {
+    One(String),
+    Each(Vec<String>),
+}
+
 /// An attribute: one word, or one per item.
 #[derive(Clone, Debug)]
 enum Word {
@@ -266,7 +293,7 @@ enum Op {
 pub(super) struct Options {
     /// Attribute options, in argument order.
     ops: Vec<Op>,
-    legend: Option<String>,
+    legend: Option<Legend>,
     /// View settings, in argument order.
     view: Vec<(Symbol, Expr)>,
     /// Step options as given, in argument order.
@@ -335,8 +362,14 @@ impl Options {
                 }
             }
             Key::Legend => {
-                let s = rhs.as_str().ok_or("plot: legend should be a string")?;
-                self.legend = Some(s.to_owned());
+                const LEGEND: &str = "plot: legend should be a string or a list of strings";
+                let legend = if is_list(rhs) {
+                    let v = rhs.args().iter().map(|x| x.as_str().map(str::to_owned));
+                    Legend::Each(v.collect::<Option<_>>().ok_or(LEGEND)?)
+                } else {
+                    Legend::One(rhs.as_str().ok_or(LEGEND)?.to_owned())
+                };
+                self.legend = Some(legend);
             }
             Key::View(s) => match self.view.iter_mut().find(|v| v.0 == s) {
                 Some(v) => v.1 = rhs.clone(),
@@ -387,9 +420,13 @@ impl Options {
         }
     }
 
-    /// Each item's legend, `""` by default.
-    pub(super) fn legend(&self) -> &str {
-        self.legend.as_deref().unwrap_or("")
+    /// Item `k`'s legend, `""` by default.
+    pub(super) fn legend(&self, k: usize) -> &str {
+        match &self.legend {
+            Some(Legend::One(s)) => s,
+            Some(Legend::Each(v)) => v.get(k).map_or("", String::as_str),
+            None => "",
+        }
     }
 
     /// The values given for the step `word`, in argument order.

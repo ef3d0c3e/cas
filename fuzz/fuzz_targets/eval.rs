@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 848] = [
+const BUILTINS: [&str; 859] = [
     "Plus",
     "Times",
     "Power",
@@ -957,6 +957,18 @@ const BUILTINS: [&str; 848] = [
     "UStep",
     "VStep",
     "Unfactored",
+    // Colours and small 2D commands (CAS-723).
+    "Rgb",
+    "Hsv",
+    "Rgb2Hsv",
+    "Hsv2Rgb",
+    "Rgb2Xyz",
+    "Xyz2Rgb",
+    "Colormap",
+    "Axis",
+    "Ox2dUnitVector",
+    "Oy2dUnitVector",
+    "Frame2d",
 ];
 
 /// Builtins that apply something to parts, only in the expression

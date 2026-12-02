@@ -312,7 +312,7 @@ fn graphic(
         Symbol::GRAPHIC_CURVE,
         [
             Expr::from(o.attr(0, COLOUR)),
-            Expr::string(o.legend()),
+            Expr::string(o.legend(0)),
             list(runs),
         ],
     );

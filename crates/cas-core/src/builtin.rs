@@ -310,6 +310,18 @@ builtins! {
     U_STEP = "UStep" [PROTECTED];
     V_STEP = "VStep" [PROTECTED];
     UNFACTORED = "Unfactored" [PROTECTED];
+    // Colours and small 2D commands (CAS-723).
+    RGB = "Rgb" [PROTECTED];
+    HSV = "Hsv" [PROTECTED];
+    RGB2HSV = "Rgb2Hsv" [PROTECTED];
+    HSV2RGB = "Hsv2Rgb" [PROTECTED];
+    RGB2XYZ = "Rgb2Xyz" [PROTECTED];
+    XYZ2RGB = "Xyz2Rgb" [PROTECTED];
+    COLORMAP = "Colormap" [PROTECTED];
+    AXIS = "Axis" [PROTECTED];
+    OX_2D_UNIT_VECTOR = "Ox2dUnitVector" [PROTECTED];
+    OY_2D_UNIT_VECTOR = "Oy2dUnitVector" [PROTECTED];
+    FRAME_2D = "Frame2d" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];

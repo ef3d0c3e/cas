@@ -240,7 +240,7 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
             items.push(item(
                 Symbol::GRAPHIC_CURVE,
                 o.attr(k, WAVE),
-                o.legend(),
+                o.legend(k),
                 vec![list(vec![list(run)])],
             ));
         } else {
@@ -265,7 +265,7 @@ pub(in crate::native) fn plot_wav(ev: &mut Eval<'_>, e: &Expr) -> Native {
                 items.push(item(
                     Symbol::GRAPHIC_POLYGON,
                     o.attr(k, WAVE | FILL),
-                    o.legend(),
+                    o.legend(k),
                     vec![list(upper)],
                 ));
             }
@@ -411,7 +411,7 @@ pub(in crate::native) fn plot_spectrum(ev: &mut Eval<'_>, e: &Expr) -> Native {
             item(
                 Symbol::GRAPHIC_POLYGON,
                 o.attr(0, BAND),
-                o.legend(),
+                o.legend(0),
                 vec![list(corners)],
             )
         })
