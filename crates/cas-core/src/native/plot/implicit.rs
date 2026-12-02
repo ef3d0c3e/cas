@@ -25,10 +25,13 @@
 //! within a level (rows by `y`, then `x`, ascending). Each cell gets `f`'s
 //! enclosure over its `x` and `y` balls (substituted at once, evaluated under
 //! the caller's `Eval`), bounds rounded outward; a complex ball whose
-//! imaginary part excludes 0 is no real value over the cell. Budget: 32768
+//! imaginary part excludes 0 is no real value over the cell. Budget: 16384
 //! evaluations per call (enclosures and corner samples together, giac's
-//! 89 x 89 lattice is 8020 points); when it runs out, every cell still waiting
-//! is undecided at its size. The interrupt is checked between cells.
+//! 89 x 89 lattice is 8020 points; the oracle rows take at most 8216, the
+//! folium); when it runs out, every cell still waiting is undecided at its
+//! size. It was 32768 until fuzz run 46819765652 (T6.c3): a call whose `f`
+//! never decides spends it all, and `Trace::verify` evaluates a plot step
+//! at each of its points. The interrupt is checked between cells.
 //!
 //! `plotinequation`: `<`, `<=`, `>`, `>=` (on the enclosure of the sides'
 //! difference), `and`, `or`, `not` of them, three-valued; a bare expression
@@ -71,7 +74,7 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 
 /// Evaluations per call: cell enclosures and corner samples (§3).
-const BUDGET: usize = 32768;
+const BUDGET: usize = 16384; // was 32768
 /// Finest level by default: the window over 256 per axis.
 const PIXELS: u32 = 8;
 /// Levels at most under a step option.

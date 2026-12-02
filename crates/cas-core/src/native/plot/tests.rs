@@ -2118,10 +2118,11 @@ fn inequation_shape() {
     assert_eq!(attrs, [56, 56, 57, 57]);
 }
 
-/// The budget (32768 evaluations): `0` is never dropped, so levels 0 to 7
-/// (4^0 + … + 4^7 = 21845 cells; `x` 9 levels, `y` 7) are enclosed, then
-/// 10923 cells of level 8 split in two along `x`; the 21845 level-8 cells
-/// left and the 21846 children are undecided at their size.
+/// The budget (16384 evaluations): `0` is never dropped, so levels 0 to 6
+/// (4^0 + … + 4^6 = 5461 cells; `x` 9 levels, `y` 7) are enclosed, then
+/// 10923 of the 16384 cells of level 7, each split in two along `x` (`y`
+/// is at its finest); the 5461 level-7 cells left and the 21846 children
+/// are undecided at their size.
 #[test]
 fn implicit_budget() {
     let ctx = Context::new();
@@ -2132,17 +2133,34 @@ fn implicit_budget() {
     );
     assert!(runs(&g, 0).is_empty());
     let cells = rects(&graphic(&g).unwrap().items[1].args()[3]);
-    assert_eq!(cells.len(), 43691);
+    assert_eq!(cells.len(), 27307);
     let wide = cells
         .iter()
-        .filter(|c| close(c[1] - c[0], 10.0 / 256.0))
+        .filter(|c| close(c[1] - c[0], 10.0 / 128.0))
         .count();
     let narrow = cells
         .iter()
-        .filter(|c| close(c[1] - c[0], 10.0 / 512.0))
+        .filter(|c| close(c[1] - c[0], 10.0 / 256.0))
         .count();
-    assert_eq!((wide, narrow), (21845, 21846));
+    assert_eq!((wide, narrow), (5461, 21846));
     assert!(cells.iter().all(|c| close(c[3] - c[2], 10.0 / 128.0)));
+}
+
+/// Fuzz run 46819765652 (T6.c3): an `f` that never decides (no value)
+/// spends the whole budget, once per point `Trace::verify` draws; one call
+/// under 2 s. Levels 0 to 6 (5461 cells) enclosed, then 10923 of the 16384
+/// cells of level 7, each split in four: the 5461 left and the 43692
+/// children undecided, none true.
+#[test]
+fn inequation_budget() {
+    let ctx = Context::new();
+    let start = std::time::Instant::now();
+    let g = eval(&ctx, "PlotInequation[YStep[Pi, I, -3]]");
+    let elapsed = start.elapsed();
+    let cells = &graphic(&g).unwrap().items[0];
+    assert!(rects(&cells.args()[2]).is_empty());
+    assert_eq!(rects(&cells.args()[3]).len(), 49153);
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
 }
 
 #[test]
