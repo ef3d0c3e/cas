@@ -1059,7 +1059,7 @@ fn wav_ranges() {
     assert!(near(x, (0.25, 0.75)) && near(y, (-1.0, 1.0)), "{x:?} {y:?}");
     let g = eval(
         &ctx,
-        &format!("PlotWav[{SIX}, Equation[range, Range[0.25, 1.0]]]"),
+        &format!("PlotWav[{SIX}, Equation[range, Range[Power[4, -1], 1]]]"),
     );
     let expected = [(0.25, s16(14602)), (0.5, s16(29204)), (0.75, s16(-14602))];
     assert!(all_near(&runs(&g, 0)[0], &expected));
@@ -1073,7 +1073,10 @@ fn wav_ranges() {
 #[test]
 fn wav_envelope() {
     let ctx = Context::new();
-    let g = eval(&ctx, &format!("PlotWav[{SIX}, Equation[TStep, 0.5]]"));
+    let g = eval(
+        &ctx,
+        &format!("PlotWav[{SIX}, Equation[TStep, Power[2, -1]]]"),
+    );
     assert_eq!(kinds(&g), [(Symbol::GRAPHIC_POLYGON, 1_073_742_040)]);
     let expected = [
         (0.0, s16(14602)),
@@ -1090,7 +1093,10 @@ fn wav_envelope() {
     );
     let (x, y) = view(&g);
     assert!(near(x, (0.0, 1.5)) && near(y, (-1.0, 1.0)), "{x:?} {y:?}");
-    let g = eval(&ctx, &format!("PlotWav[{STEREO}, Equation[TStep, 0.5]]"));
+    let g = eval(
+        &ctx,
+        &format!("PlotWav[{STEREO}, Equation[TStep, Power[2, -1]]]"),
+    );
     assert_eq!(
         kinds(&g),
         [
@@ -1126,11 +1132,14 @@ fn wav_refusals() {
         ("Equation[range, List[3, 1]]", "plotwav: empty range"),
         ("Equation[range, List[10, 20]]", "plotwav: empty range"),
         (
-            "Equation[range, Range[1.0, 0.25]]",
+            "Equation[range, Range[1, Power[4, -1]]]",
             "plotwav: invalid range",
         ),
         ("Equation[range, List[1]]", "plotwav: invalid range"),
-        ("Equation[range, List[0.5, 1]]", "plotwav: invalid range"),
+        (
+            "Equation[range, List[Power[2, -1], 1]]",
+            "plotwav: invalid range",
+        ),
         (
             "Equation[TStep, 0]",
             "plotwav: tstep should be a positive real",
@@ -1155,7 +1164,7 @@ fn wav_refusals() {
     let clip = format!("SoundClip[1, 16, List[{}]]", zeros(40001));
     refused(
         &ctx,
-        &format!("PlotWav[{clip}, Equation[TStep, 0.5]]"),
+        &format!("PlotWav[{clip}, Equation[TStep, Power[2, -1]]]"),
         "too many points",
     );
     let clip = format!("SoundClip[1, 16, List[{}]]", zeros(50000));
@@ -1284,7 +1293,7 @@ fn spectrum_refusals() {
         ("Equation[Bins, 1]", "invalid bin count"),
         ("Equation[Bins, x]", "invalid bin count"),
         (
-            "Equation[Frequencies, Range[1.5, 2]]",
+            "Equation[Frequencies, Range[Times[3, Power[2, -1]], 2]]",
             "invalid frequency range spec",
         ),
         ("List[1, 2, 3]", "invalid frequency range spec"),
