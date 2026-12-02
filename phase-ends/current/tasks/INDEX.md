@@ -7,3 +7,4 @@ T4 | done | the curve commands: plotparam, plotpolar, plotlist, plotseq, bezier,
 T5 | done | display and attribute options for every 2D command: colours, line and point styles, widths, legend, filled, view settings | - | tasks/T5.md | logs/T5.md | -
 T6 | done | plotimplicit and plotinequation by interval subdivision | - | tasks/T6.md | logs/T6.md | -
 T7 | done | plotcontour, plotdensity and plotarea | - | tasks/T7.md | logs/T7.md | -
+T8 | done | plotfield, plotode and the remaining 2D commands the page builds | - | tasks/T8.md | logs/T8.md | -
