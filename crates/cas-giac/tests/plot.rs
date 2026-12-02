@@ -47,7 +47,8 @@ struct Primitive {
     /// `group` closed by repeating its first point, the repeat dropped),
     /// `line` (two points an infinite line, more a polyline), `vector`,
     /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`),
-    /// `arc` (plotproba's `circle`, no runs).
+    /// `arc` (plotproba's `circle`, no runs; a pie's `circle(pnt[[c1, c2],
+    /// a0, a1])`, one run `[centre, radius, a0, a1]`).
     kind: &'static str,
     /// The attribute word, `--2147483648` read as `2^31`.
     attr: i64,
@@ -171,6 +172,19 @@ fn sample(text: &str) -> Result<Sample, String> {
     Ok((re, im))
 }
 
+/// A sample, or an exact value [`sample`] does not read (a pie's angles
+/// `2*pi*6/23`, its label points `exp(i*…)`, `5+exp(…)`,
+/// `sqrt(2)/2+i*sqrt(2)/2`) through libgiac's `evalf` (CAS-DOC-63 §9).
+fn exact(text: &str) -> Result<Sample, String> {
+    sample(text).or_else(|_| {
+        let giac = Giac::shared().ok_or("libgiac is missing")?;
+        let value = giac
+            .eval(&format!("evalf({text})"))
+            .map_err(|e| format!("giac: {e}"))?;
+        sample(&value)
+    })
+}
+
 /// giac's attribute word: an integer, `--n` read as `n` (`hidden_name`'s
 /// `--2147483648` is 2^31), a negative one as its 32-bit word.
 fn word(s: &str) -> Result<i64, String> {
@@ -240,9 +254,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             _ => return Err(format!("curve: {inner:?}")),
         },
         // A filled group whose last point repeats its first: a polygon
-        // (plotspectrum's bars; plotarea's, a `group` or a plain list),
-        // closed implicitly as ours.
-        Node::Call("group" | "", points)
+        // (plotspectrum's bars; plotarea's, a `group` or a plain list;
+        // histogram's and bar_plot's, a `line`), closed implicitly as ours.
+        Node::Call("group" | "" | "line", points)
             if attr & FILL != 0
                 && points.len() > 3
                 && matches!((&points[0], points.last()),
@@ -255,11 +269,44 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
         Node::Call("group", points) => ("group", String::new(), samples(points)?),
         Node::Call("line", points) => ("line", String::new(), samples(points)?),
         Node::Call("vector", points) => ("vector", String::new(), samples(points)?),
-        // plotproba's transition arc `circle(pnt[group[…], 0, 0.6, 2])`
-        // (p10.out:19): its geometry is class 5, not read.
-        Node::Call("circle", _) => ("arc", String::new(), Vec::new()),
-        Node::Atom(p) if labelled => ("label", String::new(), vec![sample(p)?]),
-        Node::Atom(p) => ("point", String::new(), vec![sample(p)?]),
+        // A pie's sector `circle(pnt[[c1, c2], a0, a1])`, the circle on the
+        // diameter [c1, c2] (stats.out:18): centre, radius and angles.
+        Node::Call("circle", inner) => match &inner[..] {
+            [Node::Call("pnt", parts)] => match &parts[..] {
+                [Node::Call("", ends), Node::Atom(a0), Node::Atom(a1)] => match &ends[..] {
+                    [Node::Atom(c1), Node::Atom(c2)] => {
+                        let (c1, c2) = (exact(c1)?, exact(c2)?);
+                        let centre = (f64::midpoint(c1.0, c2.0), f64::midpoint(c1.1, c2.1));
+                        let radius = (c2.0 - c1.0).hypot(c2.1 - c1.1) / 2.0;
+                        let run = vec![centre, (radius, 0.0), exact(a0)?, exact(a1)?];
+                        ("arc", String::new(), run)
+                    }
+                    _ => return Err(format!("circle: {ends:?}")),
+                },
+                // plotproba's transition arc `circle(pnt[group[…], 0, 0.6,
+                // 2])` (p10.out:19): its geometry is class 5, not read.
+                _ => ("arc", String::new(), Vec::new()),
+            },
+            _ => return Err(format!("circle: {inner:?}")),
+        },
+        Node::Atom(p) if labelled => ("label", String::new(), vec![exact(p)?]),
+        Node::Atom(p) => ("point", String::new(), vec![exact(p)?]),
+        // A pie label's exact position `exp(i*(…))` (stats.out:18).
+        Node::Call(f, args) if !f.is_empty() && args.iter().all(|a| matches!(a, Node::Atom(_))) => {
+            let args: Vec<&str> = args
+                .iter()
+                .filter_map(|a| match a {
+                    Node::Atom(s) => Some(*s),
+                    Node::Call(..) => None,
+                })
+                .collect();
+            let p = exact(&format!("{f}({})", args.join(",")))?;
+            (
+                if labelled { "label" } else { "point" },
+                String::new(),
+                vec![p],
+            )
+        }
         Node::Call(..) => return Err(format!("object: {object:?}")),
     };
     Ok(Primitive {
@@ -344,7 +391,8 @@ type Point = (Part, Part);
 /// `GraphicVector[attr, legend, z1, z2]` (`segment`, `line`, `vector`),
 /// `GraphicPoint[attr, legend, z]` (`point`), `GraphicText[attr, text, z]`
 /// (`text`, the text as legend), `GraphicPolygon[attr, legend, {z…}]`
-/// (`polygon`).
+/// (`polygon`), `GraphicArc[attr, legend, centre, radius, a0, a1]` (`arc`,
+/// one run of the four, read by head name).
 #[derive(Debug)]
 struct Item {
     kind: &'static str,
@@ -363,13 +411,28 @@ macro_rules! part {
     };
 }
 
-/// A sample of ours: a `ComplexBall`, or a `Ball` when `im` is exactly 0.
+/// A sample of ours: a `ComplexBall`, or a `Ball` when `im` is exactly 0;
+/// an exact number (the statistics plots' exact geometry, §15) as parts
+/// of radius 0.
 fn point(z: &Expr) -> Result<Point, String> {
     match z.view() {
-        View::Ball(b) => Ok((part!(b), Part { mid: 0.0, rad: 0.0 })),
         View::ComplexBall(z) => Ok((part!(z.re()), part!(z.im()))),
-        _ => Err(format!("not a sample: {z:?}")),
+        View::Complex(c) => exact_part(&c.re().to_string())
+            .zip(exact_part(&c.im().to_string()))
+            .ok_or_else(|| format!("not a sample: {z:?}")),
+        _ => value(z)
+            .map(|p| (p, Part { mid: 0.0, rad: 0.0 }))
+            .ok_or_else(|| format!("not a sample: {z:?}")),
     }
+}
+
+/// An exact number printed `a` or `a/b` as a part of radius 0.
+fn exact_part(text: &str) -> Option<Part> {
+    let (a, b) = text.split_once('/').unwrap_or((text, "1"));
+    Some(Part {
+        mid: a.parse::<f64>().ok()? / b.parse::<f64>().ok()?,
+        rad: 0.0,
+    })
 }
 
 /// The points of `zs`.
@@ -395,10 +458,11 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
             Some(Symbol::GRAPHIC_POINT) => "point",
             Some(Symbol::GRAPHIC_TEXT) => "text",
             Some(Symbol::GRAPHIC_POLYGON) => "polygon",
+            Some(s) if s.name() == "GraphicArc" => "arc",
             _ => return Err(format!("not an item: {item:?}")),
         };
         let one = matches!(kind, "curve" | "point" | "text" | "polygon");
-        if args.len() < 3 || (one && args.len() != 3) {
+        if args.len() < 3 || (one && args.len() != 3) || (kind == "arc" && args.len() != 6) {
             return Err(format!("{kind}: {item:?}"));
         }
         let attr = args[0]
@@ -427,10 +491,13 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
     Ok((g.args()[1].clone(), items))
 }
 
-/// A view value of ours as a part: a ball, or an integer.
+/// A view value of ours as a part: a ball, an integer or a rational.
 fn value(e: &Expr) -> Option<Part> {
-    if let View::Ball(b) = e.view() {
-        return Some(part!(b));
+    match e.view() {
+        View::Ball(b) => return Some(part!(b)),
+        View::Integer(n) => return exact_part(&n.to_string()),
+        View::Rational(q) => return exact_part(&q.to_string()),
+        _ => {}
     }
     let n = i32::try_from(e.as_i64()?).ok()?;
     Some(Part {
@@ -510,13 +577,16 @@ fn agrees(g: f64, p: Part) -> bool {
 /// Whether giac's primitive is drawn as our item: the same kind, or giac's
 /// two-point `group` as our segment, its `group` or longer `line` (a
 /// polyline: plotlist, plotwav, plotseq's cobweb) as our one-run curve, its
-/// label as our text, its closed `group` (imfplot's frames) as our polygon.
+/// label as our text, its closed `group` (imfplot's frames) as our polygon,
+/// its point of the invisible style (`1 << 27`: `bar_plot`'s and pie's
+/// labels, stats.out:16, :18) as our text.
 fn same_kind(theirs: &Primitive, mine: &Item) -> bool {
     let points: usize = theirs.runs.iter().map(Vec::len).sum();
     match (theirs.kind, mine.kind) {
         ("group", "segment") | ("line", "line") => points == 2,
         ("group" | "line", "curve") => mine.runs.len() == 1,
         ("label", "text") => true,
+        ("point", "text") => theirs.attr & (7 << 25) == 1 << 27,
         ("group", "polygon") => closed(theirs),
         (giac, ours) => giac == ours && giac != "group",
     }
@@ -3388,4 +3458,104 @@ fn plot_probas() {
         failures.push((input, wrong));
     }
     report(failures);
+}
+
+/// T2's histograms against giac (CAS-734, CAS-DOC-63 §15.1; probes
+/// crates/cas-core/proto/plot/stats.cas:1-7, stats2.cas:18): the view
+/// (`gl_y`, `axes=3`) as values, then per class in giac's order its filled
+/// polygon (giac's closed `line`, ours without the repeated point), its
+/// left edge, top and connectors as segments; data alone, a start and
+/// width, `[[value, count]]`, `[[a .. b, count]]`, a class count, a
+/// discrete law, `barplot` counts, an empty class.
+#[test]
+fn histograms() {
+    check(&[
+        ("histogram([1,2,1,1,2,1,2,4,3,3])", &[]),
+        ("histogram([1,2,1,1,2,1,2,4,3,3],0.5,1)", &[]),
+        ("histogram([[0,1],[1,4],[2,3],[3,2],[4,1]])", &[]),
+        (
+            "histogram([[1.5..1.65,50],[1.65..1.7,20],[1.7..1.8,30]])",
+            &[],
+        ),
+        ("histogram([1,2,1,1,2,1,2,4,3,3],3)", &[]),
+        ("histogram(binomial,10,0.5)", &[]),
+        ("histogram([1,2,1,1,2,1,2,4,3,3],barplot)", &[]),
+        ("histogram([1,2,1,1,2,1,2,4,3,3],0,0.5)", &[]),
+    ]);
+}
+
+/// T2's bar plots against giac (CAS-734, §15.2; probes stats.cas:16-17,
+/// stats2.cas:15, :17): `axes=2`, per bar its filled polygon and its label
+/// (giac's invisible-style point, ours a text, word and text compared),
+/// a matrix's titles below; `barplot` by its name.
+#[test]
+fn bar_plots() {
+    check(&[
+        (
+            "bar_plot([[\"France\",6],[\"Allemagne\",12],[\"Suisse\",5]])",
+            &[],
+        ),
+        ("bar_plot([3/2,2/3,5/4])", &[]),
+        (
+            "bar_plot([[2,\"xyz\",\"abc\"],[\"A\",2,5],[\"B\",5,6],[\"C\",7,7]])",
+            &[],
+        ),
+        ("barplot([1,2])", &[]),
+    ]);
+}
+
+/// T2's pies against giac (CAS-734, §15.3; probes stats.cas:18-19,
+/// stats2.cas:14, :16): giac 2.0.0.21 does not register `pie`, so giac's
+/// `camembert` against our `pie`. The view (`axes=0`, `gl_ortho=1`), per
+/// sector its arc (centre, radius, angles by parts, giac's exact angles
+/// through `evalf`) and its label (position, quadrant word, text), a
+/// matrix's titles. A negative value is refused on both sides.
+#[test]
+fn pies() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let mut failures = Vec::new();
+    for args in [
+        "([[\"France\",6],[\"Allemagne\",12],[\"Suisse\",5]])",
+        "([3/2,2/3,5/4])",
+        "([[2,\"xyz\",\"abc\"],[\"A\",2,5],[\"B\",5,6],[\"C\",7,7]])",
+    ] {
+        let mut wrong = Vec::new();
+        match (
+            answer(giac, &format!("camembert{args}")),
+            graphic(&format!("pie{args}")),
+        ) {
+            (Ok((theirs, equations)), Ok((view, mine))) => {
+                wrong.extend(view_differences(&equations, &view));
+                wrong.extend(differences(&theirs, &mine));
+            }
+            (Err(e), _) | (_, Err(e)) => wrong.push(e),
+        }
+        failures.push((args, wrong));
+    }
+    let negative = "([1,-2])";
+    let mut wrong = Vec::new();
+    if answer(giac, &format!("camembert{negative}")).is_ok() {
+        wrong.push("giac draws".to_owned());
+    }
+    match ours(&format!("pie{negative}")) {
+        Err(e) => wrong.push(format!("ours: {e}")),
+        Ok(e) if e.head().and_then(Expr::as_symbol) == Some(Symbol::GRAPHIC) => {
+            wrong.push("drawn".to_owned());
+        }
+        Ok(_) => {}
+    }
+    failures.push((negative, wrong));
+    report(failures);
+}
+
+/// Departure, ours checked only (C0044), class 7 (§9, §15.7):
+/// `cumulated_frequencies` answers data, where giac draws a plot
+/// (stats.out:30).
+#[test]
+fn cumulated_frequencies_data() {
+    let mine = ours("cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])").expect("an answer");
+    let data = ours("[[1,2/5],[2,7/10],[3,9/10],[4,1]]").expect("a list");
+    assert_eq!(mine, data);
 }

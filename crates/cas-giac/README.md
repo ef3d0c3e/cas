@@ -1411,6 +1411,22 @@ legend. Class 5, ours checked: giac's arc is our vector between two distinct sta
 prints a string legend quoted (`"x":1/2`, p10.out:23), ours by its content (`x:1/2`), so giac's
 labels are compared without quotes.
 
+The same file, 2.7 T2's statistics plots (CAS-734, CAS-DOC-63 §15.1-15.3), probes
+crates/cas-core/proto/plot/stats.cas and stats2.cas. The decoder reads answers mixing view equations
+into the list (`[gl_y=(0.0 .. 0.46),axes=3,pnt(…),…]`), filled closed `line[…]` as polygons,
+`circle(pnt[[c1,c2],a0,a1])` as an arc `[centre, radius, a0, a1]` against our `GraphicArc`, and exact
+points and angles (`exp(i*…)`, `5+exp(…)`, `2*pi*6/23`) through libgiac's `evalf`. giac's point of
+the invisible style (`1 << 27`) is our `GraphicText`. Our exact numbers are read as parts of radius 0.
+`histograms`: stats.cas:1-7 and stats2.cas:18 (data, start and width, value-count pairs, intervals,
+a class count, `binomial,10,0.5`, `barplot` counts, an empty class), the view then every polygon and
+segment. `bar_plots`: stats.cas:16-17, stats2.cas:15, :17 (names, rationals, a titled matrix,
+`barplot`). `pies`: giac's `camembert` against our `pie` (giac does not register `pie`,
+stats2.out:16) on stats.cas:18-19 and stats2.cas:14, sectors' centre, radius and angles by parts,
+labels' position, quadrant word and text; `pie([1,-2])` refused on both sides. Departure, class 7,
+ours checked: `cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])` answers the data
+`[[1,2/5],[2,7/10],[3,9/10],[4,1]]` where giac draws a plot (stats.out:30). frequencies and classes
+are compared as data in statistics_two.rs (CAS-491), not here.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
