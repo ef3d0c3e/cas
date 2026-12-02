@@ -166,3 +166,5 @@ C0162 | giac parametric plots: tstep kept, n+1 samples; list vs complex forms; p
 C0163 | giac paper commands: f64 loops whose item counts flip with 1 ulp; port quirks | giac,plot,paper,oracle,f64,ulp | 2026-12-02 | 2.6/T4 | T4.c2 9680cfae
 C0164 | giac's plot attribute word: list A+k rule, mask rules, word values | giac,plot,attribute,oracle,probe | 2026-12-02 | 2.6/T5 | T5.c1 0d693c6f CAS-723
 C0165 | Hex tables under clippy pedantic: digit groups vs mistyped_literal_suffixes | clippy,pedantic,lint,literal,port | 2026-12-02 | 2.6/T5 | T5.c2 bfec6ff7 CAS-723
+C0166 | New builtins with aide examples: re-pin hidden doc examples; MSRV 1.85 has no f64::next_up | cas-lang,docs,aide,builtin,msrv,f64 | 2026-12-02 | 2.6/T6 | T5 7cf58c21, T6.c1 f9957f10
+C0167 | Eval fuzz: verify multiplies a native's budget; exact GramSchmidt swell on orthogonal vectors | fuzz,timeout,verify,budget,gramschmidt,svd,exact | 2026-12-02 | 2.6/T6 | T6.c3 e0032f1c dda7bf6c
