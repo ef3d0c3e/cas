@@ -967,8 +967,8 @@ fn sequences() {
 fn sound_clips() {
     /// A bar: four points.
     const BAR: &[usize] = &[4];
-    let wave = "createwav(seq(sin(k/10.),k,0,999),samplerate=1000)";
-    let long = "createwav(seq(sin(k/10.),k,0,2047),samplerate=1000)";
+    let wave = "createwav(seq(sin(k/10.0),k,0,999),samplerate=1000)";
+    let long = "createwav(seq(sin(k/10.0),k,0,2047),samplerate=1000)";
     let rows: Vec<(String, &[&[usize]])> = vec![
         (
             "plotwav(createwav([0,0.5,1,-0.5],samplerate=4))".to_owned(),
@@ -1319,7 +1319,7 @@ fn wav_envelopes() {
     let short = [0.0, 0.5, 1.0, -0.5, 0.0, 0.25];
     let rows: [(&str, &[f64], f64, usize); 2] = [
         (
-            "plotwav(createwav(seq(sin(k/10.),k,0,999),samplerate=1000))",
+            "plotwav(createwav(seq(sin(k/10.0),k,0,999),samplerate=1000))",
             &sines,
             1000.0,
             500,
