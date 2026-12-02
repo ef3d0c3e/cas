@@ -395,36 +395,45 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
     draw(ev, e, true)
 }
 
+/// The plot heads: the natives that draw a `Graphic`.
+const HEADS: [Symbol; 23] = [
+    Symbol::PLOT,
+    Symbol::PLOT_FUNC,
+    Symbol::DRAW_INV,
+    Symbol::PLOT_PARAM,
+    Symbol::PLOT_POLAR,
+    Symbol::PLOT_LIST,
+    Symbol::BEZIER,
+    Symbol::PLOT_SEQ,
+    Symbol::LINE,
+    Symbol::LINE_HORZ,
+    Symbol::LINE_VERT,
+    Symbol::DOT_PAPER,
+    Symbol::GRID_PAPER,
+    Symbol::LINE_PAPER,
+    Symbol::TRIANGLE_PAPER,
+    Symbol::PLOT_WAV,
+    Symbol::PLOT_SPECTRUM,
+    Symbol::PLOT_IMPLICIT,
+    Symbol::PLOT_INEQUATION,
+    Symbol::IMF_PLOT,
+    Symbol::PLOT_AREA,
+    Symbol::PLOT_CONTOUR,
+    Symbol::PLOT_DENSITY,
+];
+
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.
 fn nested(e: &Expr) -> bool {
-    e.contains(&Expr::from(Symbol::GRAPHIC))
-        || [
-            Symbol::PLOT,
-            Symbol::PLOT_FUNC,
-            Symbol::DRAW_INV,
-            Symbol::PLOT_PARAM,
-            Symbol::PLOT_POLAR,
-            Symbol::PLOT_LIST,
-            Symbol::BEZIER,
-            Symbol::PLOT_SEQ,
-            Symbol::LINE,
-            Symbol::LINE_HORZ,
-            Symbol::LINE_VERT,
-            Symbol::DOT_PAPER,
-            Symbol::GRID_PAPER,
-            Symbol::LINE_PAPER,
-            Symbol::TRIANGLE_PAPER,
-            Symbol::PLOT_WAV,
-            Symbol::PLOT_SPECTRUM,
-            Symbol::PLOT_IMPLICIT,
-            Symbol::PLOT_INEQUATION,
-            Symbol::IMF_PLOT,
-            Symbol::PLOT_AREA,
-            Symbol::PLOT_CONTOUR,
-            Symbol::PLOT_DENSITY,
-        ]
-        .into_iter()
-        .any(|h| holds_nested(e, h))
+    e.contains(&Expr::from(Symbol::GRAPHIC)) || HEADS.into_iter().any(|h| holds_nested(e, h))
+}
+
+/// Whether `e` holds a graphic or a plot head: `Trace::verify` leaves
+/// such a step unchecked, a plot being of its arguments' form (CAS-732).
+pub(crate) fn holds_plot(e: &Expr) -> bool {
+    [Symbol::GRAPHIC]
+        .iter()
+        .chain(&HEADS)
+        .any(|&h| e.contains(&Expr::from(h)))
 }
 
 fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {

@@ -841,6 +841,27 @@ fn verify_flags_what_it_cannot_check() {
     assert_eq!(report.trace.verify(&contradiction).unchecked.len(), 1);
 }
 
+/// A step holding a plot is unchecked, never drawn again at each point
+/// (CAS-732, fuzz run 46843128875: 82 s on CI). `PlotContour[Has[x]]`
+/// spends its whole budget in one call, ~72 ms; `c` and `y` are free.
+#[test]
+fn verify_leaves_plots_unchecked() {
+    let ctx = Context::new();
+    let (_, report) = traced(
+        &ctx,
+        "Unapply[Table[ConjugateTranspose[Unapply[Inverse[c, x], u][4], c, \
+         PlotContour[Has[x]]], y, -2, 2], x][Complex[1, 2], c]",
+        TraceLevel::Rules,
+    );
+    let start = std::time::Instant::now();
+    let verification = report.trace.verify(&ctx);
+    let elapsed = start.elapsed();
+    assert!(verification.wrong.is_none());
+    assert_eq!(verification.passed, 0);
+    assert!(!verification.unchecked.is_empty());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+}
+
 /// The context of the completeness test: user heads with each attribute,
 /// values, and rules of each kind, with conditions, that terminate.
 fn property_context() -> Context {

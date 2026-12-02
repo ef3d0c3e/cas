@@ -95,6 +95,7 @@ mod zeta;
 mod ztransform;
 
 pub(crate) use numeric::approximation;
+pub(crate) use plot::holds_plot;
 
 use crate::build;
 use crate::builtin;

@@ -32,6 +32,14 @@
 //! value there (`GCD[x^2 - 1, x - 1]` is `x - 1`, `GCD[5/4, 1/2]` is
 //! `1/4`).
 //!
+//! So is a step that holds a plot head or a `Graphic` (CAS-732): a plot
+//! samples its function over its window, so its value at a point is not the
+//! plot of the function there (a parameter left free makes every sample
+//! unknown), and a graphic is no number, so it could only tell when both
+//! sides came out the same. Each point would draw the plot again, up to
+//! [`DRAWS`] times a side: fuzz run 46843128875's `PlotContour[Has[x]]`
+//! took 17 s in `verify` here, 82 s on CI.
+//!
 //! So is a step whose evaluation draws a random number (CAS-DOC-33 §2):
 //! evaluated again, `Random[]` is another number. The points are drawn
 //! from a generator of the verification's own, so that checking leaves the
@@ -45,7 +53,7 @@ use super::{Step, StepKind, Trace};
 use crate::assume::Domain;
 use crate::context::Context;
 use crate::expr::{Expr, View};
-use crate::native::approximation;
+use crate::native::{approximation, holds_plot};
 use crate::symbol::Symbol;
 use crate::{Complex, Rational};
 
@@ -91,9 +99,9 @@ const FORMAL: [Symbol; 20] = [
     Symbol::FSOLVE,
 ];
 
-/// Whether `e` has a [`FORMAL`] head.
+/// Whether `e` has a [`FORMAL`] head, a plot head or a `Graphic`.
 fn formal(e: &Expr) -> bool {
-    FORMAL.iter().any(|&h| e.contains(&Expr::from(h)))
+    FORMAL.iter().any(|&h| e.contains(&Expr::from(h))) || holds_plot(e)
 }
 
 /// What [`Trace::verify`] found.
