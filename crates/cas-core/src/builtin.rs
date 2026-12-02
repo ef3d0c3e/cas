@@ -206,6 +206,12 @@ builtins! {
     N_STEP = "NStep" [PROTECTED];
     GL_X = "GlX" [PROTECTED];
     GL_Y = "GlY" [PROTECTED];
+    // Parametric and polar curves, Bézier curves, point lists (CAS-722).
+    PLOT_PARAM = "PlotParam" [PROTECTED];
+    PLOT_POLAR = "PlotPolar" [PROTECTED];
+    PLOT_LIST = "PlotList" [PROTECTED];
+    BEZIER = "Bezier" [PROTECTED];
+    T_STEP = "TStep" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];

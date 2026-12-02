@@ -382,7 +382,7 @@ ex: avgRC(x^2,x)
 giac: bspline
 sig: Lst(c),[x[=Lst(t)||a..b],Intg(p)]
 doc: Returns the B-spline of degree p (default 3) defined by control points c and optionally |c|-p+1 breakpoints t in [a,b] (default a=0, b=1).
-see: Spline
+see: Spline Bezier
 ex: bspline([2i,1-2i,5-i,6-4i,8+2i,5+i],x=0..15)
 
 [BVPSolve]
@@ -481,6 +481,15 @@ sig: Real(a>0),Real(b>0),Real(0<=x<=1)
 doc: Returns the probability density of the Beta law (=Gamma(a+b)*x^(a-1)*(1-x)^(b-1)/(Gamma(a)*Gamma(b))).
 see: BetaCDF BetaICDF
 ex: betad(2.2,1.5,0.8)
+
+[Bezier]
+giac: bezier
+sig: Lst,[plot]
+doc: Bezier curve defined by control points.
+ex: bezier(1,1+i,2+i,3-i,plot)
+ex: bezier(point([0,0,0]),point([1,1,0]),point([0,1,1]),plot)
+ex: parameq(bezier(1,1+i,2+i,3-i))
+ex: parameq(bezier(point([0,0,0]),point([1,1,0]),point([0,1,1])))
 
 [BezoutMatrix]
 giac: bezoutian
@@ -4707,7 +4716,7 @@ ex: pivot([[1,2],[3,4],[5,6]],1,1)
 giac: plot graphe
 sig: (Expr or LstExpr),Var[=VarMin..VarMax],[color=LstColor]
 doc: Plots a one-variable expression (or list of expressions). Optional argument: color=list of colors for each connected component of the graph.
-see: PlotFunc
+see: PlotFunc PlotParam
 ex: plot(x-1/6*x^3,x)
 ex: plot([2*x-1,sin(x)],x=1..2)
 ex: plot(sin(x),x=-2..2,color=green,xstep=0.1)
@@ -4721,12 +4730,42 @@ ex: plot(normald(-1,2))
 giac: plotfunc funcplot DrawFunc Graph
 sig: Expr,[Var(x) or VectVar] ,[Intg(color)]
 doc: Plots a 1 variable or 2 variables expression with superposition.
-see: Plot
+see: Plot PlotParam
 ex: plotfunc(-2*x+1,x=1..2,color=red)
 ex: plotfunc([-2*x+1,x^2-2],x=-2..2,color=[red,yellow],xstep=0.2)
 ex: plotfunc(x^2-y^2,[x,y],xstep=0.5,ystep=0.3)
 ex: plotfunc(x^2+y^2,[x=-1..1,y=-2..2],nstep=900)
 ex: plotfunc((x+i*y)^2,[x=-1..1,y=-2..2],nstep=900,affichage=rempli)
+
+[PlotList]
+giac: listplot plotlist
+sig: Lst(l)||Mtrx(M)
+doc: Draws the polygonal line through the points with abscissas 0,...,n and ordinates l=[y0,...,yn] or the line through the points with abscissas the first column of M and ordinates the second column.
+ex: listplot([13,10,15,16])
+ex: listplot([1,13],[2,10],[3,15],[4,16])
+ex: listplot([[0,13],[2,10],[4,15]])
+
+[PlotParam]
+giac: plotparam paramplot DrawParm courbe_parametrique
+sig: Cplx||Lst,Var||Lst(Var)
+doc: plotparam(a(x)+i*b(x),x=x0..x1) draws the curve X=a(x),Y=b(x) x=x0..x1 or plotparam([a(u,v),b(u,v),c(u,v)],[u=u0..u1,v=v0..v1]) draws the surface X=a(u,v),Y=b(u,v),Z=c(u,v) u=u0..u1 and v=v0..v1.
+see: PlotFunc PlotPolar
+ex: plotparam(sin(t)+i*cos(t),t)
+ex: plotparam(exp(i*t),t=0..pi/2,affichage=1)
+ex: plotparam(exp(i*t),t=0..pi/2,affichage=1+rempli)
+ex: plotparam([sin(x),cos(x)],x=0..1)
+ex: plotparam([sin(x),cos(x)],x=0..1,affichage=rouge)
+ex: plotparam(sin(x)+i*cos(x),x=0..1,tstep=0.01)
+ex: plotparam([v*cos(u),v*sin(u),v],[u,v])
+ex: plotparam([v*cos(u),v*sin(u),v],[u=0..pi,v=0..3],ustep=0.1,vstep=0.2)
+
+[PlotPolar]
+giac: plotpolar polarplot DrawPol courbe_polaire
+sig: Expr,Var,VarMin,VarMax
+doc: plotpolar(f(x),x,a,b) draws the polar curve r=f(x) for x in [a,b].
+see: PlotParam PlotFunc
+ex: plotpolar(sin(2*x),x,0,pi)
+ex: plotpolar(sin(2*x),x,0,pi,tstep=0.1)
 
 [PoissonCDF]
 giac: poisson_cdf
@@ -6306,6 +6345,11 @@ doc: Solves a transportation problem using MODI method.
 ex: tpsolve([12,17,11],[10,10,10,10],[[500,750,300,450],[650,800,400,600],[400,700,500,550]])
 ex: tpsolve([95,70,165,165],[195,150,30,45,75],[[15,M,45,M,0],[12,40,M,M,0],[0,15,25,25,0],[M,0,M,12,0]])
 ex: tpsolve([1,1,1,1],[1,1,1,1],[[10,12,9,11],[5,10,7,8],[12,14,13,11],[8,15,11,9]])
+
+[TStep]
+giac: xstep ystep zstep nstep tstep ustep vstep
+sig: Opt
+doc: Option for plotting commands.
 
 [TTest]
 giac: studentt

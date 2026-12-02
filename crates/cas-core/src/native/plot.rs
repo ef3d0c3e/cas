@@ -102,8 +102,11 @@ use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 use crate::trace::Warning;
 
+mod param;
 #[cfg(test)]
 mod tests;
+
+pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 
 type Native = Result<Option<Expr>, EvalError>;
 
@@ -384,9 +387,17 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.
 fn nested(e: &Expr) -> bool {
     e.contains(&Expr::from(Symbol::GRAPHIC))
-        || [Symbol::PLOT, Symbol::PLOT_FUNC, Symbol::DRAW_INV]
-            .into_iter()
-            .any(|h| holds_nested(e, h))
+        || [
+            Symbol::PLOT,
+            Symbol::PLOT_FUNC,
+            Symbol::DRAW_INV,
+            Symbol::PLOT_PARAM,
+            Symbol::PLOT_POLAR,
+            Symbol::PLOT_LIST,
+            Symbol::BEZIER,
+        ]
+        .into_iter()
+        .any(|h| holds_nested(e, h))
 }
 
 fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
@@ -433,7 +444,8 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
         // The enclosures: 4 per sample on average, and 64 more, per curve.
         let mut budget = ENCLOSURES_PER_SAMPLE * curve.len() + ENCLOSURES_SPARE;
-        let splits = splits(ev, f, &r.var, curve, height.1 - height.0, &mut budget)?;
+        let height = height.1 - height.0;
+        let splits = splits(ev, f, &r.var, curve, height, &mut budget, Part::Real)?;
         let mut runs = Vec::new();
         let mut run = Vec::new();
         for (i, p) in curve.iter().enumerate() {
@@ -571,14 +583,62 @@ fn evaluate(ev: &mut Eval<'_>, f: &Expr, var: &Expr, x: Expr) -> Result<Expr, Ev
 
 /// `f(x)` when a finite real (CAS-DOC-63 §2.3 rule 1).
 fn sample(ev: &mut Eval<'_>, f: &Expr, var: &Expr, x: f64) -> Result<Option<Ball>, EvalError> {
+    sample_part(ev, f, var, x, Part::Real)
+}
+
+/// Which value of `f` the samples and the breaks read: a real one (a
+/// non-real value is dropped), or a part of a complex one (the parametric
+/// `z(t)`, `x = Re z`, `y = Im z`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Real,
+    Re,
+    Im,
+}
+
+/// `f(x)`'s `part` when finite.
+fn sample_part(
+    ev: &mut Eval<'_>,
+    f: &Expr,
+    var: &Expr,
+    x: f64,
+    part: Part,
+) -> Result<Option<Ball>, EvalError> {
     let y = evaluate(ev, f, var, at(x))?;
-    Ok(match y.view() {
+    Ok(match part {
+        Part::Real => finite_real(&y),
+        Part::Re => finite_complex(&y).map(|z| z.re().clone()),
+        Part::Im => finite_complex(&y).map(|z| z.im().clone()),
+    })
+}
+
+/// `y` as a ball when a finite real number.
+fn finite_real(y: &Expr) -> Option<Ball> {
+    match y.view() {
         View::Int(_) | View::Integer(_) | View::Rational(_) => {
             y.to_rational().map(|q| Ball::from_rational(&q, 53))
         }
         View::Ball(b) if b.is_finite() => Some(b.clone()),
         _ => None,
-    })
+    }
+}
+
+/// `y` as a complex ball when a finite number.
+fn finite_complex(y: &Expr) -> Option<ComplexBall> {
+    complex_ball(y).filter(ComplexBall::is_finite)
+}
+
+/// A number `y` as a complex ball.
+fn complex_ball(y: &Expr) -> Option<ComplexBall> {
+    match y.view() {
+        View::Int(_) | View::Integer(_) | View::Rational(_) => y
+            .to_rational()
+            .map(|q| ComplexBall::from_real(Ball::from_rational(&q, 53))),
+        View::Ball(b) => Some(ComplexBall::from_real(b.clone())),
+        View::Complex(z) => Some(ComplexBall::from_complex(z, 53)),
+        View::ComplexBall(z) => Some(z.clone()),
+        _ => None,
+    }
 }
 
 /// The window of `y` (§2.4): the 2nd to 98th percentile of the finite
@@ -700,13 +760,14 @@ enum Enclosure {
     Unknown,
 }
 
-/// `f` over the ball holding `[a, b]`.
+/// `f`'s `part` over the ball holding `[a, b]`.
 fn enclose(
     ev: &mut Eval<'_>,
     f: &Expr,
     var: &Expr,
     a: f64,
     b: f64,
+    part: Part,
 ) -> Result<Enclosure, EvalError> {
     let (Some(a), Some(b)) = (Float::from_f64(a), Float::from_f64(b)) else {
         return Ok(Enclosure::Unknown);
@@ -717,6 +778,12 @@ fn enclose(
     let h = b.sub(&a, 53).mul_2exp(&half);
     let ball = mid.add_error(&Mag::from_float(h.mid()).add(h.rad()));
     let y = evaluate(ev, f, var, Expr::from(ball))?;
+    // A part of a number is a real ball, classified as one.
+    let y = match (part, complex_ball(&y)) {
+        (Part::Re, Some(z)) => Expr::from(z.re().clone()),
+        (Part::Im, Some(z)) => Expr::from(z.im().clone()),
+        _ => y,
+    };
     Ok(match y.view() {
         View::Int(_) | View::Integer(_) | View::Rational(_) => {
             y.to_rational().map_or(Enclosure::Unknown, |q| {
@@ -761,6 +828,7 @@ fn hull(
     (l, fl): (f64, Option<&Ball>),
     (h, fh): (f64, Option<&Ball>),
     narrow: f64,
+    part: Part,
 ) -> Result<Enclosure, EvalError> {
     let (Some(fl), Some(fh)) = (fl, fh) else {
         return Ok(Enclosure::NonReal);
@@ -772,7 +840,7 @@ fn hull(
     if 2.0 * eta >= h - l {
         return Ok(Enclosure::Real(points.0, points.1));
     }
-    Ok(match enclose(ev, f, var, l + eta, h - eta)? {
+    Ok(match enclose(ev, f, var, l + eta, h - eta, part)? {
         Enclosure::Real(lo, hi) => {
             let gap = |p: (f64, f64)| (lo - p.1).max(p.0 - hi).max(0.0);
             if [pl, ph]
@@ -819,6 +887,7 @@ fn splits(
     curve: &[Point],
     height: f64,
     budget: &mut usize,
+    part: Part,
 ) -> Result<Vec<bool>, EvalError> {
     let narrow = height / 64.0;
     let mut split = vec![false; curve.len()];
@@ -831,7 +900,15 @@ fn splits(
             break;
         }
         *budget -= 1;
-        let top = hull(ev, f, var, (w[0].x, Some(ya)), (w[1].x, Some(yb)), narrow)?;
+        let top = hull(
+            ev,
+            f,
+            var,
+            (w[0].x, Some(ya)),
+            (w[1].x, Some(yb)),
+            narrow,
+            part,
+        )?;
         match top {
             Enclosure::Real(lo, hi) if hi - lo <= height => {}
             Enclosure::Unknown => {}
@@ -844,7 +921,7 @@ fn splits(
             continue;
         };
         let (a, b) = ((curve[i].x, ya), (curve[i + 1].x, yb));
-        split[i] = breaks(ev, f, var, a, b, top, narrow, budget)?;
+        split[i] = breaks(ev, f, var, a, b, top, narrow, budget, part)?;
     }
     Ok(split)
 }
@@ -872,6 +949,7 @@ fn breaks(
     top: Enclosure,
     narrow: f64,
     budget: &mut usize,
+    part: Part,
 ) -> Result<bool, EvalError> {
     let rank = |e: Enclosure| rank(e, narrow);
     let width = |e: Enclosure| match e {
@@ -909,13 +987,21 @@ fn breaks(
         if !spend(budget) {
             return Ok(false);
         }
-        let mid = (m, sample(ev, f, var, m)?);
+        let mid = (m, sample_part(ev, f, var, m, part)?);
         let mut worst: Option<(u8, bool, Enclosure)> = None;
         for (left, (l, h)) in [(true, (&lo, &mid)), (false, (&mid, &hi))] {
             if !spend(budget) {
                 return Ok(false);
             }
-            let s = hull(ev, f, var, (l.0, l.1.as_ref()), (h.0, h.1.as_ref()), narrow)?;
+            let s = hull(
+                ev,
+                f,
+                var,
+                (l.0, l.1.as_ref()),
+                (h.0, h.1.as_ref()),
+                narrow,
+                part,
+            )?;
             let r = rank(s);
             let follow = match worst {
                 None => true,

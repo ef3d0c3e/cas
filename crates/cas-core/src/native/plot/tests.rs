@@ -399,3 +399,234 @@ fn nesting() {
     let g = eval(&ctx, "PlotFunc[PlotFunc[], x, Equation[XStep, 1]]");
     assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
 }
+
+// Parametric and polar curves, Bézier curves, point lists (CAS-722).
+
+/// The samples of a graphic's first curve, all runs.
+fn points(g: &Expr) -> Vec<(f64, f64)> {
+    runs(g, 0).into_iter().flatten().collect()
+}
+
+/// Whether `input` stays, with a warning holding `why`.
+fn refused(ctx: &Context, input: &str, why: &str) {
+    let e = read(input);
+    let (found, report) = ctx.eval_with(&e, &EvalOptions::default());
+    assert_eq!(found.unwrap().head(), e.head(), "{input}");
+    let shown = format!("{:?}", report.warnings);
+    assert!(shown.contains(why), "{input}: {shown}");
+}
+
+/// giac's parametric counts (plot.cc:8986-8990): `t` from `a` by `t += h`,
+/// `n + 1` samples; `tstep = 0.3` over `0 .. 1` gives `n = int(1/0.3 +
+/// .5) = 3`, 4 samples ending at 0.9; `nstep = 4` 5. Both forms: `[x, y]`
+/// and `z = x + i*y`; `y = c .. d` is the view's height.
+#[test]
+fn param_uniform() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, Power[t, 2]], Equation[t, Range[0, 1]], Equation[TStep, Times[3, Power[10, -1]]]]",
+    );
+    let found = points(&g);
+    assert_eq!(found.len(), 4, "{found:?}");
+    for (p, t) in found.iter().zip([0.0, 0.3, 0.6, 0.9]) {
+        assert!(close(p.0, t) && close(p.1, t * t), "{found:?}");
+    }
+    let g = eval(
+        &ctx,
+        "PlotParam[Plus[t, Times[I, t]], Equation[t, Range[0, 1]], Equation[NStep, 4], Equation[y, Range[-2, 2]]]",
+    );
+    let found = points(&g);
+    assert_eq!(found.len(), 5, "{found:?}");
+    for (p, t) in found.iter().zip([0.0, 0.25, 0.5, 0.75, 1.0]) {
+        assert!(close(p.0, t) && close(p.1, t), "{found:?}");
+    }
+    let view = graphic(&g).unwrap().view;
+    assert_eq!(view[1], read("Equation[GlY, Range[-2, 2]]"));
+    // A real `z` lies on the x axis; `t + i*sqrt(t)` at `-1` is `-2`.
+    let g = eval(
+        &ctx,
+        "PlotParam[Plus[t, Times[I, Sqrt[t]]], Equation[t, Range[-1, 1]], Equation[NStep, 2]]",
+    );
+    let found = points(&g);
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (p, q) in found.iter().zip([(-2.0, 0.0), (0.0, 0.0), (1.0, 1.0)]) {
+        assert!(close(p.0, q.0) && close(p.1, q.1), "{found:?}");
+    }
+}
+
+/// `[t, 1/t]` under `tstep = 0.3` over `-1 .. 1`: 8 samples to 1.1 (giac's
+/// `n + 1`), none at 0, split between -0.1 and 0.2 by `y`'s enclosure.
+#[test]
+fn param_pole_splits() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, Power[t, -1]], Equation[t, Range[-1, 1]], Equation[TStep, Times[3, Power[10, -1]]]]",
+    );
+    let r = runs(&g, 0);
+    assert_eq!(r.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4], "{r:?}");
+    assert!(close(r[0][3].0, -0.1) && close(r[1][0].1, 5.0), "{r:?}");
+}
+
+/// `[t, sqrt(t)]` drops `t < 0`: the samples at 0, 0.5 and 1.
+#[test]
+fn param_square_root_drops_negatives() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, Sqrt[t]], Equation[t, Range[-1, 1]], Equation[NStep, 4]]",
+    );
+    let xs: Vec<f64> = points(&g).iter().map(|p| p.0).collect();
+    assert_eq!(xs, [0.0, 0.5, 1.0]);
+}
+
+/// Without a step, adaptive: one run of 101 to 2001 samples (the circle).
+#[test]
+fn param_adaptive() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotParam[List[Cos[t], Sin[t]]]");
+    let r = runs(&g, 0);
+    assert_eq!(r.len(), 1);
+    assert!((101..=2001).contains(&r[0].len()), "{}", r[0].len());
+}
+
+/// `plotpolar(1, t = 0 .. pi, nstep = 2)`: `exp(i*t)` at 0, pi/2, pi.
+#[test]
+fn polar() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotPolar[1, Equation[t, Range[0, Pi]], Equation[NStep, 2]]",
+    );
+    let found = points(&g);
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (p, q) in found.iter().zip([(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)]) {
+        assert!(close(p.0, q.0) && close(p.1, q.1), "{found:?}");
+    }
+}
+
+/// `bezier`: giac's default `tstep = 0.01`, 101 samples, with or without
+/// `plot`; `nstep` honoured; fewer than 2 points or 3-lists refused.
+#[test]
+fn bezier() {
+    let ctx = Context::new();
+    for input in [
+        "Bezier[List[0, 0], List[1, 1], List[2, 0]]",
+        "Bezier[0, Plus[1, I], 2, Plot]",
+    ] {
+        let found = points(&eval(&ctx, input));
+        assert_eq!(found.len(), 101, "{input}");
+        assert!(close(found[0].0, 0.0) && close(found[0].1, 0.0), "{input}");
+        // `z(t) = 2t + 2t(1 - t) i`.
+        let (x, y) = found[50];
+        assert!(close(x, 1.0) && close(y, 0.5), "{input}: {x} {y}");
+    }
+    let xs: Vec<f64> = points(&eval(&ctx, "Bezier[0, 1, Equation[NStep, 4]]"))
+        .iter()
+        .map(|p| p.0)
+        .collect();
+    assert_eq!(xs, [0.0, 0.25, 0.5, 0.75, 1.0]);
+    refused(&ctx, "Bezier[1]", "at least 2 points");
+    refused(
+        &ctx,
+        "Bezier[List[0, 0, 0], List[1, 1, 1]]",
+        "a point is a complex number",
+    );
+}
+
+/// `plotlist`: `k + i*y_k` in complex arithmetic (`[1, i, 2]`: `i, 0, 2 +
+/// 2i`), a list or a sequence of pairs; empty, non-numeric, rows not of
+/// length 2 refused.
+#[test]
+fn plot_list() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotList[List[1, I, 2]]");
+    assert_eq!(runs(&g, 0), [vec![(0.0, 1.0), (0.0, 0.0), (2.0, 2.0)]]);
+    for input in [
+        "PlotList[List[List[1, 2], List[3, 4]]]",
+        "PlotList[List[1, 2], List[3, 4]]",
+    ] {
+        assert_eq!(
+            runs(&eval(&ctx, input), 0),
+            [vec![(1.0, 2.0), (3.0, 4.0)]],
+            "{input}"
+        );
+    }
+    for input in [
+        "PlotList[List[]]",
+        "PlotList[List[x]]",
+        "PlotList[List[List[1, 2, 3]]]",
+        "PlotList[List[List[1, 2], 3]]",
+    ] {
+        refused(&ctx, input, "plotlist: a list of numbers");
+    }
+}
+
+/// The parametric refusals and caps.
+#[test]
+fn param_refusals() {
+    let ctx = Context::new();
+    for (input, why) in [
+        ("PlotParam[t, Equation[NStep, 10001]]", "too many samples"),
+        (
+            "PlotParam[t, Equation[t, Range[0, 1]], Equation[TStep, Power[10, -5]]]",
+            "too many samples",
+        ),
+        ("PlotParam[t, Equation[XStep, 1]]", "xstep"),
+        (
+            "PlotParam[List[List[t, t], List[t, t]]]",
+            "a parametric curve",
+        ),
+        ("PlotParam[List[t, t, t]]", "a parametric curve"),
+        ("PlotParam[t, Equation[t, Range[1, 0]]]", "empty range"),
+        (
+            "PlotParam[Plus[u, v], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]",
+            "surface",
+        ),
+        ("PlotPolar[t, Equation[NStep, 0]]", "nstep"),
+    ] {
+        refused(&ctx, input, why);
+    }
+}
+
+/// The interrupt's error, never a partial graphic.
+#[test]
+fn param_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for input in [
+        "PlotParam[List[Cos[t], Sin[t]]]",
+        "PlotPolar[1]",
+        "Bezier[0, 1]",
+        "PlotList[List[1, 2]]",
+    ] {
+        assert_eq!(
+            ctx.eval(&read(input)),
+            Err(EvalError::Interrupted),
+            "{input}"
+        );
+    }
+    interrupt.reset();
+    let e = read("PlotParam[List[Cos[t], Sin[t]]]");
+    assert!(graphic(&ctx.eval(&e).unwrap()).is_some());
+}
+
+/// C0118: a parametric plot nested 30 deep is refused at once at each
+/// level, under 2 s.
+#[test]
+fn param_nesting() {
+    let mut text = String::from("t");
+    for _ in 0..30 {
+        text = format!("PlotParam[{text}]");
+    }
+    let ctx = Context::new();
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+}

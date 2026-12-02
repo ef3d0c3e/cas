@@ -1012,6 +1012,12 @@ XStep: xstep
 NStep: nstep
 GlX: gl_x
 GlY: gl_y
+# Parametric and polar curves, Bézier curves, point lists (CAS-722), Xcas's.
+PlotParam: plotparam paramplot DrawParm
+PlotPolar: plotpolar polarplot DrawPol
+PlotList: plotlist listplot
+Bezier: bezier
+TStep: tstep
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ
