@@ -1401,14 +1401,13 @@ fn envelope(items: &[Item], samples: &[f64], dur: f64, width: usize, wrong: &mut
     }
 }
 
-/// Refusals where giac answers: `plotparam` with `xstep` (giac ignores it
-/// and samples by default, p5.out:10), a reversed range and a list of lists
-/// (giac answers `[]`, p6.out:16, p5.out:9). Ours: the call stays, not a
-/// `Graphic`.
+/// Refusals where giac answers: a reversed range and a list of lists (giac
+/// answers `[]`, p6.out:16, p5.out:9). Ours: the call stays, not a
+/// `Graphic`. `plotparam` with `xstep` is accepted and ignored since T5,
+/// as giac does (p5.out:10).
 #[test]
 fn refusals() {
     let rows = [
-        "plotparam([t,t^2],t=0..1,xstep=0.5)",
         "plotparam([t,t^2],t=1..0,tstep=0.5)",
         "plotparam([[t,t^2],[t,t^3]],t=0..1,tstep=0.5)",
     ];

@@ -164,3 +164,5 @@ C0160 | giac plot oracle: forms that ignore steps, uniform defaults, one pnt per
 C0161 | Curve breaks from ball enclosures: unevaluated jump heads, inward-shrunk hull, depth-first shrink test | plot,ball,interval,enclosure,breaks,sampling | 2026-12-01 | 2.6/T3 | T3.c4 af46566c, T3.c5 1119f98e, CI 46736967277 46739915761
 C0162 | giac parametric plots: tstep kept, n+1 samples; list vs complex forms; per-coordinate breaks | giac,plot,parametric,tstep,oracle,breaks | 2026-12-02 | 2.6/T4 | T4.c1 67e9f0ad, probes p5 p6
 C0163 | giac paper commands: f64 loops whose item counts flip with 1 ulp; port quirks | giac,plot,paper,oracle,f64,ulp | 2026-12-02 | 2.6/T4 | T4.c2 9680cfae
+C0164 | giac's plot attribute word: list A+k rule, mask rules, word values | giac,plot,attribute,oracle,probe | 2026-12-02 | 2.6/T5 | T5.c1 0d693c6f CAS-723
+C0165 | Hex tables under clippy pedantic: digit groups vs mistyped_literal_suffixes | clippy,pedantic,lint,literal,port | 2026-12-02 | 2.6/T5 | T5.c2 bfec6ff7 CAS-723

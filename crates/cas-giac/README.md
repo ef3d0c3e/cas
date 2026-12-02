@@ -1285,7 +1285,7 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   attribute, every point in the window, the view the window. `plotwav` of a clip longer than 500
   samples or under `tstep` (giac three bands a column): one filled polygon (216 with the fill bit),
   every sample of a column between its envelope points within two 16-bit codes, `gl_x` the
-  duration. Refusals where giac answers: `plotparam` with `xstep` (giac ignores it), a reversed
+  duration. Refusals where giac answers (`plotparam` with `xstep` is accepted and ignored since T5, as giac): a reversed
   range and a list of lists (giac `[]`): the call stays.
 
 The same file, T5's options and colours (CAS-723, CAS-DOC-63 §1, §6, §9), probes
