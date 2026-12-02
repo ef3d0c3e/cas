@@ -13,8 +13,25 @@
 //! less than half a step) with `gl_x` the range as given. Evaluating the
 //! call again gives the same answer.
 //!
+//! Half the inputs drive T4's curve commands instead (CAS-722):
+//! `plotparam` (`[x, y]` or one `z` from the same `f`) and `plotpolar` over
+//! the same windows given as `x = a .. b`, `x, a, b` or not at all, under
+//! the same steps as `tstep`/`nstep`; `bezier` of 2 to 6 small points
+//! (complex or `[x, y]`), `plot` or not, steps or not; `plotlist` of 1 to
+//! 50 small numbers or pairs; `plotseq` (`x = [u0, a, b]`, `x = u0`, `u0`
+//! or `x, u0`, `n` at most 30 in magnitude); `Line`, `LineHorz`,
+//! `LineVert` of small numbers; the four papers (`ux`, `angle`, `uy`, small
+//! `x =`/`y =` windows); `plotwav` and `plotspectrum` of a `createwav` of
+//! at most 2048 samples in one or two channels at a random sample rate
+//! (a range in samples or seconds, `tstep`; a band positional or as
+//! `frequencies`, `bins`). The answer is an error, the call left, or a
+//! `Graphic` of three arguments, at most 40000 items, every ball under them
+//! finite, and under uniform steps each parametric or Bézier curve at most
+//! giac's `n + 1` samples (`n = int((b - a)/h + .5)` or `nstep`).
+//!
 //! Cost: by the caps one call is at most about 200000 evaluations of `f`;
 //! `f` is at most 3 deep and step counts above 64 come from 1 input in 4 at most.
+//! A clip is longer than 64 samples in 1 input in 4.
 #![no_main]
 
 use arbitrary::{Result, Unstructured};
@@ -158,6 +175,262 @@ fn last(lo: f64, hi: f64, steps: Steps) -> f64 {
     hi + step / 2.0
 }
 
+fn list(items: Vec<Expr>) -> Expr {
+    Expr::call(Symbol::LIST, items)
+}
+
+/// A point `[x, y]` or a real `x`.
+fn point(u: &mut Unstructured<'_>) -> Result<Expr> {
+    Ok(if u.ratio(1, 2)? { list(vec![small(u)?, small(u)?]) } else { small(u)? })
+}
+
+/// Pushes `tstep = h` or `nstep = n` under `steps`; giac's sample count
+/// `n + 1` over `a .. b` (`n = int((b - a)/h + .5)`), `default` adaptive.
+fn uniform(args: &mut Vec<Expr>, steps: Steps, a: f64, b: f64, default: f64) -> f64 {
+    #[allow(clippy::cast_precision_loss, reason = "a bound, refused past 10000")]
+    match steps {
+        Steps::Adaptive => default,
+        Steps::N(n) => {
+            args.push(equation(Expr::from(Symbol::N_STEP), Expr::from(n)));
+            n as f64 + 1.0
+        }
+        Steps::X(h) => {
+            args.push(equation(Expr::from(Symbol::T_STEP), double(h)));
+            ((b - a) / h.abs() + 0.5).trunc() + 1.0
+        }
+    }
+}
+
+/// `plotparam`/`plotpolar`: the curve, a window in `x` given three ways or
+/// none (`t = -6 .. 6`), steps; the per-curve sample bound when uniform.
+fn parametric(u: &mut Unstructured<'_>, head: Symbol) -> Result<(Vec<Expr>, f64)> {
+    let mut args = vec![if head == Symbol::PLOT_PARAM && u.ratio(1, 2)? {
+        list(vec![term(u, 2)?, term(u, 2)?])
+    } else {
+        term(u, 3)?
+    }];
+    let (lo, hi) = window(u)?;
+    let ((a, lo), (b, hi)) = (end(lo), end(hi));
+    let (lo, hi) = match u.int_in_range(0..=3u8)? {
+        0 => (-6.0, 6.0),
+        1 => {
+            args.extend([x(), a, b]);
+            (lo, hi)
+        }
+        _ => {
+            args.push(equation(x(), range(a, b)));
+            (lo, hi)
+        }
+    };
+    let steps = steps(u, hi - lo)?;
+    let cap = uniform(&mut args, steps, lo, hi, f64::INFINITY);
+    // A width past `f64` gives no bound (the call is refused or adaptive).
+    Ok((args, if cap.is_nan() { f64::INFINITY } else { cap }))
+}
+
+/// `bezier(P0, …, Pn [, plot] [, steps])` over `t = 0 .. 1`.
+fn bezier(u: &mut Unstructured<'_>) -> Result<(Vec<Expr>, f64)> {
+    let mut args = Vec::new();
+    for _ in 0..u.int_in_range(2u8..=6)? {
+        args.push(point(u)?);
+    }
+    if u.ratio(1, 2)? {
+        args.push(Expr::from(Symbol::PLOT));
+    }
+    let steps = steps(u, 1.0)?;
+    let cap = uniform(&mut args, steps, 0.0, 1.0, 101.0);
+    Ok((args, cap))
+}
+
+/// `plotseq(f, …)`: `x = [u0, a, b]`, `x = u0`, `u0` or `x, u0`, `n ≤ 30`.
+fn sequence(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let mut args = vec![term(u, 3)?];
+    let u0 = small(u)?;
+    match u.int_in_range(0..=3u8)? {
+        0 => {
+            let a = u.int_in_range(-10i64..=9)?;
+            let b = a + u.int_in_range(1i64..=10)?;
+            args.push(equation(x(), list(vec![u0, Expr::from(a), Expr::from(b)])));
+        }
+        1 => args.push(equation(x(), u0)),
+        2 => args.push(u0),
+        _ => args.extend([x(), u0]),
+    }
+    if u.ratio(3, 4)? {
+        args.push(Expr::from(u.int_in_range(-30i64..=30)?));
+    }
+    Ok(args)
+}
+
+/// A paper's `ux`, `angle`, `uy` by position and small windows.
+fn paper(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let mut args = Vec::new();
+    for k in 0..u.int_in_range(0u8..=3)? {
+        args.push(if k == 1 && u.ratio(1, 2)? {
+            double(std::f64::consts::PI / f64::from(u.int_in_range(1i32..=8)?))
+        } else {
+            small(u)?
+        });
+    }
+    for s in ["x", "y"] {
+        if u.ratio(1, 2)? {
+            let a = u.int_in_range(-5i64..=4)?;
+            let b = a + u.int_in_range(-1i64..=5)?;
+            args.push(equation(Expr::from(Symbol::new(s)), range(Expr::from(a), Expr::from(b))));
+        }
+    }
+    Ok(args)
+}
+
+/// `createwav` of at most 2048 small samples, one or two channels.
+fn clip(u: &mut Unstructured<'_>) -> Result<(Expr, i64)> {
+    let len = if u.ratio(3, 4)? {
+        u.int_in_range(1usize..=64)?
+    } else {
+        u.int_in_range(1usize..=2048)?
+    };
+    let channels = if u.ratio(1, 4)? { 2 } else { 1 };
+    let mut rows = Vec::with_capacity(channels);
+    for _ in 0..channels {
+        let mut row = Vec::with_capacity(len);
+        for _ in 0..len {
+            row.push(Expr::from(u.int_in_range(-8i64..=8)?));
+        }
+        rows.push(list(row));
+    }
+    let data = if channels == 1 { rows.swap_remove(0) } else { list(rows) };
+    let rates = [1, 7, 100, 1000, 8000, 44100];
+    let sr = rates[u.choose_index(rates.len())?];
+    let rate = equation(Expr::from(Symbol::SAMPLE_RATE), Expr::from(sr));
+    Ok((Expr::call(Symbol::CREATE_WAV, [data, rate]), sr))
+}
+
+/// `plotwav(clip, [range], [tstep])`.
+fn wav(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let (clip, _) = clip(u)?;
+    let mut args = vec![clip];
+    if u.ratio(1, 2)? {
+        let a = u.int_in_range(-2i64..=100)?;
+        let b = a + u.int_in_range(-2i64..=2000)?;
+        let r = if u.ratio(1, 2)? {
+            list(vec![Expr::from(a), Expr::from(b)])
+        } else {
+            range(small(u)?, small(u)?)
+        };
+        args.push(equation(Expr::from(Symbol::RANGE), r));
+    }
+    if u.ratio(1, 3)? {
+        let h = [0.0, 1e-6, 1e-3, 0.01, 0.5, 2.0, -1.0];
+        args.push(equation(Expr::from(Symbol::T_STEP), double(h[u.choose_index(h.len())?])));
+    }
+    Ok(args)
+}
+
+/// `plotspectrum(clip, [[lo, hi] | frequencies = lo .. hi], [bins = 2^k])`.
+fn spectrum(u: &mut Unstructured<'_>) -> Result<Vec<Expr>> {
+    let (clip, sr) = clip(u)?;
+    let mut args = vec![clip];
+    let lo = u.int_in_range(-10..=sr / 2)?;
+    let hi = lo + u.int_in_range(-1..=sr / 2 + 10)?;
+    match u.int_in_range(0..=2u8)? {
+        0 => {}
+        1 => args.push(list(vec![Expr::from(lo), Expr::from(hi)])),
+        _ => args.push(equation(
+            Expr::from(Symbol::FREQUENCIES),
+            range(Expr::from(lo), Expr::from(hi)),
+        )),
+    }
+    if u.ratio(1, 2)? {
+        let bins = if u.ratio(1, 8)? {
+            u.int_in_range(0i64..=100)?
+        } else {
+            1 << u.int_in_range(1u32..=11)?
+        };
+        args.push(equation(Expr::from(Symbol::BINS), Expr::from(bins)));
+    }
+    Ok(args)
+}
+
+/// Asserts every ball under `e` finite.
+fn finite(e: &Expr, call: &Expr) {
+    match e.view() {
+        View::Ball(b) => assert!(b.is_finite(), "{call:?}: {e:?}"),
+        View::ComplexBall(z) => {
+            assert!(z.re().is_finite() && z.im().is_finite(), "{call:?}: {e:?}");
+        }
+        _ => {
+            for a in e.args() {
+                finite(a, call);
+            }
+        }
+    }
+}
+
+/// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
+/// most 40000 items, finite samples, each curve of at most `cap` samples.
+fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
+    let (head, args, cap) = match u.int_in_range(0..=13u8)? {
+        0 | 1 => {
+            let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
+            let (args, cap) = parametric(u, head)?;
+            (head, args, cap)
+        }
+        2 => {
+            let (args, cap) = bezier(u)?;
+            (Symbol::BEZIER, args, cap)
+        }
+        3 => {
+            let mut items = Vec::new();
+            for _ in 0..u.int_in_range(1u8..=50)? {
+                items.push(if u.ratio(1, 3)? {
+                    list(vec![small(u)?, small(u)?])
+                } else {
+                    small(u)?
+                });
+            }
+            (Symbol::PLOT_LIST, vec![list(items)], f64::INFINITY)
+        }
+        4 => (Symbol::PLOT_SEQ, sequence(u)?, f64::INFINITY),
+        5 => (Symbol::LINE, vec![small(u)?, small(u)?, small(u)?, small(u)?], f64::INFINITY),
+        6 => (Symbol::LINE_HORZ, vec![small(u)?], f64::INFINITY),
+        7 => (Symbol::LINE_VERT, vec![small(u)?], f64::INFINITY),
+        8 => {
+            let papers = [
+                Symbol::DOT_PAPER,
+                Symbol::GRID_PAPER,
+                Symbol::LINE_PAPER,
+                Symbol::TRIANGLE_PAPER,
+            ];
+            (papers[u.choose_index(4)?], paper(u)?, f64::INFINITY)
+        }
+        9 | 10 => (Symbol::PLOT_WAV, wav(u)?, f64::INFINITY),
+        _ => (Symbol::PLOT_SPECTRUM, spectrum(u)?, f64::INFINITY),
+    };
+    let call = Expr::call(head, args);
+    let Ok(r) = ctx.eval(&call) else {
+        return Ok(());
+    };
+    if !is_head(&r, Symbol::GRAPHIC) {
+        return Ok(());
+    }
+    let [_, _, items] = r.args() else {
+        panic!("{call:?}: malformed {r:?}");
+    };
+    assert!(is_head(items, Symbol::LIST), "{call:?}: items {items:?}");
+    assert!(items.args().len() <= 40000, "{call:?}: {} items", items.args().len());
+    finite(items, &call);
+    for curve in items.args().iter().filter(|c| is_head(c, Symbol::GRAPHIC_CURVE)) {
+        let [_, _, runs] = curve.args() else {
+            panic!("{call:?}: curve {curve:?}");
+        };
+        let samples: usize = runs.args().iter().map(|run| run.args().len()).sum();
+        #[allow(clippy::cast_precision_loss, reason = "at most 40000")]
+        let n = samples as f64;
+        assert!(n <= cap, "{call:?}: {samples} samples, cap {cap}");
+    }
+    Ok(())
+}
+
 fn run(u: &mut Unstructured<'_>) -> Result<()> {
     let mut ctx = Context::new();
     let mut limits: Limits = ctx.limits();
@@ -168,6 +441,15 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     limits.terms = 1 << 8;
     limits.stack = 0;
     ctx.set_limits(limits);
+    if u.ratio(1, 2)? {
+        curves(&mut ctx, u)
+    } else {
+        functions(&mut ctx, u)
+    }
+}
+
+/// `Plot`, `PlotFunc` or `DrawInv` (CAS-721).
+fn functions(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
     let head = [Symbol::PLOT, Symbol::PLOT_FUNC, Symbol::DRAW_INV][u.choose_index(3)?];
     let listed = u.ratio(1, 4)?;
     let count = if listed { u.int_in_range(1usize..=3)? } else { 1 };
