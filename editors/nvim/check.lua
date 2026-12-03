@@ -277,6 +277,77 @@ if type(err) ~= 'table' or err.code ~= -32801 then
   fail('plot', 'a stale version: ' .. vim.inspect({ err = err, result = result }))
 end
 
+-- 10. plot3d (CAS-DOC-63 §6-§7): a run's graphic, no LaTeX or MathML, one 3 x 3 surface
+-- with a view z; cas/plot re-samples it over x, y -2..2 with the view z the window's.
+local plot3d = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(plot3d, vim.fs.joinpath(vim.fn.getcwd(), 'plot3d.cas'))
+vim.api.nvim_buf_set_lines(
+  plot3d,
+  0,
+  -1,
+  false,
+  { 'plot3d(x^2 + y^2, x = -1 .. 1, y = -1 .. 1, xstep = 1, ystep = 1)' }
+)
+if not vim.lsp.buf_attach_client(plot3d, client_id) then
+  fail('plot3d', 'the client did not attach to the plot3d buffer')
+end
+local plot3d_uri = vim.uri_from_bufnr(plot3d)
+
+-- A graphic with a numeric id whose only item is a 3 x 3 surface of 27 coordinates,
+-- its view's z a 2-list. A 3D item is checked by its own kind, never as a 2D one.
+local function surface(g)
+  local item = type(g) == 'table' and type(g.items) == 'table' and g.items[1] or nil
+  return type(item) == 'table'
+    and type(g.id) == 'number'
+    and type(g.view) == 'table'
+    and type(g.view.z) == 'table'
+    and #g.view.z == 2
+    and #g.items == 1
+    and item.kind == 'surface'
+    and item.rows == 3
+    and item.cols == 3
+    and type(item.points) == 'table'
+    and #item.points == 27
+end
+
+err, result = request('plot3d', 'cas/run', { textDocument = { uri = plot3d_uri } }, plot3d)
+statements = type(result) == 'table' and result.statements or {}
+r = statements[1] and statements[1].result
+if
+  err
+  or #statements ~= 1
+  or null(r)
+  or not null(r.latex)
+  or not null(r.mathml)
+  or type(r.graphics) ~= 'table'
+  or #r.graphics ~= 1
+  or not surface(r.graphics[1])
+then
+  fail('plot3d', vim.inspect({ err = err, result = result }))
+end
+version, graphic = result.version, r.graphics[1].id
+err, result = request('plot3d', 'cas/plot', {
+  textDocument = { uri = plot3d_uri },
+  version = version,
+  ids = { graphic },
+  window = { x = { -2, 2 }, y = { -2, 2 }, z = { 0, 10 } },
+}, plot3d)
+local g = type(result) == 'table' and type(result.graphics) == 'table' and result.graphics[1] or nil
+if
+  err
+  or not surface(g)
+  or result.version ~= version
+  or #result.graphics ~= 1
+  or g.id ~= graphic
+  or type(g.view.x) ~= 'table'
+  or g.view.x[1] ~= -2
+  or g.view.x[2] ~= 2
+  or g.view.z[1] ~= 0
+  or g.view.z[2] ~= 10
+then
+  fail('plot3d', vim.inspect({ err = err, result = result }))
+end
+
 client:stop()
 if not wait(function()
   return vim.lsp.get_client_by_id(client_id) == nil

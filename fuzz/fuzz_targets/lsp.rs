@@ -70,12 +70,15 @@
 //!
 //! T9 (CAS-DOC-63 §7): scripts also step `cas/plot`, its ids the last run
 //! answer's graphics ids or small ints (sometimes none or 65), its version
-//! that run's or the current one, its window from the bytes (finite, mostly
-//! ordered, sometimes empty or reversed, y null half the time); at most 4
-//! plots per server, pending like a run. A result has the request's version
-//! and one graphic per id in ids order, each with its id and an `error`
-//! string or a `view` object and an `items` array; an error is -32801,
-//! -32602 (exactly when the window is empty or ids empty or over 64), -32800
+//! that run's or the current one, its window from the bytes (x and y finite,
+//! mostly ordered, sometimes empty or reversed, y null half the time; z
+//! drawn after them, null half the time, else like y but sometimes with a
+//! NaN or infinite end, which JSON sends as null); at most 4 plots per
+//! server, pending like a run. A result has the request's version and one
+//! graphic per id in ids order, each with its id and an `error` string or a
+//! `view` object and an `items` array; an error is -32801, -32602 (exactly
+//! when ids are empty or over 64 or x, y or z (when not null) is empty or
+//! non-finite), -32800
 //! "the plot was cancelled" (a plot cancelled, interrupted or reset while
 //! pending, or stopped by the watchdog, which the target cannot see) or
 //! -32603.
@@ -247,8 +250,8 @@ enum Step {
     Cancel { which: u8 },
     /// `Server::settle`.
     Settle,
-    /// `cas/plot` of `ids` at `version` over `x` and `y` (null when none).
-    Plot { version: i32, ids: Vec<i64>, x: [f64; 2], y: Option<[f64; 2]> },
+    /// `cas/plot` of `ids` at `version` over `x`, `y` and `z` (null when none).
+    Plot { version: i32, ids: Vec<i64>, x: [f64; 2], y: Option<[f64; 2]>, z: Option<[f64; 2]> },
 }
 
 /// A request the server answers later, or may.
@@ -513,7 +516,8 @@ impl Session {
 
     /// A `cas/plot` step: the last run's ids and version when there are
     /// some and the bytes say so, else small ints (sometimes none or more
-    /// than 64) and either version; a finite window, mostly ordered.
+    /// than 64) and either version; a finite window, mostly ordered, then
+    /// a view z, null half the time, sometimes with a non-finite end.
     fn plot_step(&self, u: &mut Unstructured) -> Result<Step> {
         let (version, ids) = match &self.graphics {
             Some((version, ids)) if !ids.is_empty() && u.ratio(3u8, 4u8)? => {
@@ -540,7 +544,17 @@ impl Session {
         };
         let x = interval(u)?;
         let y = if u.arbitrary()? { Some(interval(u)?) } else { None };
-        Ok(Step::Plot { version, ids, x, y })
+        let z = if u.arbitrary()? {
+            let mut z = interval(u)?;
+            if u.ratio(1u8, 8u8)? {
+                let end = usize::from(u.arbitrary::<bool>()?);
+                z[end] = *u.choose(&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY])?;
+            }
+            Some(z)
+        } else {
+            None
+        };
+        Ok(Step::Plot { version, ids, x, y, z })
     }
 
     /// `p` lies in the current text: line below the line count, character
@@ -744,21 +758,31 @@ impl Session {
         }
     }
 
-    /// `cas/plot` of `ids` at `version` over `x`, `y`, within the caps.
-    fn plot(&mut self, version: i32, ids: Vec<i64>, x: [f64; 2], y: Option<[f64; 2]>) {
+    /// `cas/plot` of `ids` at `version` over `x`, `y`, `z`, within the caps.
+    fn plot(
+        &mut self,
+        version: i32,
+        ids: Vec<i64>,
+        x: [f64; 2],
+        y: Option<[f64; 2]>,
+        z: Option<[f64; 2]>,
+    ) {
         if self.requests >= REQUESTS || self.plots >= PLOTS {
             return;
         }
         self.plots += 1;
+        // §7: a range is refused when an end is not finite or it is empty.
+        let refused = |r: [f64; 2]| !(r[0].is_finite() && r[1].is_finite() && r[0] < r[1]);
         let invalid = ids.is_empty()
             || ids.len() > PLOT_IDS
-            || x[0] >= x[1]
-            || y.is_some_and(|y| y[0] >= y[1]);
+            || refused(x)
+            || y.is_some_and(refused)
+            || z.is_some_and(refused);
         let params = json!({
             "textDocument": { "uri": URI },
             "version": version,
             "ids": ids,
-            "window": { "x": x, "y": y },
+            "window": { "x": x, "y": y, "z": z },
         });
         let plot = Plot { version, ids, invalid };
         self.send("cas/plot", params, Pending::Plot(plot));
@@ -1426,7 +1450,7 @@ fn steps(session: &mut Session, u: &mut Unstructured, fixes: &mut usize) -> Resu
             Step::Interrupt => session.interrupt(),
             Step::Cancel { which } => session.cancel(which),
             Step::Settle => session.settle(),
-            Step::Plot { version, ids, x, y } => session.plot(version, ids, x, y),
+            Step::Plot { version, ids, x, y, z } => session.plot(version, ids, x, y, z),
         }
     }
     Ok(())
