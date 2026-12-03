@@ -157,3 +157,13 @@
 2.6 | T9 | done | graphics on the wire: the graphic's JSON in cas/run and the cas/plot re-sample request | - | phase-2.6/tasks/T9.md | phase-2.6/logs/T9.md | R2.6-003,R2.5-002,R2.4-002
 2.6 | T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.6/tasks/T10.md | phase-2.6/logs/T10.md | -
 2.6 | T11 | done | phase cleanup | - | phase-2.6/tasks/T11.md | phase-2.6/logs/T11.md | -
+2.7 | T1 | done | CAS-DOC-63 extended for statistics plots and 3D, the ledger's out list and the phase's tickets | - | phase-2.7/tasks/T1.md | phase-2.7/logs/T1.md | R2.7-007,R2.7-001
+2.7 | T2 | done | histogram, bar_plot and pie over the statistics natives | - | phase-2.7/tasks/T2.md | phase-2.7/logs/T2.md | R2.7-001
+2.7 | T3 | done | boxwhisker, scatterplot, polygonplot, polygonscatterplot, batons and plotcdf | - | phase-2.7/tasks/T3.md | phase-2.7/logs/T3.md | R2.7-001,R2.7-002,R2.7-004
+2.7 | T4 | done | the six regression plots over 1.7's fits | - | phase-2.7/tasks/T4.md | phase-2.7/logs/T4.md | R2.7-001,R2.7-004
+2.7 | T5 | done | the 3D object and surfaces: plot3d and plotfunc of two variables | - | phase-2.7/tasks/T5.md | phase-2.7/logs/T5.md | -
+2.7 | T6 | done | space curves, parametric surfaces and the 3D frame commands | - | phase-2.7/tasks/T6.md | phase-2.7/logs/T6.md | -
+2.7 | T7 | done | 3D display options on every 3D command | - | phase-2.7/tasks/T7.md | phase-2.7/logs/T7.md | -
+2.7 | T8 | done | statistics and 3D graphics on the wire: new JSON kinds, the view's z and cas/plot's 3D window | - | phase-2.7/tasks/T8.md | phase-2.7/logs/T8.md | -
+2.7 | T9 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.7/tasks/T9.md | phase-2.7/logs/T9.md | -
+2.7 | T10 | done | phase cleanup | - | phase-2.7/tasks/T10.md | phase-2.7/logs/T10.md | -
