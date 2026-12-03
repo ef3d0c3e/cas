@@ -67,7 +67,7 @@ pub(crate) fn result(
     start: usize,
     version: i32,
     encoding: Encoding,
-) -> (Value, bool, Vec<Expr>) {
+) -> (Value, bool, Vec<(Expr, bool)>) {
     let range = |r: &Range<usize>| {
         json!(convert::range(
             index,
@@ -104,7 +104,8 @@ pub(crate) fn result(
                             ids += 1;
                             let object = graphics::json(&g, id, &mut budget);
                             if id.is_some() {
-                                kept.push(g.command);
+                                let three_d = g.is_3d();
+                                kept.push((g.command, three_d));
                             }
                             object
                         })

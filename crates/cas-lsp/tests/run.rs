@@ -546,3 +546,168 @@ fn invalid_plot_params() {
     }
     golden.finish();
 }
+
+/// The view's 2.7 fields of a graphic with none set.
+fn no_z_fields(golden: &mut Golden, view: &Value) {
+    for key in [
+        "ztick",
+        "zAxisUnit",
+        "zAxisColor",
+        "zAxisName",
+        "quaternion",
+        "texture",
+        "axesMode",
+    ] {
+        golden.check(key, &view[key], &Value::Null);
+    }
+}
+
+/// A surface (CAS-DOC-63 §13.1): `ranges`, `rows` by `cols` samples of
+/// three numbers (or three nulls), `holes` pairs; the view's `z`.
+#[test]
+fn a_surface() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plot3d(x*y, x = -1 .. 1, y = -1 .. 1)");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    let g = &got["graphics"][0];
+    golden.check("truncated", &g["truncated"], &json!(false));
+    golden.check(
+        "view.z is a range",
+        &json!(g["view"]["z"].as_array().map(Vec::len)),
+        &json!(2),
+    );
+    golden.check("view.x", &g["view"]["x"], &json!([-1.0, 1.0]));
+    let item = &g["items"][0];
+    golden.check("kind", &item["kind"], &json!("surface"));
+    golden.check("ranges", &item["ranges"], &json!([-1.0, 1.0, -1.0, 1.0]));
+    let (rows, cols) = (item["rows"].as_u64(), item["cols"].as_u64());
+    golden.check(
+        "a grid",
+        &json!(rows.zip(cols).is_some_and(|(n, m)| n > 1 && m > 1)),
+        &json!(true),
+    );
+    let n = rows.zip(cols).map(|(n, m)| 3 * n * m);
+    golden.check(
+        "points",
+        &json!(item["points"].as_array().map(|p| p.len() as u64)),
+        &json!(n),
+    );
+    golden.check(
+        "holes are pairs",
+        &json!(item["holes"].as_array().map(|h| h.len() % 2)),
+        &json!(0),
+    );
+    golden.finish();
+}
+
+/// A space curve (CAS-DOC-63 §13.2): runs of `x, y, z` triples.
+#[test]
+fn a_space_curve() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(
+        &mut server,
+        URI,
+        "plotparam([cos(t), sin(t), t], t = 0 .. 1, tstep = 0.5)",
+    );
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    let g = &got["graphics"][0];
+    let item = &g["items"][0];
+    golden.check("kind", &item["kind"], &json!("curve3d"));
+    golden.check(
+        "triples",
+        &json!(
+            item["runs"][0]
+                .as_array()
+                .is_some_and(|r| r.len() >= 6 && r.len() % 3 == 0)
+        ),
+        &json!(true),
+    );
+    golden.check(
+        "first sample",
+        &json!(item["runs"][0].as_array().map(|r| r[..3].to_vec())),
+        &json!([1.0, 0.0, 0.0]),
+    );
+    golden.finish();
+}
+
+/// A pie (CAS-DOC-63 §15.3): sectors as `arc` items (centre, radius,
+/// angles); its view `axes = 0`, so `axes` false and `axesMode` null.
+#[test]
+fn a_pie() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "pie([[\"a\", 1], [\"b\", 1]])");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    let g = &got["graphics"][0];
+    golden.check("axes", &g["view"]["axes"], &json!(false));
+    golden.check("ortho", &g["view"]["ortho"], &json!(true));
+    golden.check("view.z", &g["view"]["z"], &Value::Null);
+    no_z_fields(&mut golden, &g["view"]);
+    let item = &g["items"][0];
+    golden.check("kind", &item["kind"], &json!("arc"));
+    golden.check("center", &item["center"], &json!([0.0, 0.0]));
+    golden.check("radius", &item["radius"], &json!(1.0));
+    golden.check(
+        "angles",
+        &item["angles"],
+        &json!([0.0, std::f64::consts::PI]),
+    );
+    golden.check("fill", &item["style"]["fill"], &json!(true));
+    golden.finish();
+}
+
+/// `cas/plot` of a surface over a new `x`, `y` with `window.z`: the view's
+/// `z` is it, the grid kept.
+#[test]
+fn plots_a_surface() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plot3d(x*y, x = -1 .. 1, y = -1 .. 1)");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    let before = &got["graphics"][0]["items"][0];
+    let grid = |item: &Value| json!([item["rows"], item["cols"]]);
+    let expected = grid(before);
+    let mut window = plot_params(1, json!([0]), json!([0, 2]), json!([0, 3]));
+    window["window"]["z"] = json!([-5, 5]);
+    let got = run(&mut server, "cas/plot", window);
+    let g = &got["result"]["graphics"][0];
+    golden.check("view.x", &g["view"]["x"], &json!([0.0, 2.0]));
+    golden.check("view.y", &g["view"]["y"], &json!([0.0, 3.0]));
+    golden.check("view.z", &g["view"]["z"], &json!([-5.0, 5.0]));
+    golden.check("kind", &g["items"][0]["kind"], &json!("surface"));
+    golden.check(
+        "ranges",
+        &g["items"][0]["ranges"],
+        &json!([0.0, 2.0, 0.0, 3.0]),
+    );
+    golden.check("grid kept", &grid(&g["items"][0]), &expected);
+    golden.finish();
+}
+
+/// `window.z` for a 2D graphic is ignored: its view's `z` stays null.
+#[test]
+fn a_z_window_on_a_2d_graphic() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "plotfunc(x^2, x = -1 .. 1, xstep = 0.5)");
+    run(&mut server, "cas/run", params(None));
+    let mut window = plot_params(1, json!([0]), json!([-2, 2]), Value::Null);
+    window["window"]["z"] = json!([-5, 5]);
+    let got = run(&mut server, "cas/plot", window);
+    let g = &got["result"]["graphics"][0];
+    golden.check("view.x", &g["view"]["x"], &json!([-2.0, 2.0]));
+    golden.check("view.z", &g["view"]["z"], &Value::Null);
+    no_z_fields(&mut golden, &g["view"]);
+    golden.check("kind", &g["items"][0]["kind"], &json!("curve"));
+    let mut window = plot_params(1, json!([0]), json!([-2, 2]), Value::Null);
+    window["window"]["z"] = json!([1, 1]);
+    let got = request(&mut server, "cas/plot", window);
+    golden.check(
+        "empty z",
+        &got,
+        &json!({ "error": { "code": -32602, "message": "`window.z` is not a range" } }),
+    );
+    golden.finish();
+}

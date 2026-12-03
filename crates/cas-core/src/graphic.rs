@@ -15,19 +15,21 @@
 //!   `GraphicPoint[attr, legend, z]` [`Shape::Point`],
 //!   `GraphicSegment`, `GraphicLine`, `GraphicVector[attr, legend, z1, z2]`,
 //!   `GraphicPolygon[attr, legend, {z…}]`, `GraphicText[attr, text, z]`
-//!   (no legend), `GraphicCells[attr, legend, decided, undecided, words]`
+//!   (no legend), `GraphicArc[attr, legend, centre, radius, a0, a1]`
+//!   [`Shape::Arc`] (pie's sectors, the centre a number `x + i*y`), `GraphicCells[attr, legend, decided, undecided, words]`
 //!   (cells `{x0, x1, y0, y1}`; `colors` the words' colours, `None` when the
 //!   word list is empty), `GraphicSurface[attr, legend, {{u0, u1}, {v0,
 //!   v1}}, rows, holes]` [`Shape::Surface`] (§13.1: rows of samples `{x, y,
-//!   z}`, each a number, `Null` a hole read as `None`; `holes` a flat list
-//!   of cell indices read as pairs), `GraphicCurve3D[attr, legend, runs]`
+//!   z}`, each a number, `Null` a hole read as `None`, rows of one length,
+//!   else not read; `holes` a flat list of cell indices read as pairs), `GraphicCurve3D[attr, legend, runs]`
 //!   [`Shape::Curve3D`] (runs of `{x, y, z}`, a sample that is not three
 //!   numbers dropped as 2D's), `GraphicSegment3D` and `GraphicVector3D[attr,
 //!   legend, p1, p2]` (§13.2, `p` three numbers). `attr` an integer decoded by [`style`] (§6's
 //!   `style`, [`Line::name`], [`Cap::name`], [`Mark::name`] its JSON words);
 //!   legend `""` is `None`. The view: `gl_x`, `gl_y` the ranges (required);
 //!   `gl_z` a range when present (§13.3);
-//!   `axes` (default true; `gl_showaxes` is stored as it), `gl_ortho`,
+//!   `axes` (default true; `gl_showaxes` is stored as it; an integer other
+//!   than 0 and 1, statistics' `axes = 2` or `3`, also as `axes_mode`), `gl_ortho`,
 //!   `gl_shownames` booleans (`True`, `False` or a number, nonzero true);
 //!   `title` a string; `labels` a list of two strings; `gl_xtick`,
 //!   `gl_ytick`, `gl_x_axis_unit`, `gl_y_axis_unit` numbers;
@@ -36,8 +38,11 @@
 //!   (`gl_ztick`, `gl_z_axis_unit`, `gl_z_axis_color`, `gl_z_axis_name`)
 //!   alike; `gl_quaternion` a list of four numbers, `gl_texture` a string
 //!   (CAS-739, §13.3). A setting of another form keeps its default.
-//! - [`resample`]: the command to evaluate for a new window `x` (and `y`),
-//!   §7 as built. Option lists are read as their elements; ends are exact
+//!   [`Graphic::is_3d`]: any surface, space curve, 3D segment or vector.
+//! - [`resample`]: the command to evaluate for a new window `x` (and `y`,
+//!   and `z`), §7 as built. `z` given: `gl_z = e .. f` appended, replacing
+//!   any, after the rules below (never a sampling variable; the caller
+//!   gives it for a 3D graphic only). Option lists are read as their elements; ends are exact
 //!   balls of the doubles (`x = a .. b`).
 //!   - `plotfunc`, `plot`: the variable (`x`, `x = a .. b` or `x, a, b`;
 //!     none: `x` inserted after `f`) becomes `x = a .. b`; `gl_x` is
@@ -59,7 +64,7 @@
 //!     parametric `plot3d([X, Y, Z], u, v)` gets the view only (below), as
 //!     `plotparam`: `u` and `v` are no window.
 //!     `gl_z` and `z = e .. f` are never resampled (§7: the z window is
-//!     view only).
+//!     view only; `z` given sets `gl_z`, which wins over `z = e .. f`).
 //!   - `plotfield` (`[x, y]`, `x, y` sides, either a range; trailing ranges
 //!     of its variables): the `x` side rewritten and trailing `x` ranges
 //!     dropped, `gl_x` dropped; `y` given: likewise for `y` and `gl_y`.
@@ -138,6 +143,8 @@ pub struct View {
     pub quaternion: Option<[f64; 4]>,
     /// `gl_texture`.
     pub texture: Option<String>,
+    /// `axes` when an integer other than 0 and 1 (statistics' 2 and 3).
+    pub axes_mode: Option<i64>,
 }
 
 /// One primitive.
@@ -182,6 +189,28 @@ pub enum Shape {
     Curve3D(Vec<Vec<(f64, f64, f64)>>),
     Segment3D((f64, f64, f64), (f64, f64, f64)),
     Vector3D((f64, f64, f64), (f64, f64, f64)),
+    /// A sector (pie's): `angles` `(a0, a1)` in radians.
+    Arc {
+        center: (f64, f64),
+        radius: f64,
+        angles: (f64, f64),
+    },
+}
+
+impl Graphic {
+    /// Whether any item is a surface, space curve, 3D segment or 3D vector.
+    #[must_use]
+    pub fn is_3d(&self) -> bool {
+        self.items.iter().any(|i| {
+            matches!(
+                i.shape,
+                Shape::Surface { .. }
+                    | Shape::Curve3D(_)
+                    | Shape::Segment3D(..)
+                    | Shape::Vector3D(..)
+            )
+        })
+    }
 }
 
 /// `e` when a graphic, or the graphics of a flat non-empty list of them.
@@ -314,6 +343,7 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
         z_axis_name: None,
         quaternion: None,
         texture: None,
+        axes_mode: None,
     };
     let colour = |e: &Expr| attribute_value(e).map(|w| style(w).color);
     for s in view {
@@ -327,7 +357,10 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
             Symbol::GL_X => x = Some(ends(ctx, rhs)?),
             Symbol::GL_Y => y = Some(ends(ctx, rhs)?),
             Symbol::GL_Z => v.z = Some(ends(ctx, rhs)?),
-            Symbol::AXES => v.axes = boolean(ctx, rhs).unwrap_or(true),
+            Symbol::AXES => {
+                v.axes = boolean(ctx, rhs).unwrap_or(true);
+                v.axes_mode = rhs.as_i64().filter(|n| !matches!(n, 0 | 1));
+            }
             Symbol::GL_ORTHO => v.ortho = boolean(ctx, rhs).unwrap_or(false),
             Symbol::GL_SHOWNAMES => v.shownames = boolean(ctx, rhs).unwrap_or(false),
             Symbol::TITLE => v.title = string(rhs),
@@ -427,6 +460,9 @@ fn surface(ctx: &Context, ranges: &Expr, rows: &Expr, holes: &Expr) -> Option<Sh
     let rows = is_list(rows)
         .then(|| rows.args().iter().map(row).collect::<Option<Vec<_>>>())
         .flatten()?;
+    if rows.iter().any(|r| r.len() != rows[0].len()) {
+        return None;
+    }
     if !is_list(holes) || holes.args().len() % 2 != 0 {
         return None;
     }
@@ -505,6 +541,11 @@ fn item(ctx: &Context, e: &Expr) -> Option<Item> {
         (Symbol::GRAPHIC_VECTOR_3D, [a, b]) => {
             Shape::Vector3D(point_3d(ctx, a)?, point_3d(ctx, b)?)
         }
+        (Symbol::GRAPHIC_ARC, [c, r, a0, a1]) => Shape::Arc {
+            center: z(c)?,
+            radius: real(ctx, r)?,
+            angles: (real(ctx, a0)?, real(ctx, a1)?),
+        },
         _ => return None,
     };
     Some(Item {
@@ -515,9 +556,15 @@ fn item(ctx: &Context, e: &Expr) -> Option<Item> {
 }
 
 /// The command `command` to evaluate for the window `x` (and `y`; `None`
-/// keeps the command's own rule), per the module's rules (§7).
+/// keeps the command's own rule; `z` given sets `gl_z`), per the module's
+/// rules (§7).
 #[must_use]
-pub fn resample(command: &Expr, x: (f64, f64), y: Option<(f64, f64)>) -> Expr {
+pub fn resample(
+    command: &Expr,
+    x: (f64, f64),
+    y: Option<(f64, f64)>,
+    z: Option<(f64, f64)>,
+) -> Expr {
     let Some(h) = command.head() else {
         return command.clone();
     };
@@ -551,6 +598,9 @@ pub fn resample(command: &Expr, x: (f64, f64), y: Option<(f64, f64)>) -> Expr {
     if done.is_none() {
         c = Call::new(c.args);
         c.view_only(x, y);
+    }
+    if let Some(z) = z {
+        c.set_window(Symbol::GL_Z, z);
     }
     Expr::apply(h, &c.finish())
 }

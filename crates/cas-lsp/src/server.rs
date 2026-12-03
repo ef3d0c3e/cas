@@ -440,6 +440,7 @@ impl Server {
                 ids: params.ids,
                 x: params.x,
                 y: params.y,
+                z: params.z,
             };
             return self.send(id, params.uri, what, false, true);
         }

@@ -191,7 +191,7 @@ fn resample_plotfunc_with_xstep() {
     let c = parse(
         "PlotFunc[Sin[x], Equation[x, Range[-2, 2]], Equation[XStep, Times[1, Power[10, -1]]]]",
     );
-    let r = resample(&c, (0.0, 1.0), None);
+    let r = resample(&c, (0.0, 1.0), None, None);
     assert_eq!(
         r.args()[..2],
         parse(&format!(
@@ -208,7 +208,7 @@ fn resample_plotfunc_with_xstep() {
 #[test]
 fn resample_plotfunc_default_variable() {
     let c = parse("PlotFunc[Sin[x], Equation[GlX, Range[-1, 1]]]");
-    let r = resample(&c, (-3.0, 3.0), None);
+    let r = resample(&c, (-3.0, 3.0), None, None);
     let expected = format!(
         "PlotFunc[Sin[x], Equation[x, Range[{}, {}]]]",
         d(-3.0),
@@ -217,7 +217,7 @@ fn resample_plotfunc_default_variable() {
     assert_eq!(r, parse(&expected));
     // `x, a, b` and a second range.
     let c = parse("Plot[x, x, -1, 1, Equation[y, Range[0, 1]]]");
-    let r = resample(&c, (-3.0, 3.0), None);
+    let r = resample(&c, (-3.0, 3.0), None, None);
     let expected = format!(
         "Plot[x, Equation[x, Range[{}, {}]], Equation[y, Range[0, 1]]]",
         d(-3.0),
@@ -229,14 +229,14 @@ fn resample_plotfunc_default_variable() {
 #[test]
 fn resample_y_none_and_some() {
     let c = parse("PlotFunc[x, Equation[x, Range[0, 1]], Equation[GlY, Range[0, 1]]]");
-    let r = resample(&c, (0.0, 2.0), None);
+    let r = resample(&c, (0.0, 2.0), None, None);
     let expected = format!(
         "PlotFunc[x, Equation[x, Range[{}, {}]], Equation[GlY, Range[0, 1]]]",
         d(0.0),
         d(2.0)
     );
     assert_eq!(r, parse(&expected));
-    let r = resample(&c, (0.0, 2.0), Some((-1.0, 1.0)));
+    let r = resample(&c, (0.0, 2.0), Some((-1.0, 1.0)), None);
     let expected = format!(
         "PlotFunc[x, Equation[x, Range[{}, {}]], Equation[GlY, Range[{}, {}]]]",
         d(0.0),
@@ -250,7 +250,7 @@ fn resample_y_none_and_some() {
 #[test]
 fn resample_plotimplicit() {
     let c = parse("PlotImplicit[Plus[x, y], x, y]");
-    let r = resample(&c, (0.0, 1.0), None);
+    let r = resample(&c, (0.0, 1.0), None, None);
     let expected = format!(
         "PlotImplicit[Plus[x, y], Equation[x, Range[{}, {}]], y]",
         d(0.0),
@@ -260,7 +260,7 @@ fn resample_plotimplicit() {
     let c = parse(
         "PlotImplicit[Plus[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], Equation[XStep, 1]]",
     );
-    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)));
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)), None);
     let expected = format!(
         "List[Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]]]",
         d(0.0),
@@ -279,14 +279,14 @@ fn resample_plotparam_view_only() {
     let c = parse(
         "PlotParam[Plus[t, Times[I, t]], Equation[t, Range[0, 1]], Equation[GlX, Range[0, 1]]]",
     );
-    let r = resample(&c, (-2.0, 2.0), None);
+    let r = resample(&c, (-2.0, 2.0), None, None);
     let expected = format!(
         "PlotParam[Plus[t, Times[I, t]], Equation[t, Range[0, 1]], Equation[GlX, Range[{}, {}]]]",
         d(-2.0),
         d(2.0)
     );
     assert_eq!(r, parse(&expected));
-    let r = resample(&c, (-2.0, 2.0), Some((0.0, 1.0)));
+    let r = resample(&c, (-2.0, 2.0), Some((0.0, 1.0)), None);
     assert_eq!(r.args().len(), 4);
     assert_eq!(
         r.args()[3],
@@ -318,7 +318,7 @@ fn surface_with_a_hole() {
 #[test]
 fn resample_plot3d() {
     let c = parse("Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]");
-    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)));
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)), None);
     let expected = format!(
         "Plot3D[Times[x, y], Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]]]",
         d(0.0),
@@ -329,7 +329,7 @@ fn resample_plot3d() {
     assert_eq!(r, parse(&expected));
     // plotfunc's surface form rewrites both variables of its list.
     let c = parse("PlotFunc[Times[x, y], List[x, y]]");
-    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)));
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)), None);
     let expected = format!(
         "List[Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]]]",
         d(0.0),
@@ -341,7 +341,7 @@ fn resample_plot3d() {
     // The parametric form's u and v are no window: the view only.
     let c =
         parse("Plot3D[List[u, v, Plus[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]");
-    let r = resample(&c, (-2.0, 2.0), None);
+    let r = resample(&c, (-2.0, 2.0), None, None);
     let expected = format!(
         "Plot3D[List[u, v, Plus[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]], Equation[GlX, Range[{}, {}]]]",
         d(-2.0),
@@ -383,7 +383,94 @@ fn space_curve_segment_vector() {
 #[test]
 fn resample_frame_3d_view_only() {
     let c = parse("Frame3d[]");
-    let r = resample(&c, (-2.0, 2.0), None);
+    let r = resample(&c, (-2.0, 2.0), None, None);
     let expected = format!("Frame3d[Equation[GlX, Range[{}, {}]]]", d(-2.0), d(2.0));
+    assert_eq!(r, parse(&expected));
+}
+
+/// pie's sector (`GraphicArc`, stats.rs): centre a number, radius, angles;
+/// not 3D.
+#[test]
+fn arc() {
+    let g = one(r#"GraphicArc[1073741825, "", Complex[1, 2], 1, 0, Times[3, Power[2, -1]]]"#);
+    assert_eq!(
+        g.items[0].shape,
+        Shape::Arc {
+            center: (1.0, 2.0),
+            radius: 1.0,
+            angles: (0.0, 1.5),
+        }
+    );
+    assert!(g.items[0].style.fill);
+    assert!(!g.is_3d());
+}
+
+/// `axes` an integer other than 0 and 1 is also `axes_mode`.
+#[test]
+fn axes_mode() {
+    let view = |axes: &str| {
+        let g = parse(&format!(
+            "Graphic[Pie[List[1]], List[Equation[GlX, Range[0, 1]], Equation[GlY, Range[0, 1]], Equation[Axes, {axes}]], List[]]"
+        ));
+        read(&Context::new(), &g).expect("read").view
+    };
+    let v = view("3");
+    assert!(v.axes);
+    assert_eq!(v.axes_mode, Some(3));
+    let v = view("0");
+    assert!(!v.axes);
+    assert_eq!(v.axes_mode, None);
+    assert_eq!(view("1").axes_mode, None);
+    assert_eq!(view("True").axes_mode, None);
+    assert_eq!(one(r#"GraphicPoint[0, "", 0]"#).view.axes_mode, None);
+}
+
+/// A surface whose rows differ in length is not read; one that is read is
+/// 3D.
+#[test]
+fn ragged_surface_refused() {
+    let surface = |rows: &str| {
+        parse(&format!(
+            "Graphic[Plot3D[x], List[Equation[GlX, Range[0, 1]], Equation[GlY, Range[0, 1]]], List[GraphicSurface[56, \"\", List[List[0, 1], List[0, 1]], {rows}, List[]]]]"
+        ))
+    };
+    let ctx = Context::new();
+    let ragged = surface("List[List[List[0, 0, 0], List[1, 0, 0]], List[List[0, 1, 0]]]");
+    assert!(read(&ctx, &ragged).is_none());
+    let even =
+        surface("List[List[List[0, 0, 0], List[1, 0, 0]], List[List[0, 1, 0], List[1, 1, 1]]]");
+    assert!(read(&ctx, &even).expect("read").is_3d());
+}
+
+/// `z` given sets `gl_z` replacing any, after the rule; the sampling
+/// variables and `z = e .. f` stay.
+#[test]
+fn resample_z() {
+    let c = parse(
+        "Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]], Equation[z, Range[-1, 1]], Equation[GlZ, Range[0, 1]]]",
+    );
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)), Some((-4.0, 4.0)));
+    let expected = format!(
+        "Plot3D[Times[x, y], Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]], Equation[z, Range[-1, 1]], Equation[GlZ, Range[{}, {}]]]",
+        d(0.0),
+        d(1.0),
+        d(2.0),
+        d(3.0),
+        d(-4.0),
+        d(4.0)
+    );
+    assert_eq!(r, parse(&expected));
+    // None keeps the command's own.
+    let r = resample(&c, (0.0, 1.0), None, None);
+    assert_eq!(r.args()[4], parse("Equation[GlZ, Range[0, 1]]"));
+    // A view-only command gets it too.
+    let r = resample(&parse("Frame3d[]"), (-2.0, 2.0), None, Some((0.0, 1.0)));
+    let expected = format!(
+        "Frame3d[Equation[GlX, Range[{}, {}]], Equation[GlZ, Range[{}, {}]]]",
+        d(-2.0),
+        d(2.0),
+        d(0.0),
+        d(1.0)
+    );
     assert_eq!(r, parse(&expected));
 }

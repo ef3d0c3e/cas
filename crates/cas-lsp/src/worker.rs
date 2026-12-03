@@ -93,12 +93,13 @@ pub(crate) enum What {
     /// Drops the session and makes a fresh one.
     Reset,
     /// Evaluates the kept commands `ids` of the run of `version` again for
-    /// the window `x` (and `y`), in `ids` order.
+    /// the window `x` (and `y`, and `z` for a 3D graphic), in `ids` order.
     Plot {
         version: i32,
         ids: Vec<i64>,
         x: (f64, f64),
         y: Option<(f64, f64)>,
+        z: Option<(f64, f64)>,
     },
 }
 
@@ -120,8 +121,9 @@ pub(crate) struct Live {
     /// version that ran and the start of its slice.
     pub(crate) runs: Vec<(i32, usize)>,
     /// The last run's version and the commands of its graphics, by id
-    /// (at most 256); None once a run or a reset starts.
-    pub(crate) kept: Option<(i32, Vec<Expr>)>,
+    /// (at most 256), each with whether its graphic is 3D; None once a run
+    /// or a reset starts.
+    pub(crate) kept: Option<(i32, Vec<(Expr, bool)>)>,
 }
 
 /// A fresh session with `limits`, or `Session::new()`'s, and no runs.
@@ -182,7 +184,13 @@ pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
             live.kept = None;
             Outcome::Reset
         }
-        What::Plot { version, ids, x, y } => plot(live, &job.interrupt, *version, ids, *x, *y),
+        What::Plot {
+            version,
+            ids,
+            x,
+            y,
+            z,
+        } => plot(live, &job.interrupt, *version, ids, *x, *y, *z),
     };
     Report {
         id: job.id.clone(),
@@ -192,7 +200,8 @@ pub(crate) fn run_job(live: &mut Live, job: &Job) -> Report {
 }
 
 /// A plot job's outcome: each kept command of `ids` evaluated again for the
-/// window under `interrupt`, its graphic or its first message.
+/// window `x`, `y`, `z` under `interrupt` (`z` for a 3D graphic only, else
+/// ignored), its graphic or its first message.
 fn plot(
     live: &mut Live,
     interrupt: &Interrupt,
@@ -200,6 +209,7 @@ fn plot(
     ids: &[i64],
     x: (f64, f64),
     y: Option<(f64, f64)>,
+    z: Option<(f64, f64)>,
 ) -> Outcome {
     if interrupt.is_interrupted() {
         return Outcome::PlotStopped;
@@ -207,27 +217,30 @@ fn plot(
     let Some((kept_version, kept)) = &live.kept else {
         return Outcome::Stale;
     };
-    let commands: Option<Vec<&Expr>> = ids
+    let commands: Option<Vec<&(Expr, bool)>> = ids
         .iter()
         .map(|&id| usize::try_from(id).ok().and_then(|id| kept.get(id)))
         .collect();
     let (Some(commands), true) = (commands, *kept_version == version) else {
         return Outcome::Stale;
     };
-    let commands: Vec<Expr> = commands.into_iter().cloned().collect();
+    let commands: Vec<(Expr, bool)> = commands.into_iter().cloned().collect();
     live.session.set_interrupt(interrupt.clone());
     let ctx = live.session.context();
     let mut budget = graphics::Budget::new();
     let mut drawn = Vec::with_capacity(ids.len());
-    for (&id, command) in ids.iter().zip(&commands) {
-        let (value, report) =
-            ctx.eval_with(&graphic::resample(command, x, y), &EvalOptions::default());
+    for (&id, (command, three_d)) in ids.iter().zip(&commands) {
+        let z = z.filter(|_| *three_d);
+        let (value, report) = ctx.eval_with(
+            &graphic::resample(command, x, y, z),
+            &EvalOptions::default(),
+        );
         if interrupt.is_interrupted() || value == Err(EvalError::Interrupted) {
             return Outcome::PlotStopped;
         }
         let first = report.warnings.first().map(ToString::to_string);
         drawn.push(match value {
-            Ok(v) => match graphic::read(ctx, &v) {
+            Ok(answer) => match graphic::read(ctx, &answer) {
                 Some(g) => graphics::json(&g, usize::try_from(id).ok(), &mut budget),
                 None => graphics::failed(
                     id,
@@ -388,6 +401,7 @@ mod tests {
                 ids: vec![0],
                 x: (-2.0, 2.0),
                 y: None,
+                z: None,
             },
             interrupt: Interrupt::new(),
         };
