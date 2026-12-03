@@ -15,11 +15,17 @@ fn eval(ctx: &Context, text: &str) -> Expr {
         .unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-/// A sample's parts as doubles: `(re, im)`.
+/// A sample's parts as doubles: `(re, im)`; exact numbers rounded to
+/// nearest (CAS-735's exact points).
 fn parts(z: &Expr) -> (f64, f64) {
+    let float = |q: &cas_num::Rational| cas_num::ball::Ball::from_rational(q, 53).mid().to_f64();
     match z.view() {
         View::Ball(b) => (b.mid().to_f64(), 0.0),
         View::ComplexBall(z) => (z.re().mid().to_f64(), z.im().mid().to_f64()),
+        View::Int(_) | View::Integer(_) | View::Rational(_) => {
+            (float(&z.to_rational().expect("a rational")), 0.0)
+        }
+        View::Complex(c) => (float(c.re()), float(c.im())),
         _ => panic!("not a sample: {z:?}"),
     }
 }
@@ -4041,6 +4047,473 @@ fn statistics_nesting_interrupted() {
         "BarPlot[List[1, 2]]",
         "Pie[List[1, 2]]",
     ] {
+        assert_eq!(
+            ctx.eval(&read(input)),
+            Err(EvalError::Interrupted),
+            "{input}"
+        );
+    }
+}
+
+// Statistics plots of series and laws (CAS-735, CAS-DOC-63 §15.4, §15.5,
+// §16).
+
+const POINT: Symbol = Symbol::GRAPHIC_POINT;
+
+/// Each item's head and word.
+fn heads(g: &Expr) -> Vec<(Symbol, i64)> {
+    graphic(g)
+        .expect("a graphic")
+        .items
+        .iter()
+        .map(|v| {
+            let head = v.head().and_then(Expr::as_symbol).expect("a head");
+            (head, v.args()[0].as_i64().expect("a word"))
+        })
+        .collect()
+}
+
+/// Whether the points `got` are `want`, within `close`.
+fn all_close(got: &[(f64, f64)], want: &[(f64, f64)]) -> bool {
+    got.len() == want.len()
+        && got
+            .iter()
+            .zip(want)
+            .all(|(a, b)| close(a.0, b.0) && close(a.1, b.1))
+}
+
+/// giac's boxwhisker (stats.out:8-10, stats2.out:13, :24, stats3.out:12-15)
+/// with our five numbers (class 7): the median of
+/// `[-1, 1, 2, 2.2, 3, 4, -2, 5]` is ours, 2.1 (giac's 2.0); the whiskers,
+/// the box from `Q3`, the median, the point at the max on the first series
+/// only; vertical under `x = a .. b`; a colour's filled copy of the box.
+#[test]
+fn box_whisker_shape() {
+    let ctx = Context::new();
+    let data = "List[-1, 1, 2, Times[11, Power[5, -1]], 3, 4, -2, 5]";
+    let g = eval(&ctx, &format!("BoxWhisker[{data}]"));
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 5);
+    let whisker: &[(f64, f64)] = &[(-2.0, 0.0), (-1.0, 0.0)];
+    assert!(
+        stat_is(&items[0], &(SEGMENT, 56, "", whisker)),
+        "{:?}",
+        items[0]
+    );
+    let polygon: &[(f64, f64)] = &[(3.0, -2.5), (-1.0, -2.5), (-1.0, 2.5), (3.0, 2.5)];
+    assert!(
+        stat_is(&items[1], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    let median = parts(&eval(&ctx, &format!("Median[{data}]"))).0;
+    assert!(close(median, 2.1));
+    let middle: &[(f64, f64)] = &[(median, -2.5), (median, 2.5)];
+    assert!(
+        stat_is(&items[2], &(SEGMENT, 56, "", middle)),
+        "{:?}",
+        items[2]
+    );
+    let upper: &[(f64, f64)] = &[(3.0, 0.0), (5.0, 0.0)];
+    assert!(
+        stat_is(&items[3], &(SEGMENT, 56, "", upper)),
+        "{:?}",
+        items[3]
+    );
+    let mark: &[(f64, f64)] = &[(5.0, 0.0)];
+    assert!(
+        stat_is(&items[4], &(POINT, 234_881_024, "", mark)),
+        "{:?}",
+        items[4]
+    );
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 4]"));
+    // Vertical: centred at 1.5, half-width 0.25; our median 3.5.
+    let g = eval(
+        &ctx,
+        "BoxWhisker[List[1, 2, 3, 5, 10, 4], Equation[x, Range[1, 2]]]",
+    );
+    let items = stat_items(&g);
+    let whisker: &[(f64, f64)] = &[(1.5, 1.0), (1.5, 2.0)];
+    assert!(
+        stat_is(&items[0], &(SEGMENT, 56, "", whisker)),
+        "{:?}",
+        items[0]
+    );
+    let polygon: &[(f64, f64)] = &[(1.75, 5.0), (1.75, 2.0), (1.25, 2.0), (1.25, 5.0)];
+    assert!(
+        stat_is(&items[1], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    let middle: &[(f64, f64)] = &[(1.75, 3.5), (1.25, 3.5)];
+    assert!(
+        stat_is(&items[2], &(SEGMENT, 56, "", middle)),
+        "{:?}",
+        items[2]
+    );
+    let mark: &[(f64, f64)] = &[(1.5, 10.0)];
+    assert!(
+        stat_is(&items[4], &(POINT, 503_316_480, "", mark)),
+        "{:?}",
+        items[4]
+    );
+    let view = &graphic(&g).expect("a graphic").view;
+    assert_eq!(view[2], read("Equation[Axes, 2]"));
+    // Weighted: our quartiles [1, 2, 7/2, 4, 10].
+    let g = eval(
+        &ctx,
+        "BoxWhisker[List[1, 2, 3, 5, 10, 4], List[1, 2, 3, 1, 2, 3]]",
+    );
+    let items = stat_items(&g);
+    let polygon: &[(f64, f64)] = &[(4.0, -2.5), (2.0, -2.5), (2.0, 2.5), (4.0, 2.5)];
+    assert!(
+        stat_is(&items[1], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    let middle: &[(f64, f64)] = &[(3.5, -2.5), (3.5, 2.5)];
+    assert!(
+        stat_is(&items[2], &(SEGMENT, 56, "", middle)),
+        "{:?}",
+        items[2]
+    );
+}
+
+/// giac's boxwhisker of a matrix (stats3.out:13), in a given window
+/// (:12) and with a colour (:15).
+#[test]
+fn box_whisker_layout() {
+    let ctx = Context::new();
+    // A matrix: one box per column, the point on the first only.
+    let g = eval(&ctx, "BoxWhisker[List[List[1, 2], List[3, 4], List[5, 6]]]");
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 9);
+    let polygon: &[(f64, f64)] = &[(5.0, 1.25), (1.0, 1.25), (1.0, 3.75), (5.0, 3.75)];
+    assert!(
+        stat_is(&items[1], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    let polygon: &[(f64, f64)] = &[(6.0, -3.75), (2.0, -3.75), (2.0, -1.25), (6.0, -1.25)];
+    assert!(
+        stat_is(&items[6], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[6]
+    );
+    let upper: &[(f64, f64)] = &[(6.0, -2.5), (6.0, -2.5)];
+    assert!(
+        stat_is(&items[8], &(SEGMENT, 56, "", upper)),
+        "{:?}",
+        items[8]
+    );
+    // `y = a .. b` sets the window: half-width 1.
+    let g = eval(
+        &ctx,
+        "BoxWhisker[List[1, 2, 3, 4], Equation[y, Range[-2, 2]]]",
+    );
+    let polygon: &[(f64, f64)] = &[(3.0, -1.0), (1.0, -1.0), (1.0, 1.0), (3.0, 1.0)];
+    let items = stat_items(&g);
+    assert!(
+        stat_is(&items[1], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    // A colour: the filled copy first.
+    let g = eval(
+        &ctx,
+        "BoxWhisker[List[1, 2, 3, 4, 5], Equation[Color, Red]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 6);
+    let polygon: &[(f64, f64)] = &[(4.0, -2.5), (2.0, -2.5), (2.0, 2.5), (4.0, 2.5)];
+    assert!(
+        stat_is(&items[1], &(POLYGON, 1_073_741_825, "", polygon)),
+        "{:?}",
+        items[1]
+    );
+    assert!(
+        stat_is(&items[2], &(POLYGON, 56, "", polygon)),
+        "{:?}",
+        items[2]
+    );
+}
+
+/// giac's scatterplot, polygonplot, polygonscatterplot and batons
+/// (stats.out:11-15, stats2.out:11-12, stats3.out:16-20): rows sorted by
+/// `x` (stably), words 56 for one column, else the column's index, a
+/// colour replacing them; exact points from exact data.
+#[test]
+fn series_shapes() {
+    let ctx = Context::new();
+    let m = "List[List[1, 2, 3], List[2, 0, 1], List[-1, 2, 3]]";
+    let g = eval(&ctx, &format!("ScatterPlot[{m}]"));
+    let items = stat_items(&g);
+    let want: Vec<StatItem> = [
+        (0, (-1.0, 2.0)),
+        (0, (1.0, 2.0)),
+        (0, (2.0, 0.0)),
+        (1, (-1.0, 3.0)),
+        (1, (1.0, 3.0)),
+        (1, (2.0, 1.0)),
+    ]
+    .into_iter()
+    .map(|(w, p)| (POINT, w, String::new(), vec![p]))
+    .collect();
+    assert_eq!(items, want);
+    let first = &graphic(&g).expect("a graphic").items[0].args()[2];
+    assert!(matches!(first.view(), View::Complex(_)), "{first:?}");
+    let g = eval(&ctx, "ScatterPlot[List[1, 2, 0], List[2, 3, 1]]");
+    let points: Vec<(i64, (f64, f64))> =
+        stat_items(&g).into_iter().map(|i| (i.1, i.3[0])).collect();
+    assert_eq!(
+        points,
+        [(56, (0.0, 1.0)), (56, (1.0, 2.0)), (56, (2.0, 3.0))]
+    );
+    let g = eval(
+        &ctx,
+        "ScatterPlot[List[List[1, 2], List[1, 0], List[0, 1]]]",
+    );
+    let points: Vec<(f64, f64)> = stat_items(&g).into_iter().map(|i| i.3[0]).collect();
+    assert_eq!(points, [(0.0, 1.0), (1.0, 2.0), (1.0, 0.0)]);
+    let g = eval(
+        &ctx,
+        "ScatterPlot[List[List[1, 2], List[2, 3]], Equation[Color, Red]]",
+    );
+    assert_eq!(heads(&g), [(POINT, 1), (POINT, 1)]);
+    let g = eval(&ctx, &format!("PolygonPlot[{m}]"));
+    assert_eq!(
+        heads(&g),
+        [(Symbol::GRAPHIC_CURVE, 0), (Symbol::GRAPHIC_CURVE, 1)]
+    );
+    assert!(all_close(
+        &points_of(&g, 0),
+        &[(-1.0, 2.0), (1.0, 2.0), (2.0, 0.0)]
+    ));
+    assert_eq!(runs(&g, 1).len(), 1);
+    let g = eval(
+        &ctx,
+        "PolygonScatterPlot[List[List[1, 2], List[2, 3], List[0, 1]]]",
+    );
+    assert_eq!(
+        heads(&g),
+        [
+            (POINT, 56),
+            (POINT, 56),
+            (POINT, 56),
+            (Symbol::GRAPHIC_CURVE, 56)
+        ]
+    );
+    assert!(all_close(
+        &points_of(&g, 3),
+        &[(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
+    ));
+    let g = eval(&ctx, "Batons[List[List[1, 3, 4], List[2, 5, 1]]]");
+    let items = stat_items(&g);
+    let want: Vec<StatItem> = [
+        (0, (1.0, 3.0)),
+        (0, (2.0, 5.0)),
+        (1, (1.0, 4.0)),
+        (1, (2.0, 1.0)),
+    ]
+    .into_iter()
+    .map(|(w, p)| (SEGMENT, w, String::new(), vec![(p.0, 0.0), p]))
+    .collect();
+    assert_eq!(items, want);
+    let g = eval(&ctx, "Batons[List[1, 2, 3], List[3, 5, 2]]");
+    assert_eq!(heads(&g), [(SEGMENT, 56), (SEGMENT, 56), (SEGMENT, 56)]);
+}
+
+/// The samples of the `k`-th item's single run.
+fn points_of(g: &Expr, k: usize) -> Vec<(f64, f64)> {
+    let r = runs(g, k);
+    assert_eq!(r.len(), 1, "{r:?}");
+    r.into_iter().flatten().collect()
+}
+
+/// giac's plotcdf (stats.out:26-28, stats2.out:9-10, stats3.out:1-26):
+/// discrete laws' step polylines over giac's windows (ours `F(k)` for
+/// poisson, class 6), continuous laws' 402 samples over the truncated
+/// support, data's cumulated frequencies, exact.
+#[test]
+fn plot_cdf_shapes() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotCdf[Binomial, 3, Power[2, -1]]");
+    assert_eq!(heads(&g), [(Symbol::GRAPHIC_CURVE, 56)]);
+    let want = [
+        (0.0, 0.125),
+        (1.0, 0.125),
+        (1.0, 0.5),
+        (2.0, 0.5),
+        (2.0, 0.875),
+        (3.0, 0.875),
+        (3.0, 1.0),
+    ];
+    assert!(
+        all_close(&points_of(&g, 0), &want),
+        "{:?}",
+        points_of(&g, 0)
+    );
+    let g = eval(&ctx, "PlotCdf[GeometricPDF, Power[2, -1]]");
+    let p = points_of(&g, 0);
+    assert_eq!(p.len(), 19);
+    assert!(close(p[0].0, 1.0) && close(p[0].1, 0.5));
+    assert!(close(p[18].0, 10.0) && close(p[18].1, 1023.0 / 1024.0));
+    let g = eval(&ctx, "PlotCdf[PoissonPDF, 2]");
+    let p = points_of(&g, 0);
+    assert_eq!(p.len(), 11);
+    assert!(close(p[0].1, (-2.0_f64).exp()), "{p:?}");
+    assert!(close(p[1].0, 1.0) && close(p[1].1, (-2.0_f64).exp()));
+    let g = eval(&ctx, "PlotCdf[NormalPDF, 0, 1]");
+    let p = points_of(&g, 0);
+    assert_eq!(p.len(), 402);
+    assert!(
+        close(p[0].0, -5.0) && close(p[0].1, 2.866_515_735_89e-7),
+        "{:?}",
+        p[0]
+    );
+    assert!(close(p[1].0, -4.975_062_344_14) && close(p[1].1, 3.261_332_199_86e-7));
+    assert!(close(p[401].0, 5.0));
+    let g = eval(&ctx, "PlotCdf[ExponentialPDF, 1]");
+    let p = points_of(&g, 0);
+    assert!(close(p[0].0, 0.0) && close(p[401].0, 5.0));
+    assert!(close(p[1].1, 0.012_391_414_182_1), "{:?}", p[1]);
+    let g = eval(&ctx, "PlotCdf[BetaPDF, 2, 3]");
+    let p = points_of(&g, 0);
+    assert!(
+        close(p[401].0, 1.0) && close(p[1].1, 3.718_924_964_34e-5),
+        "{:?}",
+        p[1]
+    );
+    let g = eval(&ctx, "PlotCdf[UniformPDF, 0, 2]");
+    let p = points_of(&g, 0);
+    assert!(p.iter().all(|z| close(z.1, z.0 / 2.0)), "{p:?}");
+    let g = eval(&ctx, "PlotCdf[NormalPDF, 0, 1, Equation[x, Range[-2, 2]]]");
+    assert!(close(points_of(&g, 0)[0].0, -2.0));
+    // Data, plain and weighted, exact; an interval at its midpoint.
+    let g = eval(&ctx, "PlotCdf[List[1, 3, 4, 3, 5, 6]]");
+    let s = 1.0 / 6.0;
+    let want = [
+        (1.0, 0.0),
+        (1.0, s),
+        (3.0, s),
+        (3.0, 2.0 * s),
+        (3.0, 2.0 * s),
+        (3.0, 3.0 * s),
+        (4.0, 3.0 * s),
+        (4.0, 4.0 * s),
+        (5.0, 4.0 * s),
+        (5.0, 5.0 * s),
+        (6.0, 5.0 * s),
+        (6.0, 1.0),
+    ];
+    assert!(
+        all_close(&points_of(&g, 0), &want),
+        "{:?}",
+        points_of(&g, 0)
+    );
+    let run = &graphic(&g).expect("a graphic").items[0].args()[2].args()[0];
+    assert!(matches!(run.args()[1].view(), View::Complex(_)), "{run:?}");
+    let g = eval(&ctx, "PlotCdf[List[List[1, 2], List[3, 1], List[5, 3]]]");
+    let want = [
+        (1.0, 0.0),
+        (1.0, 1.0 / 3.0),
+        (3.0, 1.0 / 3.0),
+        (3.0, 0.5),
+        (5.0, 0.5),
+        (5.0, 1.0),
+    ];
+    assert!(
+        all_close(&points_of(&g, 0), &want),
+        "{:?}",
+        points_of(&g, 0)
+    );
+    let g = eval(
+        &ctx,
+        "PlotCdf[List[List[Range[1, 2], 2], List[Range[3, 4], 1]]]",
+    );
+    let want = [(1.5, 0.0), (1.5, 2.0 / 3.0), (3.5, 2.0 / 3.0), (3.5, 1.0)];
+    assert!(
+        all_close(&points_of(&g, 0), &want),
+        "{:?}",
+        points_of(&g, 0)
+    );
+}
+
+/// CAS-735's refusals and caps (§16): the call stays with the message.
+#[test]
+fn series_refusals() {
+    let ctx = Context::new();
+    refused(&ctx, "BoxWhisker[x]", "boxwhisker:");
+    refused(
+        &ctx,
+        "BoxWhisker[List[1, 2], Equation[y, Range[a, 1]]]",
+        "window's ends",
+    );
+    refused(&ctx, "ScatterPlot[List[1, 2, 3]]", "scatterplot:");
+    refused(&ctx, "PolygonPlot[List[1, 2], List[1]]", "polygonplot:");
+    refused(&ctx, "PolygonScatterPlot[x]", "polygonscatterplot:");
+    refused(&ctx, "Batons[List[List[1, a]]]", "batons:");
+    refused(
+        &ctx,
+        "PlotCdf[NormalPDF, 0, 1, Equation[x, Range[1, 1]]]",
+        "window is empty",
+    );
+    refused(
+        &ctx,
+        "PlotCdf[Binomial, 3, Power[2, -1], Equation[x, Range[0, 1]]]",
+        "continuous law",
+    );
+    refused(&ctx, "PlotCdf[NormalPDF, a, 1]", "parameters");
+    refused(&ctx, "PlotCdf[List[1, a]]", "plotcdf:");
+    refused(
+        &ctx,
+        "PlotCdf[Binomial, 20000, Power[2, -1]]",
+        "too many support points",
+    );
+    let row = format!("List[{}]", vec!["1"; 10001].join(", "));
+    refused(
+        &ctx,
+        &format!("BoxWhisker[List[{row}, {row}]]"),
+        "too many boxes",
+    );
+}
+
+/// C0118 and the interrupt: each CAS-735 head nested 30 deep refused at
+/// once at each level, under 2 s; depth 1 answers; an interrupted session
+/// answers the error.
+#[test]
+fn series_nesting_interrupted() {
+    let mut ctx = Context::new();
+    let inputs = [
+        ("BoxWhisker", "BoxWhisker[List[1, 2, 3]]"),
+        ("ScatterPlot", "ScatterPlot[List[1, 2], List[3, 4]]"),
+        ("PolygonPlot", "PolygonPlot[List[1, 2], List[3, 4]]"),
+        (
+            "PolygonScatterPlot",
+            "PolygonScatterPlot[List[1, 2], List[3, 4]]",
+        ),
+        ("Batons", "Batons[List[1, 2], List[3, 4]]"),
+        ("PlotCdf", "PlotCdf[List[1, 2, 3]]"),
+    ];
+    for (head, input) in inputs {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(&ctx, input);
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for (_, input) in inputs {
         assert_eq!(
             ctx.eval(&read(input)),
             Err(EvalError::Interrupted),

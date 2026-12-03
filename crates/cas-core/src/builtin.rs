@@ -244,6 +244,13 @@ builtins! {
     HISTOGRAM = "Histogram" [PROTECTED];
     BAR_PLOT = "BarPlot" [PROTECTED];
     PIE = "Pie" [PROTECTED];
+    // Statistics plots of series and laws (CAS-735).
+    BOX_WHISKER = "BoxWhisker" [PROTECTED];
+    SCATTER_PLOT = "ScatterPlot" [PROTECTED];
+    POLYGON_PLOT = "PolygonPlot" [PROTECTED];
+    POLYGON_SCATTER_PLOT = "PolygonScatterPlot" [PROTECTED];
+    BATONS = "Batons" [PROTECTED];
+    PLOT_CDF = "PlotCdf" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.

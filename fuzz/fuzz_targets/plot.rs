@@ -36,7 +36,9 @@
 //! curve at most 10000 samples (CAS-726); `plotproba` of a small matrix
 //! (ragged sometimes), a legend row, names, positions or strings
 //! (CAS-726); `histogram`, `bar_plot` and `pie` of small data in every
-//! form (CAS-734). The answer is an
+//! form (CAS-734); `boxwhisker`, `scatterplot`, `polygonplot`,
+//! `polygonscatterplot`, `batons` and `plotcdf` of small data, matrices,
+//! two lists, laws, windows (CAS-735). The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -982,7 +984,10 @@ fn stats(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
         let k = i64::try_from(k).unwrap_or(0);
         Expr::from(Rational::new(Integer::from(k), Integer::from(2)))
     };
-    let kind = u.int_in_range(0..=2u8)?;
+    let kind = u.int_in_range(0..=3u8)?;
+    if kind == 3 {
+        return series(u);
+    }
     if kind == 0 {
         let mut args = match u.int_in_range(0..=6u8)? {
             0 => vec![list(values(u)?)],
@@ -1060,6 +1065,62 @@ fn stats(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
         } else {
             w
         });
+    }
+    Ok((head, args))
+}
+
+/// `boxwhisker`, `scatterplot`, `polygonplot`, `polygonscatterplot`,
+/// `batons` and `plotcdf` (CAS-735): a list of 1 to 20 small values
+/// (frequencies after it sometimes), a matrix of 1 to 4 columns (`plotcdf`'s
+/// first column intervals sometimes), two lists, or a law and its
+/// parameters (continuous sometimes); `x = a .. b` or `y = a .. b` after
+/// them in 1 input in 4.
+fn series(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
+    let heads = [
+        Symbol::BOX_WHISKER,
+        Symbol::SCATTER_PLOT,
+        Symbol::POLYGON_PLOT,
+        Symbol::POLYGON_SCATTER_PLOT,
+        Symbol::BATONS,
+        Symbol::PLOT_CDF,
+    ];
+    let head = heads[u.choose_index(heads.len())?];
+    let n = u.int_in_range(1usize..=20)?;
+    let values = |u: &mut Unstructured<'_>| (0..n).map(|_| small(u)).collect::<Result<Vec<_>>>();
+    let mut args = match u.int_in_range(0..=4u8)? {
+        0 => vec![list(values(u)?)],
+        1 => vec![list(values(u)?), list(values(u)?)],
+        2 | 3 => {
+            let width = u.int_in_range(1usize..=4)?;
+            let ranges = head == Symbol::PLOT_CDF && u.ratio(1, 3)?;
+            let mut rows = Vec::with_capacity(n);
+            for _ in 0..n {
+                let mut row = (0..width).map(|_| small(u)).collect::<Result<Vec<_>>>()?;
+                if ranges {
+                    row[0] = range(row[0].clone(), small(u)?);
+                }
+                rows.push(list(row));
+            }
+            vec![list(rows)]
+        }
+        _ => match u.int_in_range(0..=7u8)? {
+            0 => vec![
+                Expr::from(Symbol::BINOMIAL),
+                Expr::from(u.int_in_range(-1i64..=12)?),
+                small(u)?,
+            ],
+            1 => vec![Expr::from(Symbol::POISSON_PDF), small(u)?],
+            2 => vec![Expr::from(Symbol::GEOMETRIC_PDF), small(u)?],
+            3 => vec![Expr::from(Symbol::NEGATIVE_BINOMIAL_PDF), small(u)?, small(u)?],
+            4 => vec![Expr::from(Symbol::NORMAL_PDF), small(u)?, small(u)?],
+            5 => vec![Expr::from(Symbol::EXPONENTIAL_PDF), small(u)?],
+            6 => vec![Expr::from(Symbol::UNIFORM_PDF), small(u)?, small(u)?],
+            _ => vec![Expr::from(Symbol::BETA_PDF), small(u)?, small(u)?],
+        },
+    };
+    if u.ratio(1, 4)? {
+        let lhs = if u.ratio(1, 2)? { x() } else { Expr::from(Symbol::new("y")) };
+        args.push(equation(lhs, range(small(u)?, small(u)?)));
     }
     Ok((head, args))
 }

@@ -1,7 +1,9 @@
 //! Function plots (CAS-721, CAS-DOC-63 §1, §2, §5): giac's `plotfunc`
 //! (`funcplot`, `DrawFunc`, `Graph`), `plot` and `DrawInv`, as the inert
 //! `Graphic[command, view, items]`. Statistics plots (CAS-734) are
-//! `plot/stats.rs`: `histogram`, `bar_plot`, `pie`.
+//! `plot/stats.rs`: `histogram`, `bar_plot`, `pie`; and (CAS-735)
+//! `plot/series.rs`: `boxwhisker`, `scatterplot`, `polygonplot`,
+//! `polygonscatterplot`, `batons`, `plotcdf`.
 //!
 //! The object: `command` is the call with its arguments evaluated once,
 //! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
@@ -116,6 +118,7 @@ mod ode;
 pub(crate) mod options;
 mod param;
 mod proba;
+mod series;
 mod stats;
 #[cfg(test)]
 mod tests;
@@ -135,6 +138,9 @@ pub(super) use lines::{
 pub(super) use ode::plot_ode;
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
 pub(super) use proba::plot_proba;
+pub(super) use series::{
+    batons, box_whisker, plot_cdf, polygon_plot, polygon_scatter_plot, scatter_plot,
+};
 pub(super) use stats::{bar_plot, histogram, pie};
 pub(super) use wav::{plot_spectrum, plot_wav};
 
@@ -397,7 +403,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 29] = [
+const HEADS: [Symbol; 35] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -427,6 +433,12 @@ const HEADS: [Symbol; 29] = [
     Symbol::HISTOGRAM,
     Symbol::BAR_PLOT,
     Symbol::PIE,
+    Symbol::BOX_WHISKER,
+    Symbol::SCATTER_PLOT,
+    Symbol::POLYGON_PLOT,
+    Symbol::POLYGON_SCATTER_PLOT,
+    Symbol::BATONS,
+    Symbol::PLOT_CDF,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

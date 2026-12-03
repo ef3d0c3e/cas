@@ -1048,6 +1048,14 @@ PlotProba: plotproba
 Histogram: histogram
 BarPlot: bar_plot barplot
 Pie: pie
+# CAS-735, Xcas's; moustache, nuage_points, ligne_polygonale and
+# ligne_polygonale_pointee not built.
+BoxWhisker: boxwhisker
+ScatterPlot: scatterplot
+PolygonPlot: polygonplot
+PolygonScatterPlot: polygonscatterplot
+Batons: batons
+PlotCdf: plotcdf cdfplot
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black

@@ -436,6 +436,15 @@ doc: Extracts a basis from a spanning set of vectors.
 see: NullSpace IntersectionBasis
 ex: basis([[1,2,3],[4,5,6],[7,8,9],[10,11,12]])
 
+[Batons]
+giac: batons
+sig: Mtrx
+doc: Draws for k=0..nrows, the segments (xk,0)-(xk,yk) where xk=element row k column 0 and yk=element row k column j (j=1..ncols).
+see: PolygonPlot ScatterPlot PlotList
+ex: batons([1,3],[2,5],[3,2])
+ex: batons([[1,3],[2,5],[3,2]])
+ex: batons([1,2,3],[3,5,2])
+
 [BerlekampMassey]
 giac: reverse_rsolve berlekamp_massey
 sig: Vect(v)
@@ -664,6 +673,16 @@ doc: Converts variable bounds, given in matrix form, into interval form x=a..b,y
 see: NLPSolve Minimize Maximize
 ex: box_constraints([x,y],[[-2,2],[-5,5]])
 
+[BoxWhisker]
+giac: boxwhisker moustache
+sig: Lst,[Lst],[x=a..b||y=a..b]
+doc: Box and Whisker plot for a statistical series.
+see: Quartiles
+ex: boxwhisker([-1,1,2,2.2,3,4,-2,5])
+ex: boxwhisker([1,2,3,5,10,4],x=1..2)
+ex: boxwhisker([1,2,3,5,10,4],[1,2,3,1,2,3])
+ex: boxwhisker([[6,0,1,3,4,2,5],[0,1,3,4,2,5,6],[1,3,4,2,5,6,0],[3,4,2,5,6,0,1],[4,2,5,6,0,1,3],[2,5,6,0,1,3,4]])
+
 [Boxcar]
 giac: boxcar
 sig: Real(a),Real(b),Expr(x)
@@ -695,7 +714,7 @@ ex: F:=display(point(2+1.5*i),point_point+green)
 giac: cdf
 sig: Func,FuncParams
 doc: Cumulative distribution function.
-see: InverseCDF BinomialCDF NormalCDF
+see: InverseCDF BinomialCDF NormalCDF PlotCdf
 ex: cdf(binomial,10,0.5,4)
 ex: cdf(normald,0.0,1.0,2.0)
 ex: cdf([1,3,4,3,5,6],4)
@@ -4248,6 +4267,7 @@ ex: segment(1,i,affichage=epaisseur_ligne_4)
 giac: linear_interpolate
 sig: Mtrx,xmin,xmax,xstep
 doc: Makes a regular sample from a polygonal line defined by a 2 row matrix.
+see: PolygonPlot
 ex: linear_interpolate([[1,2,6,9],[3,4,6,7]],1,9,1)
 
 [LinearRegression]
@@ -5310,6 +5330,15 @@ ex: plotarea(sin(x),x=0..pi)
 ex: plotarea(x^2,x=0..1,5,trapezoid)
 ex: plotarea(x^2,x=0..1,5,middle_point)
 
+[PlotCdf]
+giac: plotcdf
+sig: Func,FuncParams
+doc: Graphic representation of a cumulative distribution function.
+see: InverseCDF BinomialCDF NormalCDF CDF
+ex: plotcdf(binomial,10,0.5)
+ex: plotcdf(normald,0.0,1.0)
+ex: plotcdf([1,3,4,3,5,6])
+
 [PlotContour]
 giac: plotcontour contourplot DrwCtour
 sig: Expr(Xpr),[LstVar],[LstVal]
@@ -5379,6 +5408,7 @@ ex: plotinequation([x+y>3,x^2<y],[x,y],xstep=0.2,ystep=0.2)
 giac: listplot plotlist
 sig: Lst(l)||Mtrx(M)
 doc: Draws the polygonal line through the points with abscissas 0,...,n and ordinates l=[y0,...,yn] or the line through the points with abscissas the first column of M and ordinates the second column.
+see: PolygonPlot ScatterPlot PolygonScatterPlot
 ex: listplot([13,10,15,16])
 ex: listplot([1,13],[2,10],[3,15],[4,16])
 ex: listplot([[0,13],[2,10],[4,15]])
@@ -5571,6 +5601,20 @@ sig: Real(a),Intg(n)
 doc: Psi(a,n)=n-th derivative of the function DiGamma (=ln@Gamma) at point a (Psi(a,0)=Psi(a)).
 see: Gamma
 ex: Psi(3,1)
+
+[PolygonPlot]
+giac: polygonplot ligne_polygonale
+sig: Mtrx
+doc: Draws the polygons joining for j fixed and for k=0..nrows, the points (xk,yk) where xk=element row k column 0 and yk=element row k column j, after the xk are sorted (we obtain ncols-1 polygons).
+see: ScatterPlot PlotList PolygonScatterPlot
+ex: polygonplot([[1,2,3],[2,0,1],[-1,2,3]])
+
+[PolygonScatterPlot]
+giac: polygonscatterplot ligne_polygonale_pointee
+sig: Mtrx
+doc: Draws the points (xk,yk) and the polygons joining for j fixed and for k=0..nrows, the points (xk,yk) where xk=element row k column 0 et yk=element row k column j, after the xk are sorted (we obtain ncols-1 polygons).
+see: ScatterPlot PolygonPlot PlotList
+ex: polygonscatterplot([[1,2,3],[2,0,1],[-1,2,3]])
 
 [PolynomialBezout]
 giac: abcuv
@@ -5944,7 +5988,7 @@ ex: quantile([0,1,3,4,2,5,6],0.75)
 giac: quartiles
 sig: Lst||Mtrx,[Lst]
 doc: Min,1st quartile,the median,3rd quartile, max of the elements (or of the columns) of its argument.
-see: Quantile Mean
+see: BoxWhisker Quantile Mean
 ex: quartiles([1,2,3,5,10,4])
 ex: quartiles([1,2,3,5,10,4],[1,2,3,5,10,4])
 ex: quartiles([[1,2],[5,4],[3,6],[7,8]])
@@ -6655,6 +6699,13 @@ sig: Mtrx(A),Expr(Xpr),Intg(n1),Intg(n2)
 doc: Multiplies row n1 of the matrix A by Xpr, then adds it to the row n2.
 see: RowAdd ScaleRow MultiplyRow
 ex: scaleadd([[1,2],[3,4],[5,6]],12,0,2)
+
+[ScatterPlot]
+giac: scatterplot nuage_points
+sig: Mtrx
+doc: Draws for k=0..nrows, the points (xk,yk) where xk=element row k column 0 and yk=element row k column j (j=1..ncols).
+see: PolygonPlot PolygonScatterPlot PlotList
+ex: scatterplot([[1,2,3],[2,0,1],[-1,2,3]])
 
 [SchurDecomposition]
 giac: SCHUR schur

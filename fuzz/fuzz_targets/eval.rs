@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 871] = [
+const BUILTINS: [&str; 877] = [
     "Plus",
     "Times",
     "Power",
@@ -885,6 +885,12 @@ const BUILTINS: [&str; 871] = [
     "Histogram",
     "BarPlot",
     "Pie",
+    "BoxWhisker",
+    "ScatterPlot",
+    "PolygonPlot",
+    "PolygonScatterPlot",
+    "Batons",
+    "PlotCdf",
     "Axes",
     // Plot options (CAS-723).
     "Black",

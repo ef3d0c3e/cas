@@ -287,23 +287,32 @@ fn quantile_of(ev: &mut Eval<'_>, e: &Expr, p: &Expr) -> Native {
 
 /// `Quartiles[l]`, `Quartiles[l, f]`: `{min, Q(1/4), median, Q(3/4), max}`.
 pub(super) fn quartiles(ev: &mut Eval<'_>, e: &Expr) -> Native {
-    of_data(ev, e, |ev, _, s| {
-        let Some(sorted) = order::Sorted::of(ev, s)? else {
-            return Ok(None);
-        };
-        let (Some(first), Some(median), Some(third)) = (
-            sorted.quantile(ev, &quarters(1))?,
-            sorted.median(ev)?,
-            sorted.quantile(ev, &quarters(3))?,
-        ) else {
-            return Ok(None);
-        };
-        let (min, max) = sorted.ends();
-        Ok(Some(Expr::call(
-            Symbol::LIST,
-            [min, first, median, third, max],
-        )))
-    })
+    of_data(ev, e, |ev, _, s| five_numbers(ev, s))
+}
+
+/// What `Quartiles[l, f]` answers (`f` the frequencies, or none): the
+/// boxes of `boxwhisker` (CAS-735) keep its rule.
+pub(in crate::native) fn quartiles_of(ev: &mut Eval<'_>, l: &Expr, f: Option<&Expr>) -> Native {
+    of_samples(ev, l, f, five_numbers)
+}
+
+/// `{min, Q(1/4), median, Q(3/4), max}` of one sample.
+fn five_numbers(ev: &mut Eval<'_>, s: &Sample) -> Native {
+    let Some(sorted) = order::Sorted::of(ev, s)? else {
+        return Ok(None);
+    };
+    let (Some(first), Some(median), Some(third)) = (
+        sorted.quantile(ev, &quarters(1))?,
+        sorted.median(ev)?,
+        sorted.quantile(ev, &quarters(3))?,
+    ) else {
+        return Ok(None);
+    };
+    let (min, max) = sorted.ends();
+    Ok(Some(Expr::call(
+        Symbol::LIST,
+        [min, first, median, third, max],
+    )))
 }
 
 /// `k/4`.

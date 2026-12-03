@@ -45,7 +45,7 @@
 //! (§15.8). Caps (§16): at most 10000 classes, support points, bars or
 //! sectors per call; the interrupt is checked per bar and sector.
 
-use cas_num::{Integer, Rational};
+use cas_num::{Complex, Integer, Rational};
 
 use super::area::polygon;
 use super::lines::{item, widen, z};
@@ -61,7 +61,7 @@ use crate::native::statistics::random_variables::{
 };
 use crate::symbol::Symbol;
 
-const NESTED: &str = "plot: a plot inside a plot";
+pub(super) const NESTED: &str = "plot: a plot inside a plot";
 const HISTOGRAM: &str = "histogram: data, classes or a discrete law expected";
 const DATA: &str = "histogram: the data should be real numbers";
 const CLASSES: &str = "histogram: too many classes (at most 10000)";
@@ -74,24 +74,24 @@ const PIE: &str = "pie: a list or a matrix of names and values expected";
 const SECTORS: &str = "pie: too many sectors (at most 10000)";
 const NEGATIVE: &str = "pie: negative value encountered";
 const ZERO: &str = "pie: the values should not all be 0";
-const POINT: &str = "plot: a point is not finite";
+pub(super) const POINT: &str = "plot: a point is not finite";
 /// Classes, support points, bars and sectors per call (§16).
-const MAX: usize = 10000;
+pub(super) const MAX: usize = 10000;
 /// giac's `_FILL_POLYGON`, `_POINT_INVISIBLE` and quadrants.
-const FILL: i64 = 1 << 30;
+pub(super) const FILL: i64 = 1 << 30;
 const INVISIBLE: i64 = 1 << 27;
 const QUADRANT2: i64 = 1 << 28;
 const QUADRANT3: i64 = 2 << 28;
 const QUADRANT4: i64 = 3 << 28;
 /// giac's segment word and `FL_DARK1`.
-const SEGMENT: i64 = 56;
+pub(super) const SEGMENT: i64 = 56;
 const DARK: i64 = 47;
 
 /// Bars `(a, b, h)`.
 type Rows = Vec<(f64, f64, f64)>;
 
 /// A result, or the reason to refuse the call, or an evaluation error.
-type Answer<T> = Result<Result<T, &'static str>, EvalError>;
+pub(super) type Answer<T> = Result<Result<T, &'static str>, EvalError>;
 
 /// Classes `(a, b)` with their counts.
 type Classes = Vec<((f64, f64), f64)>;
@@ -102,14 +102,14 @@ fn float(k: usize) -> f64 {
 }
 
 /// The points drawn and their extent.
-struct Drawing {
-    items: Vec<Expr>,
+pub(super) struct Drawing {
+    pub(super) items: Vec<Expr>,
     x: (f64, f64),
     y: (f64, f64),
 }
 
 impl Drawing {
-    fn new() -> Drawing {
+    pub(super) fn new() -> Drawing {
         Drawing {
             items: Vec::new(),
             x: (f64::INFINITY, f64::NEG_INFINITY),
@@ -117,11 +117,34 @@ impl Drawing {
         }
     }
 
-    /// `x + i*y`, kept in the extent.
-    fn at(&mut self, x: f64, y: f64) -> Result<Expr, &'static str> {
+    /// `(x, y)` kept in the extent.
+    pub(super) fn keep(&mut self, x: f64, y: f64) {
         self.x = (self.x.0.min(x), self.x.1.max(x));
         self.y = (self.y.0.min(y), self.y.1.max(y));
+    }
+
+    /// `x + i*y`, kept in the extent.
+    pub(super) fn at(&mut self, x: f64, y: f64) -> Result<Expr, &'static str> {
+        self.keep(x, y);
         z(x, y).ok_or(POINT)
+    }
+
+    /// The numbers `x + i*y`, kept in the extent: exact when both are
+    /// rationals, else a machine ball (CAS-735).
+    pub(super) fn exact(
+        &mut self,
+        ev: &Eval<'_>,
+        x: &Expr,
+        y: &Expr,
+    ) -> Result<Expr, &'static str> {
+        let (Some(fx), Some(fy)) = (real(ev, x), real(ev, y)) else {
+            return Err(POINT);
+        };
+        if let (Some(qx), Some(qy)) = (x.to_rational(), y.to_rational()) {
+            self.keep(fx, fy);
+            return Ok(Expr::from(Complex::new(qx, qy)));
+        }
+        self.at(fx, fy)
     }
 
     fn segment(&mut self, a: (f64, f64), b: (f64, f64)) -> Result<(), &'static str> {
@@ -146,7 +169,13 @@ impl Drawing {
         (side(self.x), side(self.y))
     }
 
-    fn graphic(self, e: &Expr, o: &Options, y: Option<(f64, f64)>, own: &[(Symbol, Expr)]) -> Expr {
+    pub(super) fn graphic(
+        self,
+        e: &Expr,
+        o: &Options,
+        y: Option<(f64, f64)>,
+        own: &[(Symbol, Expr)],
+    ) -> Expr {
         let (wx, wy) = self.window();
         let view = o.view(
             options::ends(o.gl_x.as_ref(), wx),
@@ -158,7 +187,7 @@ impl Drawing {
 }
 
 /// The call, refused with `why`, or its answer.
-fn answer(ev: &mut Eval<'_>, e: &Expr, r: Answer<Expr>) -> Native {
+pub(super) fn answer(ev: &mut Eval<'_>, e: &Expr, r: Answer<Expr>) -> Native {
     match r? {
         Ok(g) => Ok(Some(g)),
         Err(why) => refuse(ev, e, why),
@@ -309,7 +338,7 @@ fn values(ev: &Eval<'_>, l: &Expr) -> Result<Vec<f64>, &'static str> {
 }
 
 /// Whether `e` is a non-empty list of lists of one length.
-fn matrix(e: &Expr) -> bool {
+pub(super) fn matrix(e: &Expr) -> bool {
     is_list(e)
         && e.args()
             .first()
@@ -362,7 +391,7 @@ fn two_columns(m: &Expr) -> Result<Vec<(&Expr, &Expr)>, &'static str> {
 }
 
 /// A discrete law and its parameters: `law, params…` or its object.
-fn law_of(args: &[Expr]) -> Option<(Law, Vec<Expr>)> {
+pub(super) fn law_of(args: &[Expr]) -> Option<(Law, Vec<Expr>)> {
     if let [object] = args
         && let Some(Variable::Law(law, ps)) = variable(object)
     {
@@ -374,24 +403,43 @@ fn law_of(args: &[Expr]) -> Option<(Law, Vec<Expr>)> {
     }
 }
 
+/// Support points of a discrete law, past its first (§16).
+pub(super) const MAX_SPAN: i64 = 10000;
+
+/// giac's window of a discrete law (`distrib_support`, moyal.cc:3791):
+/// binomial `0 .. n`, poisson and negbinomial `0 .. 5`, geometric `1 ..
+/// 10`; `None` for another law, or a binomial `n` that is not a positive
+/// integer.
+pub(super) fn support(law: Law, params: &[Expr]) -> Option<(i64, i64)> {
+    match law {
+        Law::Binomial => params.first()?.as_i64().filter(|n| *n > 0).map(|n| (0, n)),
+        Law::NegativeBinomial | Law::Poisson => Some((0, 5)),
+        Law::Geometric => Some((1, 10)),
+        _ => None,
+    }
+}
+
 /// giac's law form: bars `k ± 0.5` at `P(k)` over its support.
 fn law_rows(ev: &mut Eval<'_>, law: Law, params: &[Expr]) -> Answer<Rows> {
     if params.len() != arity(law) {
         return Ok(Err(HISTOGRAM));
     }
-    let (mass, first, last) = match law {
-        Law::Binomial => match params[0].as_i64().filter(|n| *n > 0) {
-            Some(n) if n < 10000 => (Symbol::BINOMIAL, 0, i32::try_from(n).unwrap_or(0)),
-            Some(_) => return Ok(Err(CLASSES)),
-            None => return Ok(Err(HISTOGRAM)),
-        },
-        Law::NegativeBinomial => (Symbol::NEGATIVE_BINOMIAL_PDF, 0, 5),
-        Law::Poisson => (Symbol::POISSON_PDF, 0, 5),
-        Law::Geometric => (Symbol::GEOMETRIC_PDF, 1, 10),
+    let mass = match law {
+        Law::Binomial => Symbol::BINOMIAL,
+        Law::NegativeBinomial => Symbol::NEGATIVE_BINOMIAL_PDF,
+        Law::Poisson => Symbol::POISSON_PDF,
+        Law::Geometric => Symbol::GEOMETRIC_PDF,
         _ => return Ok(Err(LAW)),
     };
+    let Some((first, last)) = support(law, params) else {
+        return Ok(Err(HISTOGRAM));
+    };
+    if last - first >= MAX_SPAN {
+        return Ok(Err(CLASSES));
+    }
     let mut rows = Vec::new();
     for k in first..=last {
+        let k = i32::try_from(k).unwrap_or(0);
         check_interrupt(ev)?;
         let mut args = params.to_vec();
         args.push(Expr::from(i64::from(k)));
