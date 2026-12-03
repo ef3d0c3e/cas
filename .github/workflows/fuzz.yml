@@ -270,19 +270,13 @@ jobs:
           echo "$(wc -l < replay/all) files"
           split -a 4 -l 500 replay/all replay/batch.
           failed=0
-          # TEMP T9 trace (CAS-719 context): remove after the replay. The
-          # lang_session target prints LTIME/LTOTAL lines when CAS_LTIME is set.
-          export CAS_LTIME=1
-          : > replay/times
           # A crash ends its batch: the files after the crashing one run on.
           for b in replay/batch.*; do
             while [ -s "$b" ]; do
               if xargs -a "$b" "$bin" -runs=1 ${{ steps.cfg.outputs.libfuzzer }} \
                   > replay/out 2>&1; then
-                grep -E '^(LTIME|LTOTAL) ' replay/out >> replay/times || true # TEMP T9 trace
                 break
               fi
-              grep -E '^(LTIME|LTOTAL) ' replay/out >> replay/times || true # TEMP T9 trace
               failed=1
               f=$(grep '^Running: ' replay/out | tail -n 1 | sed 's/^Running: //')
               echo "REPLAY CRASH in batch $b: ${f:-before the first input}"
@@ -294,13 +288,6 @@ jobs:
               mv "$b.rest" "$b"
             done
           done
-          # TEMP T9 trace (CAS-719 context): remove after the replay.
-          echo "LTOTAL by p: inputs, summed ms, inputs >= 90 ms"
-          awk '$1 == "LTOTAL" { n[$3]++; s[$3] += $2; if ($2 >= 90) slow[$3]++ }
-              END { for (p in n) printf "p=%s inputs=%d ms=%d slow90=%d\n", p, n[p], s[p], slow[p] }' \
-              replay/times | sort
-          echo "60 slowest LTIME lines:"
-          grep '^LTIME ' replay/times | sort -k2 -nr | head -n 60 || true
           exit $failed
       # A seeded target's merged key is stored only after its merge succeeded:
       # a failed, cancelled or skipped merge would cache an unmerged corpus.
