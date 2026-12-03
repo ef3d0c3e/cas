@@ -1427,6 +1427,24 @@ ours checked: `cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])` answers the data
 `[[1,2/5],[2,7/10],[3,9/10],[4,1]]` where giac draws a plot (stats.out:30). frequencies and classes
 are compared as data in statistics_two.rs (CAS-491), not here.
 
+The same file, 2.7 T3's statistics plots (CAS-735, CAS-DOC-63 §15.4-15.5), probes
+crates/cas-core/proto/plot/stats.cas, stats2.cas and stats3.cas. The decoder also reads a bare list of
+points (`pnt(pnt[[a,b,c],0,""])`) as a polyline, the list form `[234881024,"",""]` with empty legends
+as a point (not a label), and exact samples (`i/16`) through `evalf`. `scatter_plots` (12 rows):
+stats.cas:11-15, stats2.cas:11-12, stats3.cas:16-20 (scatterplot, polygonplot, polygonscatterplot,
+batons; one or several y columns, two lists, a colour). `box_whiskers` (4 rows), where our quartiles
+equal giac's: stats2.cas:13, stats3.cas:13-15 (matrices, `x=`, a colour's filled box); the view, then
+whiskers, box (giac's closed 5-point group against our polygon), median and the point at max.
+`cdf_plots` (15 rows): stats.cas:26-28, stats2.cas:10, stats3.cas:3-9, :11, :21, :25-26 (continuous
+laws, discrete laws exact and in floats, data, `[value, weight]` rows, `cdfplot`). Departures, ours
+checked: `box_whisker_medians`, class 7 (5 rows: stats.cas:8-10, stats2.cas:24, stats3.cas:12), every
+item and the view as giac's except the median segment, at our median (2.1 for
+`[-1,1,2,2.2,3,4,-2,5]`, giac 2.0); `cdf_departures`: class 6, `poisson,2`, `poisson,1/2` (giac draws
+F(k-1) on [k, k+1)) and `negbinomial,3,0.5` (giac undef), ours the steps of giac's `poisson_cdf` and
+`negbinomial_cdf`; class 5, `normald,0.0,1.0,x=-2..2` against giac's `plotfunc` of `normald_cdf` at
+`xstep=4/401`, and `[[1..2,2],[3..4,1]]` against giac's `[[3/2,2],[7/2,1]]` (giac refuses both); class
+2, `uniformd,0,2` (giac a segment), ours 402 samples on y = x/2.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

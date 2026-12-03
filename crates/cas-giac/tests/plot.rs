@@ -206,12 +206,13 @@ fn legend(n: &Node<'_>) -> Result<String, String> {
     }
 }
 
-/// The samples of a `group[…]`'s items.
+/// The samples of a `group[…]`'s items, exact ones (`i/16`, plotcdf's,
+/// stats3.out:7) through [`exact`].
 fn samples(items: &[Node<'_>]) -> Result<Vec<Sample>, String> {
     items
         .iter()
         .map(|n| match n {
-            Node::Atom(s) => sample(s),
+            Node::Atom(s) => exact(s),
             Node::Call(..) => Err(format!("not a sample: {n:?}")),
         })
         .collect()
@@ -222,7 +223,10 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     let [object, attr, rest @ ..] = items else {
         return Err(format!("pnt without attribute: {items:?}"));
     };
-    let labelled = matches!(attr, Node::Call("", parts) if parts.len() > 1);
+    // A list `[word, "", ""]` with empty legends (boxwhisker's point at
+    // max, stats.out:8) is a point, not a label.
+    let labelled = matches!(attr, Node::Call("", parts)
+        if parts.len() > 1 && !matches!(parts[1], Node::Atom("\"\"")));
     let (attr, mut legend_text) = match attr {
         Node::Atom(a) => (word(a)?, String::new()),
         // `[word]` (`color=[red]` on one curve, giac keeps the list) or
@@ -266,7 +270,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             run.pop();
             ("polygon", String::new(), run)
         }
-        Node::Call("group", points) => ("group", String::new(), samples(points)?),
+        // A bare list of points is a polyline (polygonplot's
+        // `pnt(pnt[[a,b,c],0,""])`, stats.out:12).
+        Node::Call("group" | "", points) => ("group", String::new(), samples(points)?),
         Node::Call("line", points) => ("line", String::new(), samples(points)?),
         Node::Call("vector", points) => ("vector", String::new(), samples(points)?),
         // A pie's sector `circle(pnt[[c1, c2], a0, a1])`, the circle on the
@@ -3558,4 +3564,207 @@ fn cumulated_frequencies_data() {
     let mine = ours("cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])").expect("an answer");
     let data = ours("[[1,2/5],[2,7/10],[3,9/10],[4,1]]").expect("a list");
     assert_eq!(mine, data);
+}
+
+/// T3's scatter family and batons against giac (CAS-735, §15.4; probes
+/// stats.cas:11-15, stats2.cas:11-12, stats3.cas:16-20): points
+/// (scatterplot), one polyline per y column (polygonplot, giac's bare list
+/// against our one-run curve), both (polygonscatterplot), a segment per row
+/// (batons); words 56 for one y column, else the column index, a colour
+/// replacing them; legends "".
+#[test]
+fn scatter_plots() {
+    check(&[
+        ("scatterplot([[1,2,3],[2,0,1],[-1,2,3]])", &[]),
+        ("polygonplot([[1,2,3],[2,0,1],[-1,2,3]])", &[]),
+        ("polygonscatterplot([[1,2,3],[2,0,1],[-1,2,3]])", &[]),
+        ("batons([[1,3],[2,5],[3,2]])", &[]),
+        ("batons([1,2,3],[3,5,2])", &[]),
+        ("scatterplot([[1,2],[2,3],[0,1]])", &[]),
+        ("scatterplot([1,2,0],[2,3,1])", &[]),
+        ("polygonplot([1,2,0],[2,3,1])", &[]),
+        ("polygonscatterplot([[1,2],[2,3],[0,1]])", &[]),
+        ("batons([[1,3,4],[2,5,1]])", &[]),
+        ("scatterplot([[1,2],[1,0],[0,1]])", &[]),
+        ("scatterplot([[1,2],[2,3]],color=red)", &[]),
+    ]);
+}
+
+/// T3's box plots against giac where our quartiles equal giac's (CAS-735,
+/// §15.4; probes stats2.cas:13, stats3.cas:13-15): `axes=4` (2 with `x=`),
+/// per series its whisker, box (giac's closed 5-point group, ours without
+/// the repeat), median, whisker, and for the first series the point at max
+/// (word 234881024, vertical 503316480); a colour's filled box first.
+#[test]
+fn box_whiskers() {
+    check(&[
+        (
+            "boxwhisker([[6,0,1,3,4,2,5],[0,1,3,4,2,5,6],[1,3,4,2,5,6,0]])",
+            &[],
+        ),
+        ("boxwhisker([[1,2],[3,4],[5,6]])", &[]),
+        ("boxwhisker([[1,2],[3,4],[5,6]],x=0..1)", &[]),
+        ("boxwhisker([1,2,3,4,5],color=red)", &[]),
+    ]);
+}
+
+/// T3's cumulative distribution plots against giac (CAS-735, §15.5; probes
+/// stats.cas:26-28, stats2.cas:10, stats3.cas:3-9, :11, :21, :25-26):
+/// continuous laws (one curve, 402 samples on giac's support), discrete
+/// laws (giac's step polyline, exact on exact parameters), data and
+/// `[value, weight]` rows; `cdfplot` by its name.
+#[test]
+fn cdf_plots() {
+    check(&[
+        ("plotcdf(binomial,10,0.5)", &[]),
+        ("plotcdf(normald,0.0,1.0)", &[]),
+        ("plotcdf([1,3,4,3,5,6])", &[]),
+        ("plotcdf(geometric,0.5)", &[]),
+        ("plotcdf(exponentiald,1)", &[]),
+        ("plotcdf(normald,1,2)", &[]),
+        ("plotcdf(betad,2,3)", &[]),
+        ("plotcdf(studentd,3)", &[]),
+        ("cdfplot(binomial,4,1/2)", &[]),
+        ("plotcdf(binomial,3,1/2)", &[]),
+        ("plotcdf([[1,2],[3,1],[5,3]])", &[]),
+        ("plotcdf([3,1,2])", &[]),
+        ("plotcdf(geometric,1/2)", &[]),
+        ("plotcdf(chisquared,2)", &[]),
+        ("plotcdf(cauchyd,0,1)", &[]),
+    ]);
+}
+
+/// Departures, ours checked against giac (C0044), class 7 (§9, §15.4): our
+/// box plot draws our `quartiles`, whose median is the half-sum on an exact
+/// half where giac draws the lower middle value (stats2.out:1, :22). Every
+/// item and the view agree with giac's except the median segment, which
+/// sits at our median: `(input, our median, vertical)` (probes
+/// stats.cas:8-10, stats2.cas:24, stats3.cas:12; giac 2.0 against our 2.1
+/// for the first).
+#[test]
+fn box_whisker_medians() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let rows: [(&str, f64, bool); 5] = [
+        ("boxwhisker([-1,1,2,2.2,3,4,-2,5])", 2.1, false),
+        ("boxwhisker([1,2,3,5,10,4],x=1..2)", 3.5, true),
+        ("boxwhisker([1,2,3,5,10,4],[1,2,3,1,2,3])", 3.5, false),
+        ("boxwhisker([1,2,3,4])", 2.5, false),
+        ("boxwhisker([1,2,3,4],y=-2..2)", 2.5, false),
+    ];
+    let failures = rows
+        .iter()
+        .map(|&(input, median, vertical)| {
+            let mut wrong = Vec::new();
+            match (answer(giac, input), graphic(input)) {
+                (Ok((mut theirs, equations)), Ok((view, mine))) => {
+                    match theirs.get_mut(2) {
+                        Some(segment) => {
+                            for s in segment.runs.iter_mut().flatten() {
+                                if vertical {
+                                    s.1 = median;
+                                } else {
+                                    s.0 = median;
+                                }
+                            }
+                        }
+                        None => wrong.push("giac draws no median".to_owned()),
+                    }
+                    wrong.extend(view_differences(&equations, &view));
+                    wrong.extend(differences(&theirs, &mine));
+                }
+                (Err(e), _) | (_, Err(e)) => wrong.push(e),
+            }
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// Departures of `plotcdf`, ours checked (C0044, §15.5). Class 6: giac's
+/// poisson draws F(k-1) on [k, k+1) (stats2.out:9, stats3.out:22) and its
+/// negbinomial cdf answers undef (stats3.out:1); ours is the step polyline
+/// (k, F(k)), (k+1, F(k)) for k = 0 .. 4, then (5, F(5)), word 56, F from
+/// giac's `poisson_cdf` and `negbinomial_cdf`. Class 5: giac refuses `x=`
+/// (stats2.out:23) and interval classes (stats3.out:10); ours against giac's
+/// `plotfunc` of the cdf on our 401 steps, and against giac's plotcdf at the
+/// classes' midpoints. Class 2: giac's uniformd is the segment (0, 0) ->
+/// (2, 1) (stats3.out:2); ours the 402 samples on the line y = x/2.
+#[test]
+fn cdf_departures() {
+    let Some(giac) = giac() else {
+        return;
+    };
+    let mut failures = Vec::new();
+    for (input, cdf) in [
+        ("plotcdf(poisson,2)", "poisson_cdf(2,"),
+        ("plotcdf(poisson,1/2)", "poisson_cdf(1/2,"),
+        ("plotcdf(negbinomial,3,0.5)", "negbinomial_cdf(3,0.5,"),
+    ] {
+        let mut wrong = Vec::new();
+        let f: Result<Vec<f64>, String> = (0..=5)
+            .map(|k| exact(&format!("{cdf}{k})")).map(|z| z.0))
+            .collect();
+        match (f, one_curve(input)) {
+            (Ok(f), Ok((_, curve))) => {
+                let mut steps: Vec<Sample> = (0..5)
+                    .flat_map(|k| [(float(k), f[k]), (float(k + 1), f[k])])
+                    .collect();
+                steps.push((5.0, f[5]));
+                if curve.attr != 56 || !curve.legend.is_empty() || curve.runs.len() != 1 {
+                    wrong.push(format!(
+                        "attr {}, legend {:?}, {} runs",
+                        curve.attr,
+                        curve.legend,
+                        curve.runs.len()
+                    ));
+                }
+                let mine: Vec<&Point> = curve.runs.iter().flatten().collect();
+                if mine.len() == steps.len() {
+                    for (o, g) in mine.iter().zip(&steps) {
+                        if !agrees(g.0, o.0) || !agrees(g.1, o.1) {
+                            wrong.push(format!("sample {o:?}, F's {g:?}"));
+                        }
+                    }
+                } else {
+                    wrong.push(format!("{} samples, the steps {}", mine.len(), steps.len()));
+                }
+            }
+            (Err(e), _) | (_, Err(e)) => wrong.push(e),
+        }
+        failures.push((input, wrong));
+    }
+    for (input, theirs) in [
+        (
+            "plotcdf(normald,0.0,1.0,x=-2..2)",
+            "plotfunc(normald_cdf(0.0,1.0,x),x=-2..2,xstep=4/401)",
+        ),
+        ("plotcdf([[1..2,2],[3..4,1]])", "plotcdf([[3/2,2],[7/2,1]])"),
+    ] {
+        let mut wrong = Vec::new();
+        match (answer(giac, theirs), graphic(input)) {
+            (Ok((theirs, _)), Ok((_, mine))) => wrong.extend(differences(&theirs, &mine)),
+            (Err(e), _) | (_, Err(e)) => wrong.push(e),
+        }
+        failures.push((input, wrong));
+    }
+    let uniform = "plotcdf(uniformd,0,2)";
+    let mut wrong = Vec::new();
+    match one_curve(uniform) {
+        Ok((_, curve)) => {
+            if curve.attr != 56 || curve.runs.len() != 1 {
+                wrong.push(format!("attr {}, {} runs", curve.attr, curve.runs.len()));
+            }
+            on_grid(
+                &curve,
+                &grid(0.0, 2.0, 2.0 / 401.0),
+                |x| x / 2.0,
+                &mut wrong,
+            );
+        }
+        Err(e) => wrong.push(e),
+    }
+    failures.push((uniform, wrong));
+    report(failures);
 }
