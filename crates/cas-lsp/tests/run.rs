@@ -645,7 +645,11 @@ fn a_pie() {
     golden.check("ortho", &g["view"]["ortho"], &json!(true));
     golden.check("view.z", &g["view"]["z"], &Value::Null);
     no_z_fields(&mut golden, &g["view"]);
-    let item = &g["items"][0];
+    // The first sector; the labels are text items.
+    let item = g["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|i| i["kind"] == "arc"))
+        .unwrap_or(&Value::Null);
     golden.check("kind", &item["kind"], &json!("arc"));
     golden.check("center", &item["center"], &json!([0.0, 0.0]));
     golden.check("radius", &item["radius"], &json!(1.0));
