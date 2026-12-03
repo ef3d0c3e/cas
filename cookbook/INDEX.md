@@ -185,3 +185,5 @@ C0181 | giac regression plots: ranges, legend on point and fit, refusals as depa
 C0182 | giac surface grids: xstep/ystep/nstep order, 401->677, accumulated f64 rows | giac,plot,surface,grid,oracle,3d,f64 | 2026-12-03 | 2.7/T5 | T5.c1 77c71408 CAS-737
 C0183 | Surface holes by enclosure: cached edges, one interior box, row-major budget per call | plot,surface,enclosure,interval,holes,budget,3d | 2026-12-03 | 2.7/T5 | T5.c2 f429a259 CAS-737
 C0184 | giac's printed space curve: the oracle parser puts the trailing undef inside the group | giac,plot,oracle,parser,3d,curve | 2026-12-03 | 2.7/T6 | T6 CAS-738, oracle jobs 144071176096 144076308653
+C0185 | giac's attribute word on 3D items: as 2D except list colours on curves, legends, texture | giac,plot,attribute,oracle,3d,probe | 2026-12-03 | 2.7/T7 | T7.c2 07b4a713 CAS-739
+C0186 | Plot samples: cap the N fallback's precision per sample (huge windows ran Ziv to its cap) | plot,fuzz,timeout,precision,ziv,sampler | 2026-12-03 | 2.7/T7 | T7.c3 e7dcd672 CAS-743

@@ -423,7 +423,9 @@ fn huge_window_samples() {
         found.unwrap().head().and_then(Expr::as_symbol),
         Some(Symbol::GRAPHIC)
     );
-    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    // 10001 samples at the 256-bit cap took 3.1 s on CI's test job (CI
+    // 47081590838); uncapped, the fuzz target timed out at 66 s (CAS-743).
+    assert!(elapsed.as_secs_f64() < 10.0, "{elapsed:?}"); // was 2.0
 }
 
 // Parametric and polar curves, Bézier curves, point lists (CAS-722).
