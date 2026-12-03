@@ -311,6 +311,17 @@ fn curve(inner: &[Node<'_>]) -> Result<(&'static str, String, Vec<Sample>), Stri
                 Some(f) => Ok(("curve", format!("{f:?}"), samples(points)?)),
                 None => Err("curve without function".to_owned()),
             },
+            // A space curve as the parser reads `curve(group[pnt[[x, y, z], t,
+            // t0, t1, group[point[…], …]]], undef)` (s3d.out:8): the `undef`
+            // lands inside the group (oracle jobs 144071176096, 144076308653).
+            [Node::Call("pnt", param), Node::Atom("undef")] => {
+                match (param.first(), param.last()) {
+                    (Some(f), Some(Node::Call("group", points))) if space(points) => {
+                        Ok(("curve3d", format!("{f:?}"), points3(points)?))
+                    }
+                    _ => Err(format!("curve: {param:?}")),
+                }
+            }
             _ => Err(format!("curve: {parts:?}")),
         },
         // A space curve `curve(group[pnt[[x, y, z], t, t0, t1,
@@ -323,14 +334,6 @@ fn curve(inner: &[Node<'_>]) -> Result<(&'static str, String, Vec<Sample>), Stri
                 _ => Err(format!("curve: {param:?}")),
             },
             _ => Err(format!("curve: {parts:?}")),
-        },
-        // The same, as the parser hands it over: a one-element `group[…]`
-        // read as its element (oracle job 144071176096).
-        [Node::Call("pnt", param), _] => match (param.first(), param.last()) {
-            (Some(f), Some(Node::Call("group", points))) if space(points) => {
-                Ok(("curve3d", format!("{f:?}"), points3(points)?))
-            }
-            _ => Err(format!("curve: {param:?}")),
         },
         _ => Err(format!("curve: {inner:?}")),
     }
