@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-02T19:37:28.082Z
+# filed through: 2026-12-02T22:59:41.768Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -258,5 +258,7 @@ R254 | 2026-12-02 | open | in force | Phase 2.6 Plotting I: the graphic object a
 R255 | 2026-12-02 | open | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | why the certified eigenvalue path gave up on [[0,4,-2],[-2,0,-2],[-2,-2,0]] (CAS-733 only fixed the… | .claude-state/journal/2026-12-02/181832-362r-claude-record.md
 R256 | 2026-12-02 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | Phase 2.6 is closed, green on 9bb20400: CI 46922013114 (8 jobs) and Fuzz 46922013113 (59 jobs). | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
 R257 | 2026-12-02 | decision | in force | Phase 2.6 Plotting I: the graphic object and 2D plots | switch_axes and xyztrange are out of gen 2, recorded in the gap ledger: they set Xcas's global grap… | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
-R258 | 2026-12-02 | finding | in force | Phase 2.7 Plotting II: statistics plots and 3D | The draft at .run/plans/phase-2.7.md has 10 tasks, so no split is proposed. | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
-R259 | 2026-12-02 | open | in force | Phase 2.7 Plotting II: statistics plots and 3D | The planner proposes that erase3d, gnuplot and gl_rotation leave gen 2, recorded in the gap ledger. | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
+R258 | 2026-12-02 | finding | superseded by R260 | Phase 2.7 Plotting II: statistics plots and 3D | The draft at .run/plans/phase-2.7.md has 10 tasks, so no split is proposed. | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
+R259 | 2026-12-02 | open | superseded by R261 | Phase 2.7 Plotting II: statistics plots and 3D | The planner proposes that erase3d, gnuplot and gl_rotation leave gen 2, recorded in the gap ledger. | .claude-state/journal/2026-12-02/205300-369r-claude-record.md
+R260 | 2026-12-02 | decision | in force | Phase 2.7 Plotting II: statistics plots and 3D | Phase 2.7's plan is installed and runs as one phase of 10 tasks: - T1: the design page and tickets… | .claude-state/journal/2026-12-02/235226-374r-claude-record.md
+R261 | 2026-12-02 | decision | in force | Phase 2.7 Plotting II: statistics plots and 3D | erase3d, gnuplot and gl_rotation are out of gen 2, each recorded in the gap ledger with its reason. | .claude-state/journal/2026-12-02/235226-374r-claude-record.md

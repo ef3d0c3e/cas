@@ -99,3 +99,4 @@ Approved: 2026-12-02   Planner: claude-opus-5-5/medium   Plan-hash: 21446e1adf39
 
 ## Changes
 - 2026-12-02 router: T1 next -> done
+- 2026-12-03 claude: T2: data-form histogram classes port giac's f64 loop from the class holding the minimum (CAS-DOC-63 §15.1), not classes/frequencies (descriptive.rs:105, :61), since classes refuses classes below the given minimum; clause met as built. T8 serialises GraphicArc (pie's arc kind) in graphic.rs and the JSON.
