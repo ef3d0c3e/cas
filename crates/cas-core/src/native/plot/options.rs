@@ -25,15 +25,16 @@
 //! red` over two curves gives 1 and 2, `color = [red]` 1 and 56).
 //!
 //! The view settings, `key = value` as given, go in the graphic's view
-//! after `gl_x` and `gl_y`, in argument order (a repeated key keeps its
+//! after `gl_x`, `gl_y` and `gl_z` (CAS-737: a 3D view always, a 2D one
+//! when given, giac ignoring it), in argument order (a repeated key keeps its
 //! first place, its last value): `title`, `axes`, `labels`, `gl_ortho`,
 //! `gl_xtick`, `gl_ytick`, `gl_shownames`, `gl_showaxes` (stored as
 //! `axes`), `gl_x_axis_unit`, `gl_y_axis_unit`, `gl_x_axis_color`,
 //! `gl_y_axis_color`, `gl_x_axis_name`, `gl_y_axis_name`. Steps (`xstep`,
 //! `ystep`, `zstep`, `tstep`, `ustep`, `vstep`, `nstep`) are kept as given
-//! and read by the command (`ystep`, `zstep`, `ustep`, `vstep` stored
-//! only); `gl_x = a .. b` and `gl_y = c .. d` are windows (refused when
-//! empty); `unfactored` a flag. A list made only of option equations is
+//! and read by the command (the surfaces read `ystep`, `ustep`, `vstep`;
+//! `zstep` stored only); `gl_x = a .. b`, `gl_y = c .. d` and `gl_z = e ..
+//! f` are windows (refused when empty); `unfactored` a flag. A list made only of option equations is
 //! read as its elements. Anything else is the command's.
 
 use super::{COLOUR, Steps, Window, double, equation, is, is_list, list, real, window};
@@ -126,10 +127,11 @@ enum Key {
     Step(Symbol),
     GlX,
     GlY,
+    GlZ,
 }
 
 /// The option keys by symbol and giac name (C0008).
-const KEYS: [(Symbol, &str, Key); 28] = [
+const KEYS: [(Symbol, &str, Key); 29] = [
     (Symbol::DISPLAY, "display", Key::Colour),
     (Symbol::COLOR, "color", Key::Colour),
     (Symbol::THICKNESS, "thickness", Key::Thickness),
@@ -186,6 +188,7 @@ const KEYS: [(Symbol, &str, Key); 28] = [
     (Symbol::N_STEP, "nstep", Key::Step(Symbol::N_STEP)),
     (Symbol::GL_X, "gl_x", Key::GlX),
     (Symbol::GL_Y, "gl_y", Key::GlY),
+    (Symbol::GL_Z, "gl_z", Key::GlZ),
 ];
 
 /// The key `lhs` names.
@@ -333,6 +336,7 @@ pub(super) struct Options {
     pub(super) unfactored: bool,
     pub(super) gl_x: Option<Window>,
     pub(super) gl_y: Option<Window>,
+    pub(super) gl_z: Option<Window>,
 }
 
 /// The option arguments of `args` read, the others left in order, or the
@@ -406,6 +410,7 @@ impl Options {
             Key::Step(s) => self.steps.push((s, rhs.clone())),
             Key::GlX => self.gl_x = Some(window(ev, rhs).ok_or(BAD)?),
             Key::GlY => self.gl_y = Some(window(ev, rhs).ok_or(BAD)?),
+            Key::GlZ => self.gl_z = Some(window(ev, rhs).ok_or(BAD)?),
         }
         Ok(())
     }
@@ -504,12 +509,37 @@ impl Options {
         Ok(steps)
     }
 
-    /// The view `{gl_x = x, gl_y = y, …}`: the command's own settings
-    /// `own` but those given, then the given settings.
+    /// The view `{gl_x = x, gl_y = y, …}`: `gl_z` when given, the
+    /// command's own settings `own` but those given, then the given
+    /// settings.
     pub(super) fn view(&self, x: (Expr, Expr), y: (Expr, Expr), own: &[(Symbol, Expr)]) -> Expr {
+        let z = self.gl_z.as_ref().map(|w| w.given.clone());
+        self.sides(x, y, z, own)
+    }
+
+    /// A 3D view `{gl_x = x, gl_y = y, gl_z = z, …}` (CAS-DOC-63 §13.3), the
+    /// rest as [`Options::view`].
+    pub(super) fn view_3d(
+        &self,
+        x: (Expr, Expr),
+        y: (Expr, Expr),
+        z: (Expr, Expr),
+        own: &[(Symbol, Expr)],
+    ) -> Expr {
+        self.sides(x, y, Some(z), own)
+    }
+
+    fn sides(
+        &self,
+        x: (Expr, Expr),
+        y: (Expr, Expr),
+        z: Option<(Expr, Expr)>,
+        own: &[(Symbol, Expr)],
+    ) -> Expr {
         let eq = |s: Symbol, v: Expr| Expr::call(Symbol::EQUATION, [Expr::from(s), v]);
         let side = |s: Symbol, (a, b): (Expr, Expr)| eq(s, Expr::call(Symbol::RANGE, [a, b]));
         let mut view = vec![side(Symbol::GL_X, x), side(Symbol::GL_Y, y)];
+        view.extend(z.map(|z| side(Symbol::GL_Z, z)));
         for (s, v) in own {
             if !self.view.iter().any(|g| g.0 == *s) {
                 view.push(eq(*s, v.clone()));

@@ -245,6 +245,7 @@ static NATIVES: [Option<NativeFn>; builtin::COUNT] = {
             Symbol::LOGISTIC_REGRESSION_PLOT,
             plot::logistic_regression_plot,
         ),
+        (Symbol::PLOT3D, plot::plot3d),
         (Symbol::SOUND_SECONDS, sound::sound_seconds),
         (Symbol::SAMPLE_RATE, sound::property),
         (Symbol::BIT_DEPTH, sound::property),

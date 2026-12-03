@@ -2870,6 +2870,12 @@ doc: Global option that defines the interval between tick marks on the x (resp. 
 ex: gl_xtick=0.5
 ex: gl_ytick=1
 
+[GlZ]
+giac: gl_x gl_y gl_z
+sig: Opt=Interval
+doc: Global option that sets the graphic configuration.
+ex: gl_x=0..2; carre(i,1+i)
+
 [Gold]
 giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet
 sig: Opt
@@ -5353,6 +5359,17 @@ ex: plot(exponentiald(2))
 ex: plot(normald)
 ex: plot(normald(-1,2))
 
+[Plot3D]
+giac: plot3d graphe3d
+sig: Expr||Lst(3*Expr),Var,Var
+doc: Erases and plots a 2 variable expression or of a surface defined with a list of the 3 functions or of 3 expression of 2 variables.
+see: PlotFunc
+ex: plot3d(x^2+y^2+1,x,y)
+ex: plot3d(x^2+y^2,x=-1..1,y=-2..2)
+ex: plot3d([u+1,2*v,u^2+v^2],u=-1..1,v=-2..2)
+ex: plot3d(f,-1..1,-2..2)
+ex: plot3d([f,g,h],-1..1,-2..2)
+
 [PlotArea]
 giac: plotarea areaplot
 sig: Expr,x=a..b,[n],[Method]
@@ -5404,7 +5421,7 @@ ex: plotfield(-t*y,[t=-6.868..6.868,y=-6.868..6.868],normalize)
 giac: plotfunc funcplot DrawFunc Graph
 sig: Expr,[Var(x) or VectVar] ,[Intg(color)]
 doc: Plots a 1 variable or 2 variables expression with superposition.
-see: Plot PlotParam PlotDensity
+see: Plot Plot3D PlotParam PlotDensity
 ex: plotfunc(-2*x+1,x=1..2,color=red)
 ex: plotfunc([-2*x+1,x^2-2],x=-2..2,color=[red,yellow],xstep=0.2)
 ex: plotfunc(x^2-y^2,[x,y],xstep=0.5,ystep=0.3)

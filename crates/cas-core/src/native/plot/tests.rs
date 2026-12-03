@@ -4810,3 +4810,350 @@ fn regression_nesting_interrupted() {
         );
     }
 }
+
+// Surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1, §16): expected grids from
+// giac's answers, crates/cas-core/proto/plot/s3d.out and s3d2.out, and
+// giac's f64 loops replayed in Python.
+
+/// A graphic's surface item.
+fn surface(g: &Expr) -> &Expr {
+    let parts = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    assert_eq!(parts.items.len(), 1);
+    let s = &parts.items[0];
+    assert_eq!(
+        s.head().and_then(Expr::as_symbol),
+        Some(Symbol::GRAPHIC_SURFACE)
+    );
+    assert_eq!(s.args().len(), 5);
+    s
+}
+
+/// A surface's rows: each sample `[x, y, z]` as doubles, `None` for `Null`.
+fn grid(g: &Expr) -> Vec<Vec<Option<[f64; 3]>>> {
+    surface(g).args()[3]
+        .args()
+        .iter()
+        .map(|row| {
+            row.args()
+                .iter()
+                .map(|p| {
+                    if p.as_symbol() == Some(Symbol::NULL) {
+                        return None;
+                    }
+                    let c: Vec<f64> = p.args().iter().map(|c| parts(c).0).collect();
+                    Some([c[0], c[1], c[2]])
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// A grid's shape: rows and the length of each.
+fn shape_of(rows: &[Vec<Option<[f64; 3]>>]) -> (usize, Vec<usize>) {
+    (rows.len(), rows.iter().map(Vec::len).collect())
+}
+
+/// The view's keys, in order.
+fn view_keys(g: &Expr) -> Vec<Option<Symbol>> {
+    graphic(g)
+        .unwrap()
+        .view
+        .iter()
+        .map(|v| v.args()[0].as_symbol())
+        .collect()
+}
+
+/// The range of the view's key `s`.
+fn view_range(g: &Expr, s: Symbol) -> Expr {
+    let parts = graphic(g).unwrap();
+    let v = parts
+        .view
+        .iter()
+        .find(|v| v.args()[0].as_symbol() == Some(s));
+    v.unwrap_or_else(|| panic!("no {s:?} in the view")).args()[1].clone()
+}
+
+/// s3d.cas:2: 3x3 for xstep = ystep = 1 on -1 .. 1, `z = x*y`; the ranges as
+/// given, no holes, word 56, the view `{gl_x, gl_y, gl_z}` (z by the
+/// percentile rule: -1 .. 1 widened 5%).
+#[test]
+fn surface_shape() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+         Equation[XStep, 1], Equation[YStep, 1]]",
+    );
+    let s = surface(&g);
+    assert_eq!(s.args()[0], Expr::from(56));
+    assert_eq!(s.args()[1].as_str(), Some(""));
+    assert_eq!(s.args()[2], read("List[List[-1, 1], List[-1, 1]]"));
+    assert_eq!(s.args()[4], read("List[]"));
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (3, vec![3, 3, 3]));
+    for (i, row) in rows.iter().enumerate() {
+        for (j, p) in row.iter().enumerate() {
+            let [x, y, z] = p.unwrap();
+            #[allow(clippy::cast_precision_loss, reason = "i, j ≤ 2")]
+            let (ex, ey) = (i as f64 - 1.0, j as f64 - 1.0);
+            assert_eq!((x, y), (ex, ey));
+            assert!(close(z, ex * ey), "{z}");
+        }
+    }
+    assert_eq!(
+        view_keys(&g),
+        [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)]
+    );
+    assert_eq!(view_range(&g, Symbol::GL_X), read("Range[-1, 1]"));
+    assert_eq!(view_range(&g, Symbol::GL_Y), read("Range[-1, 1]"));
+    let z = view_range(&g, Symbol::GL_Z);
+    assert!(close(parts(&z.args()[0]).0, -1.1) && close(parts(&z.args()[1]).0, 1.1));
+    // s3d.cas:11-12: color = red is 1, display = filled 1073741824.
+    for (option, word) in [
+        ("Equation[Color, Red]", 1),
+        ("Equation[Display, Filled]", 1_073_741_824),
+    ] {
+        let g = eval(
+            &ctx,
+            &format!(
+                "Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]], Equation[XStep, 1], Equation[YStep, 1], {option}]"
+            ),
+        );
+        assert_eq!(surface(&g).args()[0], Expr::from(word), "{option}");
+    }
+}
+
+/// giac's grids (§14.1): the default 27x27 with `y` accumulated (s3d.cas:9,
+/// -2.77555756156e-16 at the middle), nstep = 9 4x4 (s3d2.cas:12), xstep =
+/// 0.5 and ystep = 1 5 rows of 3 (s3d2.cas:19), the parametric default
+/// 11x11 on 0 .. 1 (s3d.cas:6), `u` accumulated by 0.1.
+#[test]
+fn surface_grids() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]",
+    );
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (27, vec![27; 27]));
+    assert_eq!(rows[0][13].unwrap()[1], -2.775_557_561_562_891_4e-16);
+    assert_eq!(rows[0][26].unwrap()[1], 0.999_999_999_999_999_6);
+    assert_eq!(rows[13][0].unwrap()[0], -2.775_557_561_562_891_4e-16);
+    let g = eval(
+        &ctx,
+        "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], Equation[NStep, 9]]",
+    );
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (4, vec![4; 4]));
+    let ys: Vec<f64> = rows[0].iter().map(|p| p.unwrap()[1]).collect();
+    assert_eq!(
+        ys,
+        [
+            -1.0,
+            -0.333_333_333_333_333_37,
+            0.333_333_333_333_333_26,
+            0.999_999_999_999_999_9
+        ]
+    );
+    let g = eval(
+        &ctx,
+        "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+         Equation[XStep, 0.5], Equation[YStep, 1]]",
+    );
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (5, vec![3; 5]));
+    let xs: Vec<f64> = rows.iter().map(|r| r[0].unwrap()[0]).collect();
+    assert_eq!(xs, [-1.0, -0.5, 0.0, 0.5, 1.0]);
+    // The default ranges: -5 .. 5 (s3d.cas:15, xstep = ystep = 5: 3x3).
+    let g = eval(
+        &ctx,
+        "PlotFunc[Times[x, y], List[x, y], Equation[XStep, 5], Equation[YStep, 5]]",
+    );
+    assert_eq!(shape_of(&grid(&g)), (3, vec![3; 3]));
+    assert_eq!(
+        surface(&g).args()[2],
+        read("List[List[-5, 5], List[-5, 5]]")
+    );
+    let g = eval(
+        &ctx,
+        "Plot3D[List[u, v, Plus[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]",
+    );
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (11, vec![11; 11]));
+    let [u, v, w] = rows[3][10].unwrap();
+    assert_eq!((u, v), (0.300_000_000_000_000_04, 0.999_999_999_999_999_9));
+    assert!(close(w, u + v));
+    assert_eq!(surface(&g).args()[2], read("List[List[0, 1], List[0, 1]]"));
+    // A parametric view takes x and y by the percentile rule.
+    let x = view_range(&g, Symbol::GL_X);
+    assert!(parts(&x.args()[0]).0 < 0.0 && parts(&x.args()[1]).0 > 1.0);
+    // ustep = vstep = 0.5: 3x3 (giac's plotparam, s3d.cas:7).
+    let g = eval(
+        &ctx,
+        "Plot3D[List[u, v, Times[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]], \
+         Equation[UStep, 0.5], Equation[VStep, 0.5]]",
+    );
+    assert_eq!(shape_of(&grid(&g)), (3, vec![3; 3]));
+}
+
+/// The sample rule (§14.3 rule 1): a `z` that is not a finite real is a
+/// hole (s3d2.cas:17-18, s3d.cas:10, where giac keeps `infinity` and `i`).
+#[test]
+fn surface_holes() {
+    let ctx = Context::new();
+    let at = |f: &str| {
+        grid(&eval(
+            &ctx,
+            &format!(
+                "PlotFunc[{f}, List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+                 Equation[XStep, 1], Equation[YStep, 1]]"
+            ),
+        ))
+    };
+    let holes = |rows: &[Vec<Option<[f64; 3]>>]| -> Vec<Vec<bool>> {
+        rows.iter()
+            .map(|r| r.iter().map(Option::is_none).collect())
+            .collect()
+    };
+    let none = vec![false; 3];
+    let all = vec![true; 3];
+    // 1/x + y: the row at x = 0.
+    let rows = at("Plus[Power[x, -1], y]");
+    assert_eq!(holes(&rows), [none.clone(), all.clone(), none.clone()]);
+    assert!(close(rows[0][0].unwrap()[2], -2.0));
+    // ln(x) + y: x < 0 non-real, x = 0 -infinity.
+    let rows = at("Plus[Log[x], y]");
+    assert_eq!(holes(&rows), [all.clone(), all.clone(), none.clone()]);
+    // sqrt(x): x < 0 only.
+    let rows = at("Sqrt[x]");
+    assert_eq!(holes(&rows), [all, none.clone(), none]);
+    assert_eq!(surface(&eval(&ctx, "Plot3D[Sqrt[x], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]], Equation[XStep, 1], Equation[YStep, 1]]")).args()[4], read("List[]"));
+}
+
+/// A list of functions: a list of graphics, words 56 and 57 (s3d.cas:13),
+/// each holding the whole call.
+#[test]
+fn surface_list() {
+    let ctx = Context::new();
+    let input = "PlotFunc[List[Times[x, y], Plus[x, y]], List[Equation[x, Range[-1, 1]], \
+                 Equation[y, Range[-1, 1]]], Equation[XStep, 1], Equation[YStep, 1]]";
+    let found = eval(&ctx, input);
+    assert_eq!(found.head().and_then(Expr::as_symbol), Some(Symbol::LIST));
+    assert_eq!(found.args().len(), 2);
+    for (k, g) in found.args().iter().enumerate() {
+        assert_eq!(graphic(g).unwrap().command.head(), read(input).head());
+        assert_eq!(
+            surface(g).args()[0],
+            Expr::from(56 + i64::try_from(k).unwrap())
+        );
+    }
+    let rows = grid(&found.args()[1]);
+    assert!(close(rows[0][0].unwrap()[2], -2.0));
+}
+
+/// `gl_z` follows `gl_y` in a 3D view and in a 2D one where given (never
+/// the 2D `y` slot); `z = e .. f` after the variables is the 3D `gl_z`;
+/// `z` stays a 2D plot variable.
+#[test]
+fn surface_views() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]], \
+         Equation[XStep, 1], Equation[YStep, 1], Equation[GlZ, Range[-3, 3]]]",
+    );
+    assert_eq!(
+        view_keys(&g),
+        [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)]
+    );
+    assert_eq!(view_range(&g, Symbol::GL_Z), read("Range[-3, 3]"));
+    let g = eval(
+        &ctx,
+        "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+         Equation[XStep, 1], Equation[YStep, 1], Equation[z, Range[-2, 2]]]",
+    );
+    assert_eq!(view_range(&g, Symbol::GL_Z), read("Range[-2, 2]"));
+    let g = eval(&ctx, "PlotFunc[Sin[x], x, Equation[GlZ, Range[-1, 1]]]");
+    assert_eq!(
+        view_keys(&g),
+        [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)]
+    );
+    assert_ne!(view_range(&g, Symbol::GL_Y), read("Range[-1, 1]"));
+    assert_eq!(view_range(&g, Symbol::GL_Z), read("Range[-1, 1]"));
+    assert_eq!(runs(&g, 0).len(), 1);
+    let g = eval(&ctx, "PlotFunc[Sin[z], Equation[z, Range[0, 1]]]");
+    assert_eq!(runs(&g, 0).len(), 1);
+    assert_eq!(view_range(&g, Symbol::GL_X), read("Range[0, 1]"));
+}
+
+/// Refusals: the caps (§16) before sampling, too narrow a window, a space
+/// curve (CAS-738), an empty range.
+#[test]
+fn surface_refusals() {
+    let ctx = Context::new();
+    let many = "too many samples (at most 16384 per surface)";
+    // 1001^2 samples.
+    refused(
+        &ctx,
+        "PlotFunc[Times[x, y], List[x, y], Equation[XStep, 0.01]]",
+        many,
+    );
+    // Three surfaces of 121^2 = 14641: 43923 samples per call.
+    refused(
+        &ctx,
+        "PlotFunc[List[x, y, Times[x, y]], List[Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]], \
+         Equation[XStep, Power[120, -1]]]",
+        many,
+    );
+    refused(
+        &ctx,
+        "Plot3D[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]]]",
+        "space curve",
+    );
+    refused(
+        &ctx,
+        "Plot3D[Times[x, y], Equation[x, Range[1, 1]], y]",
+        "empty range",
+    );
+    // Two ulps of 1 over 10 steps: `x += dx` never moves.
+    refused(
+        &ctx,
+        "Plot3D[Times[x, y], Equation[x, Range[1, Plus[1, Power[2, -51]]]], y, Equation[NStep, 100]]",
+        "too narrow for the step",
+    );
+}
+
+/// The interrupt's error, never a partial surface.
+#[test]
+fn surface_interrupted() {
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    let e = read("Plot3D[Times[x, y], x, y]");
+    assert_eq!(ctx.eval(&e), Err(EvalError::Interrupted));
+    interrupt.reset();
+    assert!(graphic(&ctx.eval(&e).unwrap()).is_some());
+}
+
+/// C0118: plot3d nested 30 deep is refused at each level, under 2 s; at
+/// depth 1 a held plot head in `f` still answers.
+#[test]
+fn surface_nesting() {
+    let mut text = String::from("x");
+    for _ in 0..30 {
+        text = format!("Plot3D[{text}]");
+    }
+    let ctx = Context::new();
+    let e = read(&text);
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(found.unwrap().head(), e.head());
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let g = eval(
+        &ctx,
+        "Plot3D[Plot3D[], x, y, Equation[XStep, 1], Equation[YStep, 1]]",
+    );
+    assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+}

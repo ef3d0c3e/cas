@@ -4,7 +4,8 @@
 //! `plot/stats.rs`: `histogram`, `bar_plot`, `pie`; and (CAS-735)
 //! `plot/series.rs`: `boxwhisker`, `scatterplot`, `polygonplot`,
 //! `polygonscatterplot`, `batons`, `plotcdf`; and (CAS-736)
-//! `plot/fits.rs`: the six giac regression plots.
+//! `plot/fits.rs`: the six giac regression plots. Surfaces (CAS-737) are
+//! `plot/surface.rs`: `plot3d` and `plotfunc` of two variables.
 //!
 //! The object: `command` is the call with its arguments evaluated once,
 //! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
@@ -122,6 +123,7 @@ mod param;
 mod proba;
 mod series;
 mod stats;
+mod surface;
 #[cfg(test)]
 mod tests;
 mod wav;
@@ -148,6 +150,7 @@ pub(super) use series::{
     batons, box_whisker, plot_cdf, polygon_plot, polygon_scatter_plot, scatter_plot,
 };
 pub(super) use stats::{bar_plot, histogram, pie};
+pub(super) use surface::plot3d;
 pub(super) use wav::{plot_spectrum, plot_wav};
 
 type Native = Result<Option<Expr>, EvalError>;
@@ -399,7 +402,11 @@ fn variable(e: &Expr) -> bool {
 }
 
 /// `Plot[…]` and `PlotFunc[…]`: the curve of each `f`, samples `x + i*f(x)`.
+/// `f` then a list of two variables or ranges is a surface ([`surface`]).
 pub(super) fn plot(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    if surface::wanted(e) {
+        return surface::plotfunc(ev, e);
+    }
     draw(ev, e, false)
 }
 
@@ -409,7 +416,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 41] = [
+const HEADS: [Symbol; 42] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -451,6 +458,7 @@ const HEADS: [Symbol; 41] = [
     Symbol::POWER_REGRESSION_PLOT,
     Symbol::POLYNOMIAL_REGRESSION_PLOT,
     Symbol::LOGISTIC_REGRESSION_PLOT,
+    Symbol::PLOT3D,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.
@@ -868,7 +876,12 @@ fn enclose(
         (Part::Im, Some(z)) => Expr::from(z.im().clone()),
         _ => y,
     };
-    Ok(match y.view() {
+    Ok(classify(&y))
+}
+
+/// What the value `y` of an enclosure tells.
+fn classify(y: &Expr) -> Enclosure {
+    match y.view() {
         View::Int(_) | View::Integer(_) | View::Rational(_) => {
             y.to_rational().map_or(Enclosure::Unknown, |q| {
                 let (lo, hi) = bounds(&Ball::from_rational(&q, 53));
@@ -889,9 +902,9 @@ fn enclose(
         _ if y.head().and_then(Expr::as_symbol) == Some(Symbol::DIRECTED_INFINITY) => {
             Enclosure::Unbounded
         }
-        _ if jumps(&y) => Enclosure::Jump,
+        _ if jumps(y) => Enclosure::Jump,
         _ => Enclosure::Unknown,
-    })
+    }
 }
 
 /// A real ball's bounds as doubles.

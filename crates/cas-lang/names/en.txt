@@ -1063,6 +1063,9 @@ LogarithmicRegressionPlot: logarithmic_regression_plot
 PowerRegressionPlot: power_regression_plot
 PolynomialRegressionPlot: polynomial_regression_plot
 LogisticRegressionPlot: logistic_regression_plot
+# Surfaces (CAS-737), Xcas's (`graphe3d`, French, not built: R112).
+Plot3D: plot3d
+GlZ: gl_z
 Axes: axes
 # Plot options (CAS-723), Xcas's: attribute words and option keys.
 Black: black
@@ -1238,4 +1241,4 @@ Decimal
 # A graphic and its primitives (CAS-721): a graphic prints as its command, so
 # none is ever printed (CAS-DOC-63 §1, §4).
 Graphic GraphicCurve GraphicPoint GraphicSegment GraphicLine GraphicVector GraphicPolygon
-GraphicText GraphicCells GraphicArc
+GraphicText GraphicCells GraphicArc GraphicSurface

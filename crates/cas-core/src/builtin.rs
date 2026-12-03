@@ -258,6 +258,10 @@ builtins! {
     POWER_REGRESSION_PLOT = "PowerRegressionPlot" [PROTECTED];
     POLYNOMIAL_REGRESSION_PLOT = "PolynomialRegressionPlot" [PROTECTED];
     LOGISTIC_REGRESSION_PLOT = "LogisticRegressionPlot" [PROTECTED];
+    // Surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1).
+    GRAPHIC_SURFACE = "GraphicSurface" [PROTECTED];
+    PLOT3D = "Plot3D" [PROTECTED];
+    GL_Z = "GlZ" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.
