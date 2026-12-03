@@ -1162,6 +1162,10 @@ Axis: axis
 Ox2dUnitVector: Ox_2d_unit_vector
 Oy2dUnitVector: Oy_2d_unit_vector
 Frame2d: frame_2d
+Frame3d: frame_3d
+Ox3dUnitVector: Ox_3d_unit_vector
+Oy3dUnitVector: Oy_3d_unit_vector
+Oz3dUnitVector: Oz_3d_unit_vector
 # HP Prime's least squares and decompositions in giac (CAS-623).
 LeastSquares: LSQ lsq
 LQDecomposition: LQ
@@ -1241,4 +1245,5 @@ Decimal
 # A graphic and its primitives (CAS-721): a graphic prints as its command, so
 # none is ever printed (CAS-DOC-63 §1, §4).
 Graphic GraphicCurve GraphicPoint GraphicSegment GraphicLine GraphicVector GraphicPolygon
-GraphicText GraphicCells GraphicArc GraphicSurface
+GraphicText GraphicCells GraphicArc GraphicSurface GraphicCurve3D GraphicSegment3D
+GraphicVector3D

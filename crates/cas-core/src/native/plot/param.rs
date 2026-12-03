@@ -10,9 +10,26 @@
 //! d` or `gl_y = c .. d` and `gl_x = a .. b` (the view), and giac's display
 //! and view options ([`super::options`], CAS-723; `xstep` accepted and
 //! ignored, as giac). Refused, the call left with a warning: an empty or
-//! reversed range, a list of lists or of three (giac answers `[]`), a second parameter
+//! reversed range, a list of lists or of four (giac answers `[]`), a second parameter
 //! (a surface), `nstep` not a positive integer, a step below the range
 //! ends' ulp, more than 10000 steps.
+//!
+//! Space curves (CAS-738, CAS-DOC-63 §13.2, §14.2): `[x(t), y(t), z(t)]`
+//! with one parameter (or none: `t`, `-6 .. 6`) is one `GraphicCurve3D[56,
+//! "", runs]`, a sample `{x, y, z}` of machine balls, under a 3D view
+//! `{gl_x, gl_y, gl_z, …}` ([`options::Options::view_3d`]). The same
+//! sampling with a third coordinate: giac's loop under `tstep` or `nstep`
+//! (`nstep = n`: `tstep = (b - a)/n`, as 2D; giac's `int(sqrt n)` is a
+//! class-6 departure), else adaptive, the bend measured in space, each
+//! coordinate over its side of the view. A sample is kept when all three are
+//! finite reals; the run breaks after a sample where any coordinate's
+//! enclosure breaks (2D's rule and budget per coordinate, `z` against
+//! `gl_z`'s height). The view: `gl_x`, `gl_y`, `gl_z` as given, else the
+//! percentile rule per coordinate. `y = c .. d` stays 2D's: a second range
+//! is refused. plot3d's `[x, y, z]` with one parameter draws the same curve
+//! ([`space_curve`]), by default giac's `tstep = 0.1` (`gnuplot_tstep`).
+//! `[x, y, z]` followed by `[u = a .. b, v = c .. d]` or `[u, v]` is a
+//! parametric surface ([`surface::plotparam`]).
 //!
 //! Uniform sampling is giac's (plot.cc:8986-8990), in `f64`: under `tstep =
 //! h`, `n = int((b - a)/h + .5)`; under `nstep = n`, `h = (b - a)/n`; then
@@ -54,6 +71,7 @@
 use cas_num::ball::{Ball, ComplexBall, Float};
 
 use super::options::{self, ends};
+use super::surface;
 use super::{
     COLOUR, ENCLOSURES_PER_SAMPLE, ENCLOSURES_SPARE, LEVELS, MAX_ADAPTIVE, MAX_SAMPLES, MAX_STEPS,
     Native, Part, Point, START, Steps, TOO_MANY, Window, approximation, at, check_interrupt,
@@ -68,6 +86,7 @@ use crate::symbol::Symbol;
 const BAD: &str = "plot: invalid argument";
 const NESTED: &str = "plot: a plot inside a plot";
 const SURFACE: &str = "plot: a parametric surface is not supported";
+const SURFACE_3D: &str = "plot: a parametric surface takes its parameters as [u, v]";
 const TSTEP: &str = "plot: tstep should be a nonzero real";
 
 /// The curve of a parametric call.
@@ -76,21 +95,41 @@ enum Curve {
     Pair(Expr, Expr),
     /// `z(t)`.
     Complex(Expr),
+    /// `[x(t), y(t), z(t)]`, a space curve (CAS-738).
+    Space(Expr, Expr, Expr),
 }
 
-/// One sample: `t` and `(x, y)` when kept.
+impl Curve {
+    /// The coordinates of a sample: 2, or 3 for a space curve.
+    fn dims(&self) -> usize {
+        match self {
+            Self::Pair(..) | Self::Complex(_) => 2,
+            Self::Space(..) => 3,
+        }
+    }
+
+    /// Each coordinate's function and the value its breaks read.
+    fn parts(&self) -> Vec<(&Expr, Part)> {
+        match self {
+            Self::Pair(x, y) => vec![(x, Part::Real), (y, Part::Real)],
+            Self::Complex(z) => vec![(z, Part::Re), (z, Part::Im)],
+            Self::Space(x, y, z) => vec![(x, Part::Real), (y, Part::Real), (z, Part::Real)],
+        }
+    }
+}
+
+/// One sample: `t` and its coordinates (`x, y` or `x, y, z`) when kept.
 #[derive(Clone, Debug)]
 struct Sample {
     t: f64,
-    xy: Option<(Ball, Ball)>,
+    p: Option<Vec<Ball>>,
 }
 
 impl Sample {
-    /// `(x, y)` as doubles, when finite.
-    fn xy64(&self) -> Option<(f64, f64)> {
-        let (x, y) = self.xy.as_ref()?;
-        let (x, y) = (x.mid().to_f64(), y.mid().to_f64());
-        (x.is_finite() && y.is_finite()).then_some((x, y))
+    /// The coordinates as doubles, when finite.
+    fn p64(&self) -> Option<Vec<f64>> {
+        let p: Vec<f64> = self.p.as_ref()?.iter().map(|c| c.mid().to_f64()).collect();
+        p.iter().all(|c| c.is_finite()).then_some(p)
     }
 }
 
@@ -105,9 +144,16 @@ struct Options {
     given: options::Options,
 }
 
-/// The arguments after the curve (`o` read out of them already), or the
-/// reason to refuse them.
-fn options(ev: &Eval<'_>, rest: &[Expr], o: options::Options) -> Result<Options, &'static str> {
+/// The arguments after the curve (`o` read out of them already; `space`
+/// for a space curve, which takes no `y = c .. d`), or the reason to refuse
+/// them.
+fn options(
+    ev: &Eval<'_>,
+    rest: &[Expr],
+    o: options::Options,
+    space: bool,
+) -> Result<Options, &'static str> {
+    let surface = if space { SURFACE_3D } else { SURFACE };
     let mut var: Option<Expr> = None;
     let mut win: Option<Window> = None;
     let steps = o.steps(ev, Symbol::T_STEP, TSTEP)?;
@@ -122,19 +168,20 @@ fn options(ev: &Eval<'_>, rest: &[Expr], o: options::Options) -> Result<Options,
                 if var.is_none() {
                     var = Some(lhs.clone());
                     win = Some(w);
-                } else if y.is_none() && lhs.as_symbol().is_some_and(|s| s.name() == "y") {
+                } else if !space && y.is_none() && lhs.as_symbol().is_some_and(|s| s.name() == "y")
+                {
                     y = Some(w);
                 } else {
-                    return Err(SURFACE);
+                    return Err(surface);
                 }
             } else {
                 return Err(BAD);
             }
         } else if is_list(a) {
-            return Err(SURFACE);
+            return Err(surface);
         } else if variable(a) {
             if var.is_some() {
-                return Err(SURFACE);
+                return Err(surface);
             }
             var = Some(a.clone());
             // `t, a, b`.
@@ -205,30 +252,47 @@ fn uniform(lo: f64, hi: f64, steps: Steps) -> Result<Vec<f64>, &'static str> {
 
 /// The curve at `t`.
 fn point(ev: &mut Eval<'_>, curve: &Curve, var: &Expr, t: f64) -> Result<Sample, EvalError> {
-    let xy = match curve {
-        Curve::Pair(x, y) => match sample(ev, x, var, t)? {
-            Some(a) => sample(ev, y, var, t)?.map(|b| (a, b)),
-            None => None,
-        },
-        Curve::Complex(z) => {
-            finite_complex(&evaluate(ev, z, var, at(t))?).map(|z| (z.re().clone(), z.im().clone()))
-        }
+    let p = match curve {
+        Curve::Pair(x, y) => coordinates(ev, &[x, y], var, t)?,
+        Curve::Complex(z) => finite_complex(&evaluate(ev, z, var, at(t))?)
+            .map(|z| vec![z.re().clone(), z.im().clone()]),
+        Curve::Space(x, y, z) => coordinates(ev, &[x, y, z], var, t)?,
     };
-    Ok(Sample { t, xy })
+    Ok(Sample { t, p })
 }
 
-/// One coordinate of the samples (`x` when `first`) as the function plots'
-/// points over `t`.
-fn coordinate(samples: &[Sample], first: bool) -> Vec<Point> {
+/// The real coordinates `fs` at `t`, in order, `None` from the first that
+/// is not a finite real (the later ones not evaluated).
+fn coordinates(
+    ev: &mut Eval<'_>,
+    fs: &[&Expr],
+    var: &Expr,
+    t: f64,
+) -> Result<Option<Vec<Ball>>, EvalError> {
+    let mut p = Vec::with_capacity(fs.len());
+    for f in fs {
+        match sample(ev, f, var, t)? {
+            Some(c) => p.push(c),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(p))
+}
+
+/// Coordinate `k` of the samples as the function plots' points over `t`.
+fn coordinate(samples: &[Sample], k: usize) -> Vec<Point> {
     samples
         .iter()
         .map(|s| Point {
             x: s.t,
-            y: s.xy
-                .as_ref()
-                .map(|(x, y)| if first { x.clone() } else { y.clone() }),
+            y: s.p.as_ref().map(|p| p[k].clone()),
         })
         .collect()
+}
+
+/// The given windows of the view's sides, `gl_x`, `gl_y`, `gl_z`.
+fn given_sides(o: &Options) -> [Option<&Window>; 3] {
+    [o.gl_x.as_ref(), o.gl_y.as_ref(), o.given.gl_z.as_ref()]
 }
 
 /// A side of the view: the given window, else the percentile rule (§2.4).
@@ -237,7 +301,8 @@ fn side(given: Option<&Window>, points: &[Point]) -> (f64, f64) {
 }
 
 /// An adaptive curve (§2.2): 101 samples, then at most 6 levels of
-/// bisection by the bend test in the plane, at most 2001 samples.
+/// bisection by the bend test in the plane (in space for a space curve, each
+/// coordinate over its side of the view), at most 2001 samples.
 fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>, EvalError> {
     let (lo, hi) = (o.range.lo, o.range.hi);
     let cap = MAX_ADAPTIVE;
@@ -251,9 +316,13 @@ fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>
         };
         pts.push(point(ev, curve, &o.var, t)?);
     }
-    let (xlo, xhi) = side(o.gl_x.as_ref(), &coordinate(&pts, true));
-    let (ylo, yhi) = side(o.gl_y.as_ref(), &coordinate(&pts, false));
-    let (width, height) = (xhi - xlo, yhi - ylo);
+    let given = given_sides(o);
+    let sides: Vec<f64> = (0..curve.dims())
+        .map(|k| {
+            let (lo, hi) = side(given[k], &coordinate(&pts, k));
+            hi - lo
+        })
+        .collect();
     let cos_bend = 10.0_f64.to_radians().cos();
     // Whether the interval after each sample is tested at this level.
     let mut active = vec![true; pts.len() - 1];
@@ -270,17 +339,27 @@ fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>
             };
             let m = a.t + (b.t - a.t) / 2.0;
             let room = pts.len() - (i + 1) + next.len() < cap;
-            if !active[i] || !room || m <= a.t || m >= b.t || (a.xy.is_none() && b.xy.is_none()) {
+            if !active[i] || !room || m <= a.t || m >= b.t || (a.p.is_none() && b.p.is_none()) {
                 next_active.push(false);
                 continue;
             }
             let mid = point(ev, curve, &o.var, m)?;
-            let split = match (a.xy64(), mid.xy64(), b.xy64()) {
-                _ if a.xy.is_some() != b.xy.is_some() || mid.xy.is_none() => true,
+            let split = match (a.p64(), mid.p64(), b.p64()) {
+                _ if a.p.is_some() != b.p.is_some() || mid.p.is_none() => true,
                 (Some(pa), Some(pm), Some(pb)) => {
-                    let u = ((pm.0 - pa.0) / width, (pm.1 - pa.1) / height);
-                    let v = ((pb.0 - pm.0) / width, (pb.1 - pm.1) / height);
-                    let cos = (u.0 * v.0 + u.1 * v.1) / (u.0.hypot(u.1) * v.0.hypot(v.1));
+                    let step = |p: &[f64], q: &[f64]| -> Vec<f64> {
+                        sides
+                            .iter()
+                            .enumerate()
+                            .map(|(k, s)| (q[k] - p[k]) / s)
+                            .collect()
+                    };
+                    let (u, v) = (step(&pa, &pm), step(&pm, &pb));
+                    // In the plane `u.0 * v.0 + u.1 * v.1` over `hypot`s, as 2.6.
+                    let dot = u.iter().zip(&v).map(|(a, b)| a * b).reduce(|s, x| s + x);
+                    let norm = |w: &[f64]| w.iter().copied().reduce(f64::hypot);
+                    let cos =
+                        dot.unwrap_or(0.0) / (norm(&u).unwrap_or(0.0) * norm(&v).unwrap_or(0.0));
                     cos < cos_bend
                 }
                 _ => false,
@@ -299,17 +378,22 @@ fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>
 }
 
 /// `Graphic[e, {gl_x = …, gl_y = …, settings…}, {GraphicCurve[attr,
-/// legend, runs]}]`, `attr` 56 by default.
+/// legend, runs]}]`, `attr` 56 by default; with `z`, a space curve's
+/// `GraphicCurve3D` under a 3D view.
 fn graphic(
     e: &Expr,
     o: &options::Options,
     x: (Expr, Expr),
     y: (Expr, Expr),
+    z: Option<(Expr, Expr)>,
     runs: Vec<Expr>,
 ) -> Expr {
-    let view = o.view(x, y, &[]);
+    let (view, head) = match z {
+        Some(z) => (o.view_3d(x, y, z, &[]), Symbol::GRAPHIC_CURVE_3D),
+        None => (o.view(x, y, &[]), Symbol::GRAPHIC_CURVE),
+    };
     let curve = Expr::call(
-        Symbol::GRAPHIC_CURVE,
+        head,
         [
             Expr::from(o.attr(0, COLOUR)),
             Expr::string(o.legend(0)),
@@ -336,36 +420,44 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, curve: &Curve, o: &Options) -> Native {
         }
         None => adaptive(ev, curve, o)?,
     };
-    let (xs, ys) = (coordinate(&samples, true), coordinate(&samples, false));
-    let (xv, yv) = (side(o.gl_x.as_ref(), &xs), side(o.gl_y.as_ref(), &ys));
-    let (fx, fy, px, py) = match curve {
-        Curve::Pair(x, y) => (x, y, Part::Real, Part::Real),
-        Curve::Complex(z) => (z, z, Part::Re, Part::Im),
-    };
-    // The enclosures: 4 per sample on average, and 64 more, per coordinate.
-    let mut budget = ENCLOSURES_PER_SAMPLE * samples.len() + ENCLOSURES_SPARE;
-    let sx = splits(ev, fx, &o.var, &xs, xv.1 - xv.0, &mut budget, px)?;
-    let mut budget = ENCLOSURES_PER_SAMPLE * samples.len() + ENCLOSURES_SPARE;
-    let sy = splits(ev, fy, &o.var, &ys, yv.1 - yv.0, &mut budget, py)?;
+    let given = given_sides(o);
+    let parts = curve.parts();
+    let mut views = Vec::with_capacity(parts.len());
+    let mut breaks = Vec::with_capacity(parts.len());
+    for (k, (f, part)) in parts.into_iter().enumerate() {
+        let points = coordinate(&samples, k);
+        let view = side(given[k], &points);
+        // The enclosures: 4 per sample on average, and 64 more, per coordinate.
+        let mut budget = ENCLOSURES_PER_SAMPLE * samples.len() + ENCLOSURES_SPARE;
+        let height = view.1 - view.0;
+        breaks.push(splits(ev, f, &o.var, &points, height, &mut budget, part)?);
+        views.push(view);
+    }
+    let space = matches!(curve, Curve::Space(..));
     let mut runs = Vec::new();
     let mut run = Vec::new();
     for (i, s) in samples.iter().enumerate() {
-        let Some((x, y)) = &s.xy else {
+        let Some(p) = &s.p else {
             if !run.is_empty() {
                 runs.push(list(std::mem::take(&mut run)));
             }
             continue;
         };
-        run.push(Expr::from(ComplexBall::new(x.clone(), y.clone())));
-        if sx[i] || sy[i] {
+        run.push(if space {
+            list(p.iter().cloned().map(Expr::from).collect())
+        } else {
+            Expr::from(ComplexBall::new(p[0].clone(), p[1].clone()))
+        });
+        if breaks.iter().any(|b| b[i]) {
             runs.push(list(std::mem::take(&mut run)));
         }
     }
     if !run.is_empty() {
         runs.push(list(run));
     }
-    let (x, y) = (ends(o.gl_x.as_ref(), xv), ends(o.gl_y.as_ref(), yv));
-    Ok(Some(graphic(e, &o.given, x, y, runs)))
+    let (x, y) = (ends(given[0], views[0]), ends(given[1], views[1]));
+    let z = space.then(|| ends(given[2], views[2]));
+    Ok(Some(graphic(e, &o.given, x, y, z, runs)))
 }
 
 /// `PlotParam[[x, y] or z, …]`: the curve of `x(t) + i*y(t)` or `z(t)`.
@@ -383,15 +475,63 @@ pub(in crate::native) fn plot_param(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let curve = if is_list(f) {
         match f.args() {
             [x, y] if !is_list(x) && !is_list(y) => Curve::Pair(x.clone(), y.clone()),
-            _ => return refuse(ev, e, "plot: a parametric curve is [x(t), y(t)] or z(t)"),
+            [x, y, z] if !is_list(x) && !is_list(y) && !is_list(z) => {
+                // `[u = a .. b, v = c .. d]` or `[u, v]`: a surface (§14.1).
+                if let [vars, rest @ ..] = rest
+                    && surface::wanted_parameters(vars)
+                {
+                    return surface::plotparam(ev, e, f, vars, rest, &given);
+                }
+                Curve::Space(x.clone(), y.clone(), z.clone())
+            }
+            _ => {
+                return refuse(
+                    ev,
+                    e,
+                    "plot: a parametric curve is [x(t), y(t)], [x(t), y(t), z(t)] or z(t)",
+                );
+            }
         }
     } else {
         Curve::Complex(f.clone())
     };
-    match options(ev, rest, given) {
+    let space = matches!(curve, Curve::Space(..));
+    match options(ev, rest, given, space) {
         Ok(o) => draw(ev, e, &curve, &o),
         Err(why) => refuse(ev, e, why),
     }
+}
+
+/// plot3d's space curve `[x, y, z]` over `var` (§14.2), its range `range`
+/// (default `-6 .. 6`), giac's `tstep = 0.1` without steps (`gnuplot_tstep`).
+pub(super) fn space_curve(
+    ev: &mut Eval<'_>,
+    e: &Expr,
+    f: &Expr,
+    (var, range): (Expr, Option<Window>),
+    given: options::Options,
+) -> Native {
+    let [x, y, z] = f.args() else {
+        return refuse(ev, e, BAD);
+    };
+    let steps = match given.steps(ev, Symbol::T_STEP, TSTEP) {
+        Ok(s) => s.unwrap_or(Steps::X(0.1)),
+        Err(why) => return refuse(ev, e, why),
+    };
+    let o = Options {
+        var,
+        range: range.unwrap_or_else(|| Window {
+            given: (Expr::from(-6), Expr::from(6)),
+            lo: -6.0,
+            hi: 6.0,
+        }),
+        steps: Some(steps),
+        gl_x: given.gl_x.clone(),
+        gl_y: given.gl_y.clone(),
+        given,
+    };
+    let curve = Curve::Space(x.clone(), y.clone(), z.clone());
+    draw(ev, e, &curve, &o)
 }
 
 /// `PlotPolar[r, …]`: the curve of `r(t)*exp(i*t)`.
@@ -409,7 +549,7 @@ pub(in crate::native) fn plot_polar(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if is_list(r) {
         return refuse(ev, e, BAD);
     }
-    let o = match options(ev, rest, given) {
+    let o = match options(ev, rest, given, false) {
         Ok(o) => o,
         Err(why) => return refuse(ev, e, why),
     };
@@ -612,6 +752,7 @@ pub(in crate::native) fn plot_list(ev: &mut Eval<'_>, e: &Expr) -> Native {
         &given,
         ends(given.gl_x.as_ref(), xv),
         ends(given.gl_y.as_ref(), yv),
+        None,
         vec![list(run)],
     )))
 }

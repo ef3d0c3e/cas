@@ -2,7 +2,7 @@ use super::{OVERLAY, Source, docs, kept, records};
 use crate::names::{Names, Target};
 
 /// The examples hidden at load, pinned from CI's first run (CI 46158840992).
-const HIDDEN: usize = 144; // was 143 before 2.7 T2 (CAS-734): histogram's aide example `histogram(binomial,10,.5)` (leading point); was 142 before 2.6 T8 (CAS-726): plotproba's aide example with `:;` (unparsed); was 141 before 2.6 T6 (CAS-724), 135 before T5 (CAS-723)
+const HIDDEN: usize = 147; // was 144 before 2.7 T6 (CAS-738): the three 3D unit vectors' aide examples `legende(point(…),"i",vert),Ox_3d_unit_vector()` (a top-level comma, a parse error); was 143 before 2.7 T2 (CAS-734): histogram's aide example `histogram(binomial,10,.5)` (leading point); was 142 before 2.6 T8 (CAS-726): plotproba's aide example with `:;` (unparsed); was 141 before 2.6 T6 (CAS-724), 135 before T5 (CAS-723)
 
 /// The first 20 hidden examples, in the order of the files.
 const FIRST_HIDDEN: [&str; 20] = [

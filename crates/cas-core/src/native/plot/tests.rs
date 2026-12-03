@@ -583,7 +583,12 @@ fn param_refusals() {
             "PlotParam[List[List[t, t], List[t, t]]]",
             "a parametric curve",
         ),
-        ("PlotParam[List[t, t, t]]", "a parametric curve"),
+        ("PlotParam[List[t, t, t, t]]", "a parametric curve"),
+        // A space curve takes no `y = c .. d`, a second range is no surface.
+        (
+            "PlotParam[List[t, t, t], Equation[t, Range[0, 1]], Equation[y, Range[0, 1]]]",
+            "parameters as [u, v]",
+        ),
         ("PlotParam[t, Equation[t, Range[1, 0]]]", "empty range"),
         (
             "PlotParam[Plus[u, v], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]",
@@ -5086,8 +5091,8 @@ fn surface_views() {
     assert_eq!(view_range(&g, Symbol::GL_X), read("Range[0, 1]"));
 }
 
-/// Refusals: the caps (§16) before sampling, too narrow a window, a space
-/// curve (CAS-738), an empty range.
+/// Refusals: the caps (§16) before sampling, too narrow a window, an empty
+/// range.
 #[test]
 fn surface_refusals() {
     let ctx = Context::new();
@@ -5104,11 +5109,6 @@ fn surface_refusals() {
         "PlotFunc[List[x, y, Times[x, y]], List[Equation[x, Range[0, 1]], Equation[y, Range[0, 1]]], \
          Equation[XStep, Power[120, -1]]]",
         many,
-    );
-    refused(
-        &ctx,
-        "Plot3D[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]]]",
-        "space curve",
     );
     refused(
         &ctx,
@@ -5322,4 +5322,197 @@ fn surface_cells_pass() {
         assert_eq!(across.holes(&mut ev, &mut budget), Ok(want), "{spend}");
         assert_eq!(budget, 0, "{spend}");
     }
+}
+
+// Space curves, plotparam's surfaces and the 3D frame (CAS-738, CAS-DOC-63
+// §13.2, §14.1, §14.2): giac's answers, crates/cas-core/proto/plot/s3d2.out,
+// and giac's f64 loops replayed in Python.
+
+/// A space curve's runs, each sample `[x, y, z]` as doubles.
+fn runs_3d(g: &Expr) -> Vec<Vec<[f64; 3]>> {
+    let parts_of = graphic(g).unwrap_or_else(|| panic!("not a graphic: {g:?}"));
+    assert_eq!(parts_of.items.len(), 1);
+    let curve = &parts_of.items[0];
+    assert_eq!(
+        curve.head().and_then(Expr::as_symbol),
+        Some(Symbol::GRAPHIC_CURVE_3D)
+    );
+    curve.args()[2]
+        .args()
+        .iter()
+        .map(|run| {
+            run.args()
+                .iter()
+                .map(|p| {
+                    let c: Vec<f64> = p.args().iter().map(|c| parts(c).0).collect();
+                    [c[0], c[1], c[2]]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// plotparam's space curve under giac's loop (§14.2): `tstep = 1/4` and
+/// `nstep = 4` give 5 samples over `0 .. 1`; word 56, legend `""`, the view
+/// `{gl_x, gl_y, gl_z}`, a given `gl_z` kept, `color = red` 1.
+#[test]
+fn space_curve_uniform() {
+    let ctx = Context::new();
+    for step in ["Equation[TStep, Power[4, -1]]", "Equation[NStep, 4]"] {
+        let g = eval(
+            &ctx,
+            &format!("PlotParam[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]], {step}]"),
+        );
+        let r = runs_3d(&g);
+        assert_eq!(r.len(), 1, "{step}");
+        let ts: Vec<f64> = r[0].iter().map(|p| p[2]).collect();
+        assert_eq!(ts, [0.0, 0.25, 0.5, 0.75, 1.0], "{step}");
+        for [x, y, t] in &r[0] {
+            assert!(close(*x, t.cos()) && close(*y, t.sin()), "{step}");
+        }
+        let curve = &graphic(&g).unwrap().items[0];
+        assert_eq!(curve.args()[0], Expr::from(56));
+        assert_eq!(curve.args()[1].as_str(), Some(""));
+        assert_eq!(
+            view_keys(&g),
+            [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)]
+        );
+    }
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, t, t], Equation[t, Range[0, 1]], Equation[NStep, 4], \
+         Equation[GlZ, Range[-3, 3]], Equation[Color, Red]]",
+    );
+    assert_eq!(view_range(&g, Symbol::GL_Z), read("Range[-3, 3]"));
+    assert_eq!(graphic(&g).unwrap().items[0].args()[0], Expr::from(1));
+}
+
+/// Breaks and drops (§14.2): `[t, t, 1/t]` under `tstep = 0.3` over `-1 ..
+/// 1` splits between -0.1 and 0.2 on `z`; `[t, t, sqrt(t)]` drops `t < 0`.
+#[test]
+fn space_curve_breaks() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, t, Power[t, -1]], Equation[t, Range[-1, 1]], \
+         Equation[TStep, Times[3, Power[10, -1]]]]",
+    );
+    let r = runs_3d(&g);
+    assert_eq!(r.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4], "{r:?}");
+    assert!(close(r[0][3][0], -0.1) && close(r[1][0][2], 5.0), "{r:?}");
+    let g = eval(
+        &ctx,
+        "PlotParam[List[t, t, Sqrt[t]], Equation[t, Range[-1, 1]], Equation[NStep, 4]]",
+    );
+    let r = runs_3d(&g);
+    let ts: Vec<Vec<f64>> = r
+        .iter()
+        .map(|run| run.iter().map(|p| p[0]).collect())
+        .collect();
+    assert_eq!(ts, [vec![0.0, 0.5, 1.0]]);
+}
+
+/// Without steps, plotparam's space curve is adaptive (one run of 101 to
+/// 2001 samples; `t` and `-6 .. 6` by default), plot3d's takes giac's
+/// `tstep = 0.1` (11 samples over `0 .. 1`, the last accumulated).
+#[test]
+fn space_curve_defaults() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotParam[List[Cos[t], Sin[t], t]]");
+    let r = runs_3d(&g);
+    assert_eq!(r.len(), 1);
+    assert!((101..=2001).contains(&r[0].len()), "{}", r[0].len());
+    assert_eq!(r[0][0][2], -6.0);
+    let g = eval(&ctx, "PlotParam[List[t, t, t]]");
+    assert_eq!(runs_3d(&g)[0].len(), 101);
+    let g = eval(
+        &ctx,
+        "Plot3D[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]]]",
+    );
+    let r = runs_3d(&g);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].len(), 11);
+    assert_eq!(r[0][10][2], 0.999_999_999_999_999_9);
+    let g = eval(
+        &ctx,
+        "Plot3D[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]], Equation[TStep, Power[4, -1]]]",
+    );
+    assert_eq!(runs_3d(&g)[0].len(), 5);
+}
+
+/// plotparam's surfaces (§14.1): `[u = a .. b, v = c .. d]` or `[u, v]`,
+/// default steps `(b - a)/sqrt(401)`: 21x21, the last `v` on `0 .. 1`
+/// 0.998752338878 (stats2.cas:21); `ustep = vstep = 1/2` 3x3; `[u, v]` on
+/// the default `-6 .. 6`.
+#[test]
+fn plotparam_surfaces() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PlotParam[List[u, v, Plus[u, v]], List[Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]]",
+    );
+    let rows = grid(&g);
+    assert_eq!(shape_of(&rows), (21, vec![21; 21]));
+    assert_eq!(rows[0][20].unwrap()[1], 0.998_752_338_877_844_3);
+    assert_eq!(surface(&g).args()[2], read("List[List[0, 1], List[0, 1]]"));
+    let g = eval(
+        &ctx,
+        "PlotParam[List[u, v, Times[u, v]], List[Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]], \
+         Equation[UStep, Power[2, -1]], Equation[VStep, Power[2, -1]]]",
+    );
+    assert_eq!(shape_of(&grid(&g)), (3, vec![3; 3]));
+    let g = eval(&ctx, "PlotParam[List[u, v, Times[u, v]], List[u, v]]");
+    assert_eq!(shape_of(&grid(&g)), (21, vec![21; 21]));
+    assert_eq!(
+        surface(&g).args()[2],
+        read("List[List[-6, 6], List[-6, 6]]")
+    );
+}
+
+/// `frame_3d` and the 3D unit vectors (s3d2.out:1-4): per axis a segment
+/// (56) and a vector (131073, 131074, 131076; "x", "y", "z") from the
+/// origin to the unit point; one vector (56, "") each; the view -0.1 .. 1.1
+/// on every axis; options read, arguments refused.
+#[test]
+fn frame_3d() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "Frame3d[]");
+    let expected = read(
+        "List[GraphicSegment3D[56, \"\", List[0, 0, 0], List[1, 0, 0]], \
+         GraphicVector3D[131073, \"x\", List[0, 0, 0], List[1, 0, 0]], \
+         GraphicSegment3D[56, \"\", List[0, 0, 0], List[0, 1, 0]], \
+         GraphicVector3D[131074, \"y\", List[0, 0, 0], List[0, 1, 0]], \
+         GraphicSegment3D[56, \"\", List[0, 0, 0], List[0, 0, 1]], \
+         GraphicVector3D[131076, \"z\", List[0, 0, 0], List[0, 0, 1]]]",
+    );
+    assert_eq!(graphic(&g).unwrap().items, expected.args());
+    assert_eq!(
+        view_keys(&g),
+        [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)]
+    );
+    for s in [Symbol::GL_X, Symbol::GL_Y, Symbol::GL_Z] {
+        let r = view_range(&g, s);
+        assert_eq!(
+            (parts(&r.args()[0]).0, parts(&r.args()[1]).0),
+            (-0.1, 1.1),
+            "{s:?}"
+        );
+    }
+    for (input, end) in [
+        ("Ox3dUnitVector[]", "List[1, 0, 0]"),
+        ("Oy3dUnitVector[]", "List[0, 1, 0]"),
+        ("Oz3dUnitVector[]", "List[0, 0, 1]"),
+    ] {
+        let g = eval(&ctx, input);
+        let expected = read(&format!(
+            "List[GraphicVector3D[56, \"\", List[0, 0, 0], {end}]]"
+        ));
+        assert_eq!(graphic(&g).unwrap().items, expected.args(), "{input}");
+    }
+    let g = eval(&ctx, "Ox3dUnitVector[Equation[Color, Red]]");
+    assert_eq!(graphic(&g).unwrap().items[0].args()[0], Expr::from(1));
+    let g = eval(&ctx, "Frame3d[Equation[GlZ, Range[-2, 2]]]");
+    assert_eq!(view_range(&g, Symbol::GL_Z), read("Range[-2, 2]"));
+    refused(&ctx, "Frame3d[1]", "invalid argument");
+    refused(&ctx, "Oz3dUnitVector[x]", "invalid argument");
 }

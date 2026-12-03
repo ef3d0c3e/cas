@@ -260,6 +260,10 @@ builtins! {
     LOGISTIC_REGRESSION_PLOT = "LogisticRegressionPlot" [PROTECTED];
     // Surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1).
     GRAPHIC_SURFACE = "GraphicSurface" [PROTECTED];
+    // Space curves, segments and vectors (CAS-738, CAS-DOC-63 §13.2).
+    GRAPHIC_CURVE_3D = "GraphicCurve3D" [PROTECTED];
+    GRAPHIC_SEGMENT_3D = "GraphicSegment3D" [PROTECTED];
+    GRAPHIC_VECTOR_3D = "GraphicVector3D" [PROTECTED];
     PLOT3D = "Plot3D" [PROTECTED];
     GL_Z = "GlZ" [PROTECTED];
     AXES = "Axes" [PROTECTED];
@@ -360,6 +364,10 @@ builtins! {
     OX_2D_UNIT_VECTOR = "Ox2dUnitVector" [PROTECTED];
     OY_2D_UNIT_VECTOR = "Oy2dUnitVector" [PROTECTED];
     FRAME_2D = "Frame2d" [PROTECTED];
+    FRAME_3D = "Frame3d" [PROTECTED];
+    OX_3D_UNIT_VECTOR = "Ox3dUnitVector" [PROTECTED];
+    OY_3D_UNIT_VECTOR = "Oy3dUnitVector" [PROTECTED];
+    OZ_3D_UNIT_VECTOR = "Oz3dUnitVector" [PROTECTED];
     // Wavelet transforms (CAS-634).
     DISCRETE_WAVELET_TRANSFORM = "DiscreteWaveletTransform" [PROTECTED];
     INVERSE_DISCRETE_WAVELET_TRANSFORM = "InverseDiscreteWaveletTransform" [PROTECTED];

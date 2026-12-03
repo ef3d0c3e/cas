@@ -8,10 +8,11 @@
 //! the argument after `f` is such a 2-list), `f` or a list of functions;
 //! `plot3d(f, x, y)`, `plot3d(f, x = a .. b, y = c .. d)`, `plot3d(f)` (`x`
 //! and `y`); `plot3d([X, Y, Z], u, v)` with ranges as above, a parametric
-//! surface. Default ranges: -5 .. 5 for the function forms (plot.cc:170),
-//! -6 .. 6 for the parametric one (`gnuplot_tmin`, `gnuplot_tmax`). A
-//! parametric list with one parameter is a space curve (CAS-738), refused
-//! for now. After the variables, a range equation on a user symbol (`z = e ..
+//! surface; `plotparam([X, Y, Z], [u, v])` with ranges as `plotfunc`'s
+//! (CAS-738, [`plotparam`]). Default ranges: -5 .. 5 for the function forms
+//! (plot.cc:170), -6 .. 6 for the parametric ones (`gnuplot_tmin`,
+//! `gnuplot_tmax`). plot3d's parametric list with one parameter is a space
+//! curve (CAS-738, [`param::space_curve`]). After the variables, a range equation on a user symbol (`z = e ..
 //! f`, giac's word, s3d.cas:20) is the view's `gl_z`; `gl_z = e .. f` is an
 //! option ([`options`]) and wins.
 //!
@@ -28,8 +29,10 @@
 //! s3d.cas:1, :14): class 5.
 //!
 //! The parametric grid (plotparam3d, plot3d.cc:1046-1077): steps `ustep` and
-//! `vstep`, 0.1 each by default (`gnuplot_tstep`, plot.cc:17119, giac's only
-//! choice for plot3d, s3d.cas:6); `tstep = h` sets both, `nstep = n` sets
+//! `vstep`, 0.1 each by default for plot3d (`gnuplot_tstep`, plot.cc:17119,
+//! giac's only choice for plot3d, s3d.cas:6), `(b - a)/sqrt(401)` and `(d -
+//! c)/sqrt(401)` for plotparam (plot.cc:9250-9253: 21x21 on `0 .. 1`, the
+//! last 0.998752338878); `tstep = h` sets both, `nstep = n` sets
 //! `ustep = (b - a)/int(sqrt n)` and `vstep` likewise (plot.cc:9207-9223, on
 //! the given ranges); `nu = int((b - a)/ustep + .5)`, `nv` likewise.
 //!
@@ -92,7 +95,7 @@ use cas_num::ball::{Ball, Float};
 
 use super::{
     Enclosure, MAX_SAMPLES, Native, Point, SHRINK, Window, at, ball, bounds, classify, equation,
-    evaluate, finite_real, is_list, list, nested, options, percentiles, range, real, refuse,
+    evaluate, finite_real, is_list, list, nested, options, param, percentiles, range, real, refuse,
     variable, window,
 };
 use crate::context::EvalError;
@@ -121,13 +124,17 @@ pub(super) type Sample = Option<[Ball; 3]>;
 
 /// Whether `e`'s argument after `f` is a list of two variables or ranges.
 pub(super) fn wanted(e: &Expr) -> bool {
-    e.args().get(1).is_some_and(|v| {
-        is_list(v)
-            && v.args().len() == 2
-            && v.args().iter().all(|a| {
-                variable(a) || equation(a).is_some_and(|(l, r)| variable(l) && range(r).is_some())
-            })
-    })
+    e.args().get(1).is_some_and(wanted_parameters)
+}
+
+/// Whether `v` is a list of two variables or ranges, `[u, v]` or `[u = a ..
+/// b, v = c .. d]`.
+pub(super) fn wanted_parameters(v: &Expr) -> bool {
+    is_list(v)
+        && v.args().len() == 2
+        && v.args().iter().all(|a| {
+            variable(a) || equation(a).is_some_and(|(l, r)| variable(l) && range(r).is_some())
+        })
 }
 
 /// `v` or `v = a .. b` on a user symbol `v`, else `None`.
@@ -170,8 +177,9 @@ fn z_range(ev: &Eval<'_>, rest: &[Expr]) -> Result<Option<Window>, &'static str>
 enum Form {
     /// Surfaces `z = f(x, y)`, and whether given as a list.
     Functions(Vec<Expr>, bool),
-    /// `[X(u, v), Y(u, v), Z(u, v)]`.
-    Parametric(Expr),
+    /// `[X(u, v), Y(u, v), Z(u, v)]`, and whether plotparam's (its default
+    /// steps `(b - a)/sqrt(401)`, else plot3d's 0.1).
+    Parametric(Expr, bool),
 }
 
 /// `PlotFunc[f, {x, y}, …]` (and `Plot`): the surfaces `z = f(x, y)`.
@@ -203,7 +211,36 @@ pub(super) fn plotfunc(ev: &mut Eval<'_>, e: &Expr) -> Native {
     }
 }
 
-/// `Plot3D[f, x, y]`, `Plot3D[f]` and `Plot3D[{X, Y, Z}, u, v]`.
+/// plotparam's surface `[X, Y, Z]` over `vars`, `[u = a .. b, v = c .. d]`
+/// or `[u, v]` (§14.1); `rest`, the arguments after it, at most a
+/// positional `z = e .. f`. `e`'s nesting is checked by the caller.
+pub(super) fn plotparam(
+    ev: &mut Eval<'_>,
+    e: &Expr,
+    f: &Expr,
+    vars: &Expr,
+    rest: &[Expr],
+    o: &options::Options,
+) -> Native {
+    let request = || -> Result<_, &'static str> {
+        let [a, b] = vars.args() else {
+            return Err(BAD);
+        };
+        let u = parameter(ev, a)?.ok_or(BAD)?;
+        let v = parameter(ev, b)?.ok_or(BAD)?;
+        Ok((u, v, z_range(ev, rest)?))
+    };
+    match request() {
+        Ok((u, v, z)) => {
+            let form = Form::Parametric(f.clone(), true);
+            surfaces(ev, e, o, form, u, v, z.as_ref())
+        }
+        Err(why) => refuse(ev, e, why),
+    }
+}
+
+/// `Plot3D[f, x, y]`, `Plot3D[f]`, `Plot3D[{X, Y, Z}, u, v]` and the space
+/// curve `Plot3D[{X, Y, Z}, t]` ([`param::space_curve`]).
 pub(in crate::native) fn plot3d(ev: &mut Eval<'_>, e: &Expr) -> Native {
     if e.args().iter().any(nested) {
         return refuse(ev, e, "plot: a plot inside a plot");
@@ -229,8 +266,8 @@ pub(in crate::native) fn plot3d(ev: &mut Eval<'_>, e: &Expr) -> Native {
         }
         let (u, v) = match <[Parameter; 2]>::try_from(params) {
             Ok([u, v]) => (u, v),
-            Err(p) if p.len() == 1 && parametric => {
-                return Err("plot3d: a space curve (one parameter) is not supported yet");
+            Err(mut p) if p.len() == 1 && parametric => {
+                return Ok(Err((f.clone(), p.swap_remove(0), o)));
             }
             Err(p) if p.is_empty() && !parametric && rest.is_empty() => (
                 (Expr::from(Symbol::new("x")), None),
@@ -239,14 +276,15 @@ pub(in crate::native) fn plot3d(ev: &mut Eval<'_>, e: &Expr) -> Native {
             Err(_) => return Err(BAD),
         };
         let form = if parametric {
-            Form::Parametric(f.clone())
+            Form::Parametric(f.clone(), false)
         } else {
             Form::Functions(vec![f.clone()], false)
         };
-        Ok((form, u, v, z, o))
+        Ok(Ok((form, u, v, z, o)))
     };
     match request() {
-        Ok((form, u, v, z, o)) => surfaces(ev, e, &o, form, u, v, z.as_ref()),
+        Ok(Ok((form, u, v, z, o))) => surfaces(ev, e, &o, form, u, v, z.as_ref()),
+        Ok(Err((f, t, o))) => param::space_curve(ev, e, &f, t, o),
         Err(why) => refuse(ev, e, why),
     }
 }
@@ -349,18 +387,27 @@ fn function_grid(
     grid((u.0, ru), (v.0, rv), nu, nv, None)
 }
 
-/// The parametric grid (plot3d.cc:1046-1077, plot.cc:9207-9223).
+/// The parametric grid (plot3d.cc:1046-1077, plot.cc:9207-9223), its
+/// default steps plotparam's `(b - a)/sqrt(401)` per axis (plot.cc:9250-9253)
+/// when `plotparam`, else 0.1.
 fn parametric_grid(
     ev: &Eval<'_>,
     o: &options::Options,
     u: Parameter,
     v: Parameter,
+    plotparam: bool,
 ) -> Result<Grid, &'static str> {
     let (ru, rv) = (
         u.1.unwrap_or_else(|| default_window(6)),
         v.1.unwrap_or_else(|| default_window(6)),
     );
-    let (mut us, mut vs) = (TSTEP, TSTEP);
+    #[allow(clippy::cast_precision_loss, reason = "401")]
+    let root = (PIXELS as f64).sqrt();
+    let (mut us, mut vs) = if plotparam {
+        ((ru.hi - ru.lo) / root, (rv.hi - rv.lo) / root)
+    } else {
+        (TSTEP, TSTEP)
+    };
     for (s, h) in o.all_steps() {
         match *s {
             Symbol::N_STEP => {
@@ -681,16 +728,16 @@ fn surfaces(
 ) -> Native {
     let g = match &form {
         Form::Functions(..) => function_grid(ev, o, u, v),
-        Form::Parametric(_) => parametric_grid(ev, o, u, v),
+        Form::Parametric(_, plotparam) => parametric_grid(ev, o, u, v, *plotparam),
     };
     let g = match g {
         Ok(g) => g,
         Err(why) => return refuse(ev, e, why),
     };
-    let parametric = matches!(form, Form::Parametric(_));
+    let parametric = matches!(form, Form::Parametric(..));
     let (functions, as_list) = match form {
         Form::Functions(fs, l) => (fs, l),
-        Form::Parametric(f) => (vec![f], false),
+        Form::Parametric(f, _) => (vec![f], false),
     };
     if functions.is_empty() {
         return refuse(ev, e, BAD);

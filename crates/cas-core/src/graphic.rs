@@ -20,7 +20,10 @@
 //!   word list is empty), `GraphicSurface[attr, legend, {{u0, u1}, {v0,
 //!   v1}}, rows, holes]` [`Shape::Surface`] (§13.1: rows of samples `{x, y,
 //!   z}`, each a number, `Null` a hole read as `None`; `holes` a flat list
-//!   of cell indices read as pairs). `attr` an integer decoded by [`style`] (§6's
+//!   of cell indices read as pairs), `GraphicCurve3D[attr, legend, runs]`
+//!   [`Shape::Curve3D`] (runs of `{x, y, z}`, a sample that is not three
+//!   numbers dropped as 2D's), `GraphicSegment3D` and `GraphicVector3D[attr,
+//!   legend, p1, p2]` (§13.2, `p` three numbers). `attr` an integer decoded by [`style`] (§6's
 //!   `style`, [`Line::name`], [`Cap::name`], [`Mark::name`] its JSON words);
 //!   legend `""` is `None`. The view: `gl_x`, `gl_y` the ranges (required);
 //!   `gl_z` a range when present (§13.3);
@@ -66,7 +69,8 @@
 //!     is given; `plotfield`'s `ystep` too), so the cell count stays.
 //!     `nstep`, `tstep` and the others stay. `(a0, b0)` are the variable's
 //!     ends as given (`-5 .. 5` by default).
-//!   - Every other command (`plotparam`, `plotpolar`, `plotlist`,
+//!   - Every other command (`plotparam`, its curves and surfaces, plot3d's
+//!     space curve, `frame_3d` and the 3D unit vectors, `plotpolar`, `plotlist`,
 //!     `plotseq`, `bezier`, the `Line` and paper commands, `plotwav`,
 //!     `plotspectrum`, `imfplot`, `plotproba`, `plotode`, …), and one whose
 //!     arguments are not of the forms above, only gets `gl_x = a .. b`
@@ -160,6 +164,10 @@ pub enum Shape {
         rows: Vec<Vec<Option<(f64, f64, f64)>>>,
         holes: Vec<(usize, usize)>,
     },
+    /// A space curve's runs of `(x, y, z)` (CAS-DOC-63 §13.2).
+    Curve3D(Vec<Vec<(f64, f64, f64)>>),
+    Segment3D((f64, f64, f64), (f64, f64, f64)),
+    Vector3D((f64, f64, f64), (f64, f64, f64)),
 }
 
 /// `e` when a graphic, or the graphics of a flat non-empty list of them.
@@ -355,6 +363,14 @@ fn cells(ctx: &Context, list: &Expr) -> Option<Vec<[f64; 4]>> {
     list.args().iter().map(cell).collect()
 }
 
+/// A point `{x, y, z}` of three numbers.
+fn point_3d(ctx: &Context, p: &Expr) -> Option<(f64, f64, f64)> {
+    match p.args() {
+        [x, y, z] if is_list(p) => Some((real(ctx, x)?, real(ctx, y)?, real(ctx, z)?)),
+        _ => None,
+    }
+}
+
 /// A surface's `{{u0, u1}, {v0, v1}}`, `rows` (samples `{x, y, z}` or
 /// `Null`) and flat `holes` `{i0, j0, i1, j1, …}`.
 fn surface(ctx: &Context, ranges: &Expr, rows: &Expr, holes: &Expr) -> Option<Shape> {
@@ -440,6 +456,23 @@ fn item(ctx: &Context, e: &Expr) -> Option<Item> {
             }
         }
         (Symbol::GRAPHIC_SURFACE, [ranges, rows, holes]) => surface(ctx, ranges, rows, holes)?,
+        (Symbol::GRAPHIC_CURVE_3D, [runs]) if is_list(runs) => {
+            let run = |r: &Expr| {
+                is_list(r).then(|| r.args().iter().filter_map(|p| point_3d(ctx, p)).collect())
+            };
+            let runs = runs
+                .args()
+                .iter()
+                .map(run)
+                .collect::<Option<Vec<Vec<_>>>>()?;
+            Shape::Curve3D(runs.into_iter().filter(|r| !r.is_empty()).collect())
+        }
+        (Symbol::GRAPHIC_SEGMENT_3D, [a, b]) => {
+            Shape::Segment3D(point_3d(ctx, a)?, point_3d(ctx, b)?)
+        }
+        (Symbol::GRAPHIC_VECTOR_3D, [a, b]) => {
+            Shape::Vector3D(point_3d(ctx, a)?, point_3d(ctx, b)?)
+        }
         _ => return None,
     };
     Some(Item {

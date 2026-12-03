@@ -2575,8 +2575,15 @@ ex: fPart([3.4,sqrt(2)])
 giac: frame_2d
 sig: NULL
 doc: frame_2d() draws the axes of the 2-d graphic-screen.
-see: Ox2dUnitVector Oy2dUnitVector
+see: Frame3d Ox2dUnitVector Oy2dUnitVector
 ex: frame_2d()
+
+[Frame3d]
+giac: frame_3d
+sig: NULL
+doc: frame_3d() draws the axes of the 3-d graphic-screen.
+see: Frame2d Ox3dUnitVector Oy3dUnitVector Oz3dUnitVector
+ex: frame_3d()
 
 [FrankWolfe]
 giac: frank_wolfe
@@ -5196,17 +5203,41 @@ ex: limit(sqrt(x)*order_size(x),x=0)
 giac: Ox_2d_unit_vector
 sig: NULL
 doc: Ox_2d_unit_vector() draws the unit vector of the x-axis of the 2-d graphic-screen.
-see: Frame2d Oy2dUnitVector GlXAxisUnit GlXAxisName
+see: Frame2d Oy2dUnitVector Ox3dUnitVector Oy3dUnitVector Oz3dUnitVector GlXAxisUnit GlXAxisName
 ex: Ox_2d_unit_vector()
 ex: legende(1,"u",vert,quadrant4),Ox_2d_unit_vector()
+
+[Ox3dUnitVector]
+giac: Ox_3d_unit_vector
+sig: NULL
+doc: Ox_3d_unit_vector() draws the unit vector of the x-axis of the 3-d graphic-screen.
+see: Frame3d Oy3dUnitVector Oz3dUnitVector Ox2dUnitVector Oy2dUnitVector
+ex: Ox_3d_unit_vector()
+ex: legende(point(1,0,0),"i",vert),Ox_3d_unit_vector()
 
 [Oy2dUnitVector]
 giac: Oy_2d_unit_vector
 sig: NULL
 doc: Oy_2d_unit_vector() draws the unit vector of the y-axis of the 2-d graphic-screen.
-see: Frame2d Ox2dUnitVector GlYAxisUnit GlYAxisName
+see: Frame2d Ox2dUnitVector Ox3dUnitVector Oy3dUnitVector Oz3dUnitVector GlYAxisUnit GlYAxisName
 ex: Oy_2d_unit_vector()
 ex: legende(i,"v",vert,quadrant2),Oy_2d_unit_vector()
+
+[Oy3dUnitVector]
+giac: Oy_3d_unit_vector
+sig: NULL
+doc: Oy_3d_unit_vector() draws the unit vector of the y-axis of the 3-d graphic-screen.
+see: Frame3d Ox3dUnitVector Oz3dUnitVector Ox2dUnitVector Oy2dUnitVector
+ex: Oy_3d_unit_vector()
+ex: legende(point(0,1,0),"j",vert),Oy_3d_unit_vector()
+
+[Oz3dUnitVector]
+giac: Oz_3d_unit_vector
+sig: NULL
+doc: Oz_3d_unit_vector() draws the unit vector of the z-axis of the 3-d graphic-screen 3-d.
+see: Frame3d Ox3dUnitVector Oy3dUnitVector Ox2dUnitVector Oy2dUnitVector
+ex: Oz_3d_unit_vector()
+ex: legende(point(0,0,1),"k",vert),Oz_3d_unit_vector()
 
 [PadeApproximant]
 giac: pade

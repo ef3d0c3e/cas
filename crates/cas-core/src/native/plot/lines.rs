@@ -59,7 +59,17 @@
 //! `gl_z`). `Ox_2d_unit_vector()`, `Oy_2d_unit_vector()` and `frame_2d()`
 //! (plot.cc:16968-17012): `GraphicVector[56, "", 0, 1]`, `[56, "", 0, i]`,
 //! both, under the options (item `k` the `k`-th vector), the view their box
-//! widened as `Line`'s. `legend(z, "s", attributes…)` and `legend(x, y,
+//! widened as `Line`'s. `frame_3d()` (CAS-738, CAS-DOC-63 §13.2): per axis
+//! `GraphicSegment3D[56, "", {0, 0, 0}, u]` then `GraphicVector3D[w, "a",
+//! {0, 0, 0}, u]`, `u` the unit point of exact integers, `(w, a)` (131073,
+//! "x"), (131074, "y"), (131076, "z") (s3d2.out:1); `Ox_3d_unit_vector()`,
+//! `Oy_3d_unit_vector()`, `Oz_3d_unit_vector()` one `GraphicVector3D[56,
+//! "", {0, 0, 0}, u]` each (s3d2.out:2-4). Item `k`'s word and legend from
+//! these defaults under the options; no other argument. The 3D view: `gl_x`,
+//! `gl_y`, `gl_z` each -0.1 .. 1.1, the extent 0 .. 1 widened by 10%, as
+//! the doubles (`ends`, as every computed view; not exact `-1/10 .. 11/10`),
+//! a given side replacing its own (giac keeps no view).
+//! `legend(z, "s", attributes…)` and `legend(x, y,
 //! "s")` (plot.cc:11150-11215): `GraphicText[attr, s, z]`, `s` the strings
 //! joined, `attr` `point_point` (7 << 25) or'ed with each attribute value
 //! ([`options::attribute`]: a word, `display = w`, `color = w`); `z` a
@@ -271,6 +281,79 @@ pub(in crate::native) fn oy_2d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Nativ
 /// `Frame2d[]`: both unit vectors.
 pub(in crate::native) fn frame_2d(ev: &mut Eval<'_>, e: &Expr) -> Native {
     unit_vectors(ev, e, &[(1.0, 0.0), (0.0, 1.0)])
+}
+
+/// The 3D unit axes `axes` (0, 1, 2 for x, y, z), each a vector from the
+/// origin, preceded by a segment over the same points when `frame`.
+fn unit_vectors_3d(ev: &mut Eval<'_>, e: &Expr, axes: &[usize], frame: bool) -> Native {
+    /// giac's `frame_3d` vector words and legends (s3d2.out:1).
+    const AXES: [(i64, &str); 3] = [(131_073, "x"), (131_074, "y"), (131_076, "z")];
+    let (args, o) = match options::read(ev, e.args()) {
+        Ok(r) => r,
+        Err(why) => return refuse(ev, e, why),
+    };
+    if !args.is_empty() {
+        return refuse(ev, e, "plot: invalid argument");
+    }
+    let point = |c: [i64; 3]| list(c.into_iter().map(Expr::from).collect());
+    let mut items = Vec::new();
+    for &a in axes {
+        let mut unit = [0; 3];
+        unit[a] = 1;
+        let ends = vec![point([0; 3]), point(unit)];
+        let (word, name) = if frame { AXES[a] } else { (COLOUR, "") };
+        if frame {
+            let k = items.len();
+            let legend = o.legend(k);
+            items.push(item(
+                Symbol::GRAPHIC_SEGMENT_3D,
+                o.attr(k, COLOUR),
+                legend,
+                ends.clone(),
+            ));
+        }
+        let k = items.len();
+        let legend = if o.has_legend() { o.legend(k) } else { name };
+        items.push(item(
+            Symbol::GRAPHIC_VECTOR_3D,
+            o.attr(k, word),
+            legend,
+            ends,
+        ));
+    }
+    // The extent 0 .. 1 widened by 10% each side, as f64 (giac keeps none).
+    let side = |w: Option<&Window>| ends(w, (-0.1, 1.1));
+    let view = o.view_3d(
+        side(o.gl_x.as_ref()),
+        side(o.gl_y.as_ref()),
+        side(o.gl_z.as_ref()),
+        &[],
+    );
+    Ok(Some(Expr::call(
+        Symbol::GRAPHIC,
+        [e.clone(), view, list(items)],
+    )))
+}
+
+/// `Ox3dUnitVector[]`: the vector from the origin to `{1, 0, 0}`.
+pub(in crate::native) fn ox_3d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors_3d(ev, e, &[0], false)
+}
+
+/// `Oy3dUnitVector[]`: the vector from the origin to `{0, 1, 0}`.
+pub(in crate::native) fn oy_3d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors_3d(ev, e, &[1], false)
+}
+
+/// `Oz3dUnitVector[]`: the vector from the origin to `{0, 0, 1}`.
+pub(in crate::native) fn oz_3d_unit_vector(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors_3d(ev, e, &[2], false)
+}
+
+/// `Frame3d[]`: per axis a segment and a vector from the origin to its
+/// unit point (giac's order, s3d2.out:1).
+pub(in crate::native) fn frame_3d(ev: &mut Eval<'_>, e: &Expr) -> Native {
+    unit_vectors_3d(ev, e, &[0, 1, 2], true)
 }
 
 /// `Legend[z, "s", attributes…]` or `Legend[x, y, "s"]`: the text `s` at

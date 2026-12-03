@@ -5,7 +5,11 @@
 //! `plot/series.rs`: `boxwhisker`, `scatterplot`, `polygonplot`,
 //! `polygonscatterplot`, `batons`, `plotcdf`; and (CAS-736)
 //! `plot/fits.rs`: the six giac regression plots. Surfaces (CAS-737) are
-//! `plot/surface.rs`: `plot3d` and `plotfunc` of two variables.
+//! `plot/surface.rs`: `plot3d` and `plotfunc` of two variables; and
+//! (CAS-738) `plotparam`'s; space curves `plot/param.rs` (`plotparam`,
+//! plot3d's one-parameter list), `frame_3d` and the 3D unit vectors
+//! `plot/lines.rs`. `frame_3d`, `Ox_3d_unit_vector`, `Oy_3d_unit_vector`
+//! and `Oz_3d_unit_vector` are in `HEADS` (the nesting check).
 //!
 //! The object: `command` is the call with its arguments evaluated once,
 //! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
@@ -140,8 +144,9 @@ pub(super) use fits::{
 pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
-    axis, dot_paper, frame_2d, grid_paper, legend, line, line_horz, line_paper, line_vert,
-    ox_2d_unit_vector, oy_2d_unit_vector, plot_seq, triangle_paper,
+    axis, dot_paper, frame_2d, frame_3d, grid_paper, legend, line, line_horz, line_paper,
+    line_vert, ox_2d_unit_vector, ox_3d_unit_vector, oy_2d_unit_vector, oy_3d_unit_vector,
+    oz_3d_unit_vector, plot_seq, triangle_paper,
 };
 pub(super) use ode::plot_ode;
 pub(super) use param::{bezier, plot_list, plot_param, plot_polar};
@@ -416,7 +421,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 42] = [
+const HEADS: [Symbol; 46] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -459,6 +464,10 @@ const HEADS: [Symbol; 42] = [
     Symbol::POLYNOMIAL_REGRESSION_PLOT,
     Symbol::LOGISTIC_REGRESSION_PLOT,
     Symbol::PLOT3D,
+    Symbol::FRAME_3D,
+    Symbol::OX_3D_UNIT_VECTOR,
+    Symbol::OY_3D_UNIT_VECTOR,
+    Symbol::OZ_3D_UNIT_VECTOR,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

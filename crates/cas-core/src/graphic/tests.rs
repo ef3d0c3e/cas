@@ -326,3 +326,41 @@ fn resample_plot3d() {
     );
     assert_eq!(r, parse(&expected));
 }
+
+/// The 3D items (CAS-DOC-63 §13.2): a space curve's runs (a sample that is
+/// not three numbers dropped, an emptied run dropped), a segment and a
+/// vector between `{x, y, z}` points; a 2D point there is not read.
+#[test]
+fn space_curve_segment_vector() {
+    let g = one(
+        r#"GraphicCurve3D[56, "", List[List[List[0, 1, 2], Null, List[1, Times[3, Power[2, -1]], -1]], List[Null]]]"#,
+    );
+    assert_eq!(
+        g.items[0].shape,
+        Shape::Curve3D(vec![vec![(0.0, 1.0, 2.0), (1.0, 1.5, -1.0)]])
+    );
+    let g = one(r#"GraphicSegment3D[56, "", List[0, 0, 0], List[1, 0, 0]]"#);
+    assert_eq!(
+        g.items[0].shape,
+        Shape::Segment3D((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    );
+    let g = one(r#"GraphicVector3D[131076, "z", List[0, 0, 0], List[0, 0, 1]]"#);
+    assert_eq!(
+        g.items[0].shape,
+        Shape::Vector3D((0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    );
+    assert_eq!(g.items[0].legend.as_deref(), Some("z"));
+    let g = parse(
+        "Graphic[Frame3d[], List[Equation[GlX, Range[0, 1]], Equation[GlY, Range[0, 1]]], \
+         List[GraphicVector3D[56, \"\", List[0, 0, 0], Complex[1, 1]]]]",
+    );
+    assert!(read(&Context::new(), &g).is_none());
+}
+
+#[test]
+fn resample_frame_3d_view_only() {
+    let c = parse("Frame3d[]");
+    let r = resample(&c, (-2.0, 2.0), None);
+    let expected = format!("Frame3d[Equation[GlX, Range[{}, {}]]]", d(-2.0), d(2.0));
+    assert_eq!(r, parse(&expected));
+}
