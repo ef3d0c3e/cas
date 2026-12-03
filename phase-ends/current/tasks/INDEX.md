@@ -5,3 +5,4 @@ T2 | done | histogram, bar_plot and pie over the statistics natives | - | tasks/
 T3 | done | boxwhisker, scatterplot, polygonplot, polygonscatterplot, batons and plotcdf | - | tasks/T3.md | logs/T3.md | R2.7-001,R2.7-002,R2.7-004
 T4 | done | the six regression plots over 1.7's fits | - | tasks/T4.md | logs/T4.md | R2.7-001,R2.7-004
 T5 | done | the 3D object and surfaces: plot3d and plotfunc of two variables | - | tasks/T5.md | logs/T5.md | -
+T6 | done | space curves, parametric surfaces and the 3D frame commands | - | tasks/T6.md | logs/T6.md | -
