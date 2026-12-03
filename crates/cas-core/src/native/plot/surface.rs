@@ -45,8 +45,30 @@
 //! rule (§14.3 rule 1): a coordinate (`z` for `f`; `X`, `Y`, `Z` for the
 //! parametric form) that is not a finite real (non-real, undefined,
 //! `Indeterminate`, ±infinity); a finite ball beyond f64 is kept. giac keeps
-//! them all (`infinity`, `i`, s3d.cas:9-10, s3d2.cas:17-18). `holes` lists
-//! the cells the edge and interior rules drop (§14.3), none yet.
+//! them all (`infinity`, `i`, s3d.cas:9-10, s3d2.cas:17-18).
+//!
+//! Holes by enclosure (§14.3 rules 2-4; interval arithmetic: Moore; Tupper
+//! 2001; the 2D rule is [`super`]'s doc, §2.3). Cell `(i, j)` lies between
+//! rows `i`, `i + 1` and columns `j`, `j + 1`; a cell with a `Null` corner is
+//! dropped and not listed. The edge rule: each grid edge between two kept
+//! samples gets one enclosure, its parameter the ball over the edge shrunk at
+//! each end by `max(2^-24 of its length, 4 ulp)` (as the 2D hull), the other
+//! parameter its exact grid double, no bisection. It breaks when unbounded,
+//! non-real, `Indeterminate` or holding a jump head on a ball, or when an end
+//! value lies farther from it than 1/64 of its axis's view height and than
+//! its width (`z` for `f`; each of `X`, `Y`, `Z` against `gl_x`, `gl_y`,
+//! `gl_z` for the parametric form, a list evaluated once, the worst
+//! coordinate deciding); any other value is no information. A breaking edge
+//! drops both cells beside it: `sign(x)*y` with xstep 0.5 the cells beside
+//! `x = 0` (s3d2.cas:19). The interior rule: a cell whose edges hold gets one
+//! enclosure over its box (both balls shrunk so), dropped when bad as above;
+//! a wide bounded real keeps it (surfaces never bisect). The budget: 32768
+//! enclosures per call (C0173), spent cell by cell in row-major order over
+//! the call's surfaces in order, each cell testing its edges not tested yet
+//! (cached per edge), then its interior; at the first test past it, that
+//! cell and every later one take the sample rule only, so the answer stays
+//! deterministic. `holes` lists the dropped cells `{i0, j0, i1, j1, …}`,
+//! ascending row-major.
 //!
 //! The item: `attr` [`options::Options::curve`] (56; color = red 1; display
 //! = filled 1073741824, s3d.cas:11-12), `legend` as 2D, `ranges` `{{u0, u1},
@@ -62,15 +84,16 @@
 //! `Eval` through [`super::evaluate`] (the interrupt checked per sample, its
 //! error returned, never a partial graphic): the first parameter
 //! substituted once per row, the second per sample, so a parametric list is
-//! evaluated once per grid point. Nested plots refused first. At most 16384
-//! samples per surface and 40000 per call, checked before sampling:
-//! "plot: too many samples (at most 16384 per surface)".
+//! evaluated once per grid point, and per enclosure. Nested plots refused
+//! first. At most 16384 samples per surface and 40000 per call, checked
+//! before sampling: "plot: too many samples (at most 16384 per surface)".
 
 use cas_num::ball::{Ball, Float};
 
 use super::{
-    MAX_SAMPLES, Native, Point, Window, at, equation, evaluate, finite_real, is_list, list, nested,
-    options, percentiles, range, real, refuse, variable, window,
+    Enclosure, MAX_SAMPLES, Native, Point, SHRINK, Window, at, ball, bounds, classify, equation,
+    evaluate, finite_real, is_list, list, nested, options, percentiles, range, real, refuse,
+    variable, window,
 };
 use crate::context::EvalError;
 use crate::eval::Eval;
@@ -87,12 +110,14 @@ const PIXELS: i64 = 401;
 const PIXELS_SURFACE: i64 = 677;
 /// giac's default parametric step (`gnuplot_tstep`).
 const TSTEP: f64 = 0.1;
+/// Enclosures per call (CAS-DOC-63 §14.3 rule 4, §16).
+const ENCLOSURES: usize = 32768;
 
 /// A parameter: its variable, and its range when given.
 type Parameter = (Expr, Option<Window>);
 
 /// A sample's coordinates, or a hole.
-type Sample = Option<[Ball; 3]>;
+pub(super) type Sample = Option<[Ball; 3]>;
 
 /// Whether `e`'s argument after `f` is a list of two variables or ranges.
 pub(super) fn wanted(e: &Expr) -> bool {
@@ -465,17 +490,169 @@ fn coordinates(ev: &mut Eval<'_>, p: &Expr) -> Result<Sample, EvalError> {
     }
     let mut out = Vec::with_capacity(3);
     for c in [x, y, z] {
-        let c = if c.is_number() || !c.is_numeric() {
-            c.clone()
-        } else {
-            ev.eval(&Expr::call(Symbol::N, [c.clone()]))?
-        };
-        match finite_real(&c) {
+        match finite_real(&numeric(ev, c)?) {
             Some(b) => out.push(b),
             None => return Ok(None),
         }
     }
     Ok(<[Ball; 3]>::try_from(out).ok())
+}
+
+/// `c`, a numeric expression other than a number evaluated once more under
+/// `N`.
+fn numeric(ev: &mut Eval<'_>, c: &Expr) -> Result<Expr, EvalError> {
+    if c.is_number() || !c.is_numeric() {
+        Ok(c.clone())
+    } else {
+        ev.eval(&Expr::call(Symbol::N, [c.clone()]))
+    }
+}
+
+/// The ball over `[a, b]` shrunk at each end by the 2D hull's `η`, `None`
+/// when that closes it.
+fn inner(a: f64, b: f64) -> Option<Ball> {
+    let eta = ((b - a) * SHRINK).max(4.0 * f64::EPSILON * a.abs().max(b.abs()));
+    if 2.0 * eta >= b - a {
+        return None;
+    }
+    ball(a + eta, b - eta)
+}
+
+/// Whether an enclosure breaks whatever its ends (§14.3 rules 2 and 3).
+fn bad(e: Enclosure) -> bool {
+    matches!(
+        e,
+        Enclosure::Unbounded | Enclosure::NonReal | Enclosure::Jump
+    )
+}
+
+/// One surface's hole pass (§14.3 rules 2-4).
+pub(super) struct Cells<'a> {
+    /// `f`, or the parametric `[X, Y, Z]`.
+    pub(super) f: &'a Expr,
+    pub(super) parametric: bool,
+    pub(super) u: &'a Expr,
+    pub(super) v: &'a Expr,
+    pub(super) us: &'a [f64],
+    pub(super) vs: &'a [f64],
+    pub(super) rows: &'a [Vec<Sample>],
+    /// 1/64 of the view's height on each axis, `x`, `y`, `z`.
+    pub(super) narrow: [f64; 3],
+}
+
+impl Cells<'_> {
+    /// What one enclosure tells per coordinate: `f` over `u` and `v`, one
+    /// of them a ball (the list evaluated once for the parametric form).
+    fn enclose(&self, ev: &mut Eval<'_>, u: Expr, v: Expr) -> Result<[Enclosure; 3], EvalError> {
+        let fv = self.f.substitute(&[(self.v.clone(), v)]);
+        let y = evaluate(ev, &fv, self.u, u)?;
+        let mut out = [Enclosure::Unknown; 3];
+        if !self.parametric {
+            out[2] = classify(&y);
+        } else if is_list(&y) && y.args().len() == 3 {
+            for (o, c) in out.iter_mut().zip(y.args()) {
+                *o = classify(&numeric(ev, c)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The edge from sample `(i, j)` to `(k, l)` (one step along one
+    /// parameter): `u` and `v`, one the shrunk ball, the other exact; `None`
+    /// when the ball closes (no test).
+    fn edge_at(&self, (i, j): (usize, usize), (k, l): (usize, usize)) -> Option<(Expr, Expr)> {
+        if k > i {
+            inner(self.us[i], self.us[k]).map(|b| (Expr::from(b), at(self.vs[j])))
+        } else {
+            inner(self.vs[j], self.vs[l]).map(|b| (at(self.us[i]), Expr::from(b)))
+        }
+    }
+
+    /// Whether the edge from sample `(i, j)` to `(k, l)` breaks, over `u` and
+    /// `v` ([`Self::edge_at`]).
+    fn edge(
+        &self,
+        ev: &mut Eval<'_>,
+        (u, v): (Expr, Expr),
+        (i, j): (usize, usize),
+        (k, l): (usize, usize),
+    ) -> Result<bool, EvalError> {
+        let tells = self.enclose(ev, u, v)?;
+        let ends = [&self.rows[i][j], &self.rows[k][l]];
+        Ok(tells.iter().enumerate().any(|(c, &e)| match e {
+            Enclosure::Real(lo, hi) => ends.iter().flat_map(|s| s.iter()).any(|s| {
+                let p = bounds(&s[c]);
+                let gap = (lo - p.1).max(p.0 - hi).max(0.0);
+                gap > self.narrow[c] && gap > hi - lo
+            }),
+            e => bad(e),
+        }))
+    }
+
+    /// The dropped cells `(i, j)`, ascending row-major, spending `budget`.
+    pub(super) fn holes(
+        &self,
+        ev: &mut Eval<'_>,
+        budget: &mut usize,
+    ) -> Result<Vec<(usize, usize)>, EvalError> {
+        let (nu, nv) = (self.us.len() - 1, self.vs.len() - 1);
+        // Edge verdicts: along `u` at `i * (nv + 1) + j`, along `v` after them
+        // at `nu * (nv + 1) + i * nv + j`.
+        let mut tested: Vec<Option<bool>> = vec![None; nu * (nv + 1) + (nu + 1) * nv];
+        let mut out = Vec::new();
+        for i in 0..nu {
+            for j in 0..nv {
+                let corners = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)];
+                if corners.iter().any(|&(a, b)| self.rows[a][b].is_none()) {
+                    continue;
+                }
+                let edges = [
+                    (i * (nv + 1) + j, (i, j), (i + 1, j)),
+                    (i * (nv + 1) + j + 1, (i, j + 1), (i + 1, j + 1)),
+                    (nu * (nv + 1) + i * nv + j, (i, j), (i, j + 1)),
+                    (nu * (nv + 1) + (i + 1) * nv + j, (i + 1, j), (i + 1, j + 1)),
+                ];
+                let mut broken = false;
+                for (slot, a, b) in edges {
+                    let verdict = match (tested[slot], self.edge_at(a, b)) {
+                        (Some(t), _) => t,
+                        (None, None) => false,
+                        (None, Some(uv)) => {
+                            if *budget == 0 {
+                                return Ok(out);
+                            }
+                            *budget -= 1;
+                            self.edge(ev, uv, a, b)?
+                        }
+                    };
+                    tested[slot] = Some(verdict);
+                    broken |= verdict;
+                }
+                if broken {
+                    out.push((i, j));
+                    continue;
+                }
+                let (Some(bu), Some(bv)) = (
+                    inner(self.us[i], self.us[i + 1]),
+                    inner(self.vs[j], self.vs[j + 1]),
+                ) else {
+                    continue;
+                };
+                if *budget == 0 {
+                    return Ok(out);
+                }
+                *budget -= 1;
+                if self
+                    .enclose(ev, Expr::from(bu), Expr::from(bv))?
+                    .into_iter()
+                    .any(bad)
+                {
+                    out.push((i, j));
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The percentile window (§2.4) of coordinate `k` of the kept samples.
@@ -524,16 +701,18 @@ fn surfaces(
     let us = axis(g.ru.lo, g.du, g.nu);
     let vs = axis(g.rv.lo, g.dv, g.nv);
     let mut graphics = Vec::with_capacity(functions.len());
+    let mut budget = ENCLOSURES;
     for (k, f) in functions.iter().enumerate() {
         let rows = if parametric {
             parametric_rows(ev, f, &g, &us, &vs)?
         } else {
             function_rows(ev, f, &g, &us, &vs)?
         };
+        let (sx, sy, sz) = (spread(&rows, 0), spread(&rows, 1), spread(&rows, 2));
         let (x, y) = if parametric {
             (
-                options::ends(o.gl_x.as_ref(), spread(&rows, 0)),
-                options::ends(o.gl_y.as_ref(), spread(&rows, 1)),
+                options::ends(o.gl_x.as_ref(), sx),
+                options::ends(o.gl_y.as_ref(), sy),
             )
         } else {
             (
@@ -541,7 +720,30 @@ fn surfaces(
                 o.gl_y.as_ref().unwrap_or(&g.rv).given.clone(),
             )
         };
-        let z = options::ends(o.gl_z.as_ref().or(z), spread(&rows, 2));
+        let gl_z = o.gl_z.as_ref().or(z);
+        let height = |w: Option<&Window>, s: (f64, f64)| {
+            let (lo, hi) = w.map_or(s, |w| (w.lo, w.hi));
+            (hi - lo).abs() / 64.0
+        };
+        let cells = Cells {
+            f,
+            parametric,
+            u: &g.u,
+            v: &g.v,
+            us: &us,
+            vs: &vs,
+            rows: &rows,
+            // `x` and `y` read for the parametric form only.
+            narrow: [
+                height(o.gl_x.as_ref(), sx),
+                height(o.gl_y.as_ref(), sy),
+                height(gl_z, sz),
+            ],
+        };
+        let holes = cells.holes(ev, &mut budget)?;
+        let holes = holes.into_iter().flat_map(|(i, j)| [i, j]);
+        let holes = holes.map(|n| Expr::from(i64::try_from(n).unwrap_or(i64::MAX)));
+        let z = options::ends(gl_z, sz);
         let view = o.view_3d(x, y, z, &[]);
         let rows = rows.into_iter().map(|row| {
             list(
@@ -562,7 +764,7 @@ fn surfaces(
                 Expr::string(o.legend(k)),
                 g.ranges(),
                 list(rows.collect()),
-                list(Vec::new()),
+                list(holes.collect()),
             ],
         );
         graphics.push(Expr::call(

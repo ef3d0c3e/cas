@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 883] = [
+const BUILTINS: [&str; 885] = [
     "Plus",
     "Times",
     "Power",
@@ -856,6 +856,7 @@ const BUILTINS: [&str; 883] = [
     "NStep",
     "GlX",
     "GlY",
+    "GlZ",
     // Parametric and polar curves, Bézier curves, point lists (CAS-722).
     "PlotParam",
     "PlotPolar",
@@ -878,6 +879,7 @@ const BUILTINS: [&str; 883] = [
     "ImfPlot",
     "PlotArea",
     "PlotContour",
+    "Plot3D",
     "PlotDensity",
     "PlotField",
     "PlotOde",

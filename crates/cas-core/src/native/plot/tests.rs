@@ -5157,3 +5157,169 @@ fn surface_nesting() {
     );
     assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
 }
+
+/// A surface's `holes` as cells `(i, j)`, checked flat and ascending
+/// row-major.
+fn cells(g: &Expr) -> Vec<(i64, i64)> {
+    let flat: Vec<i64> = surface(g).args()[4]
+        .args()
+        .iter()
+        .map(|n| n.as_i64().expect("an index"))
+        .collect();
+    assert_eq!(flat.len() % 2, 0, "{flat:?}");
+    let out: Vec<(i64, i64)> = flat.chunks(2).map(|c| (c[0], c[1])).collect();
+    assert!(out.windows(2).all(|w| w[0] < w[1]), "{out:?}");
+    out
+}
+
+/// The cell rules (§14.3 rules 2 and 3), by hand: 1/x + y's `Null` row drops
+/// its 4 cells unlisted; sign(x)*y with xstep 0.5 breaks every edge beside x
+/// = 0 off y = 0 (each cell there has an end at y = ±1, s3d2.cas:19); x*y
+/// none; 1/(x*y) the cells touching row or column 13 (-2.78e-16, finite:
+/// the end values ~3.6e15/|y| against a view about 1.5e16 high); tan(x) + y
+/// the rows holding ±π/2 (2 and 23 of 26 on -2 .. 2), as does the parametric
+/// form's `Z` (rows 0 and 7 of 8 by ustep 0.5); a wide steep continuous
+/// surface (exp(x)*y on -10 .. 10) keeps every cell.
+#[test]
+fn surface_cells() {
+    let ctx = Context::new();
+    let unit = "List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]";
+    let g = eval(
+        &ctx,
+        &format!("PlotFunc[Plus[Power[x, -1], y], {unit}, Equation[XStep, 1], Equation[YStep, 1]]"),
+    );
+    assert!(cells(&g).is_empty());
+    let g = eval(
+        &ctx,
+        &format!(
+            "PlotFunc[Times[Sign[x], y], {unit}, Equation[XStep, Power[2, -1]], Equation[YStep, 1]]"
+        ),
+    );
+    assert_eq!(shape_of(&grid(&g)), (5, vec![3; 5]));
+    assert_eq!(cells(&g), [(1, 0), (1, 1), (2, 0), (2, 1)]);
+    let g = eval(&ctx, &format!("PlotFunc[Times[x, y], {unit}]"));
+    assert!(cells(&g).is_empty());
+    let g = eval(
+        &ctx,
+        "Plot3D[Power[Times[x, y], -1], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]",
+    );
+    assert!(grid(&g).iter().flatten().all(Option::is_some));
+    let near = |k: i64| k == 12 || k == 13;
+    let want: Vec<(i64, i64)> = (0..26)
+        .flat_map(|i| (0..26).map(move |j| (i, j)))
+        .filter(|&(i, j)| near(i) || near(j))
+        .collect();
+    assert_eq!(want.len(), 100);
+    assert_eq!(cells(&g), want);
+    let g = eval(
+        &ctx,
+        "Plot3D[Plus[Tan[x], y], Equation[x, Range[-2, 2]], Equation[y, Range[-1, 1]]]",
+    );
+    let want: Vec<(i64, i64)> = [2, 23]
+        .into_iter()
+        .flat_map(|i| (0..26).map(move |j| (i, j)))
+        .collect();
+    assert_eq!(cells(&g), want);
+    let g = eval(
+        &ctx,
+        "Plot3D[List[u, v, Tan[u]], Equation[u, Range[-2, 2]], Equation[v, Range[0, 1]], \
+         Equation[UStep, Power[2, -1]], Equation[VStep, Power[2, -1]]]",
+    );
+    assert_eq!(shape_of(&grid(&g)), (9, vec![3; 9]));
+    assert_eq!(cells(&g), [(0, 0), (0, 1), (7, 0), (7, 1)]);
+    let g = eval(
+        &ctx,
+        "Plot3D[Times[Exp[x], y], Equation[x, Range[-10, 10]], Equation[y, Range[-1, 1]]]",
+    );
+    assert!(cells(&g).is_empty());
+}
+
+/// The budget (§14.3 rule 4): tan(x) + y on 128x128 spends 32768 by cell
+/// (85, 99) (509 on row 0, 382 a row, 255 on the dropped row 13), so the
+/// pole at row 113 takes the sample rule only; the same answer twice. On
+/// 61x61 both poles' rows (6 and 53) are listed.
+#[test]
+fn surface_budget() {
+    let ctx = Context::new();
+    let at = |n: i64| {
+        eval(
+            &ctx,
+            &format!(
+                "Plot3D[Plus[Tan[x], y], Equation[x, Range[-2, 2]], Equation[y, Range[0, 1]], \
+                 Equation[NStep, {n}]]"
+            ),
+        )
+    };
+    let g = at(16129);
+    assert_eq!(shape_of(&grid(&g)), (128, vec![128; 128]));
+    let want: Vec<(i64, i64)> = (0..127).map(|j| (13, j)).collect();
+    assert_eq!(cells(&g), want);
+    assert_eq!(at(16129), g);
+    let want: Vec<(i64, i64)> = [6, 53]
+        .into_iter()
+        .flat_map(|i| (0..60).map(move |j| (i, j)))
+        .collect();
+    assert_eq!(cells(&at(3600)), want);
+}
+
+/// The hole pass directly: the interrupt's error from its first enclosure;
+/// 5 enclosures for a held cell (4 edges, its interior), none for a cell
+/// with a `Null` corner; 1/x across 0 breaks its edges, and a budget that
+/// cannot pay the cell's tests leaves it to the sample rule.
+#[test]
+fn surface_cells_pass() {
+    use super::surface::{Cells, Sample};
+    use crate::eval::Eval;
+    use cas_num::ball::{Ball, Float};
+    let ball = |v: f64| Ball::exact(Float::from_f64(v).unwrap());
+    let (x, y) = (read("x"), read("y"));
+    let rows = |f: fn(f64, f64) -> f64, us: &[f64], vs: &[f64]| -> Vec<Vec<Sample>> {
+        us.iter()
+            .map(|&u| {
+                vs.iter()
+                    .map(|&v| Some([ball(u), ball(v), ball(f(u, v))]))
+                    .collect()
+            })
+            .collect()
+    };
+    let mut ctx = Context::new();
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    let (f, g) = (read("Times[x, y]"), read("Power[x, -1]"));
+    let held = rows(|u, v| u * v, &[0.0, 1.0], &[0.0, 1.0]);
+    let pass = |f, rows| Cells {
+        f,
+        parametric: false,
+        u: &x,
+        v: &y,
+        us: &[0.0, 1.0],
+        vs: &[0.0, 1.0],
+        rows,
+        narrow: [1.0 / 64.0; 3],
+    };
+    interrupt.interrupt();
+    let mut ev = Eval::new(&ctx, ctx.limits().recursion);
+    let mut budget = 100;
+    assert_eq!(
+        pass(&f, &held).holes(&mut ev, &mut budget),
+        Err(EvalError::Interrupted)
+    );
+    interrupt.reset();
+    let mut budget = 100;
+    assert_eq!(pass(&f, &held).holes(&mut ev, &mut budget), Ok(vec![]));
+    assert_eq!(budget, 95);
+    let mut null = held.clone();
+    null[1][1] = None;
+    assert_eq!(pass(&f, &null).holes(&mut ev, &mut budget), Ok(vec![]));
+    assert_eq!(budget, 95);
+    let pole = rows(|u, _| 1.0 / u, &[-1.0, 1.0], &[0.0, 1.0]);
+    let across = Cells {
+        us: &[-1.0, 1.0],
+        ..pass(&g, &pole)
+    };
+    for (spend, want) in [(4, vec![(0, 0)]), (3, vec![]), (0, vec![])] {
+        let mut budget = spend;
+        assert_eq!(across.holes(&mut ev, &mut budget), Ok(want), "{spend}");
+        assert_eq!(budget, 0, "{spend}");
+    }
+}

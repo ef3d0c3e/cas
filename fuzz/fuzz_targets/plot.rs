@@ -40,8 +40,14 @@
 //! `polygonscatterplot`, `batons` and `plotcdf` of small data, matrices,
 //! two lists, laws, windows (CAS-735); the six regression plots of a small
 //! matrix (three columns sometimes) or two lists, a degree for the
-//! polynomial one, `w, t0, P0` for the logistic one (CAS-736). The answer
-//! is an
+//! polynomial one, `w, t0, P0` for the logistic one (CAS-736); surfaces
+//! (CAS-737): `plotfunc(f, [x, y])` and `plot3d(f, x, y)` or `plot3d(f)` of
+//! a random `f` of `x` and `y` (a list sometimes), `plot3d([X, Y, Z], u, v)`,
+//! small ranges or none, `xstep`/`ystep`, `ustep`/`vstep` or `nstep` (past
+//! the 16384 cap sometimes), `z = a .. b` or `gl_z =`: equal rows, at most
+//! 16384 samples a surface and 40000 a call, each `Null` or three finite
+//! balls, holes an even list of cells ascending row-major, each in the grid
+//! with no `Null` corner. The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -61,7 +67,8 @@
 //! same answer twice, and a drawing at most 40000 items with finite balls
 //! and attribute words in range.
 //!
-//! Cost: by the caps one call is at most about 200000 evaluations of `f`;
+//! Cost: by the caps one call is at most about 200000 evaluations of `f`
+//! (a surface call 40000 samples plus 32768 enclosures, CAS-DOC-63 §16);
 //! `f` is at most 3 deep and step counts above 64 come from 1 input in 4 at most.
 //! A clip is longer than 64 samples in 1 input in 4.
 #![no_main]
@@ -603,7 +610,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=22u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=23u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -652,6 +659,7 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
             let (head, args) = stats(u)?;
             (head, args, f64::INFINITY)
         }
+        23 => return surfaces(ctx, u),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -1163,6 +1171,142 @@ fn series(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
         args.push(equation(lhs, range(small(u)?, small(u)?)));
     }
     Ok((head, args))
+}
+
+/// A parameter `v` bare, or on a small range `a .. a + w`, `w` 1 to 3.
+fn side(u: &mut Unstructured<'_>, v: Expr) -> Result<Expr> {
+    Ok(if u.ratio(1, 3)? {
+        v
+    } else {
+        let a = u.int_in_range(-3i64..=2)?;
+        equation(v, range(Expr::from(a), Expr::from(a + u.int_in_range(1i64..=3)?)))
+    })
+}
+
+/// A step: `h` a sixteenth of 1 to 3 at least, 0 or negative in 1 input in
+/// 8.
+fn surface_step(u: &mut Unstructured<'_>, s: Symbol) -> Result<Expr> {
+    let h = if u.ratio(1, 8)? {
+        Expr::from(u.int_in_range(-1i64..=0)?)
+    } else {
+        let n = u.int_in_range(1i64..=16)?;
+        Expr::from(Rational::new(Integer::from(u.int_in_range(1i64..=3)?), Integer::from(n)))
+    };
+    Ok(equation(Expr::from(s), h))
+}
+
+/// Surfaces (CAS-737): `plotfunc(f, [x, y])` (each bare or on a small
+/// range) with `xstep`/`ystep`/`nstep`, `plot3d(f, x, y)` (ranges too) or
+/// `plot3d(f)`, `f` of `x` and `y` (a list of 1 to 3 sometimes), or
+/// `plot3d([X, Y, Z], u, v)` with `ustep`/`vstep`/`nstep`; `nstep` up to
+/// 20000 in 1 input in 8 (past the 16384 cap); `z = a .. b` after the
+/// variables or `gl_z =` sometimes, and the generic options. The answer is
+/// an error, the call left, a `Graphic` or a list of them, each holding one
+/// `GraphicSurface[attr, legend, ranges, rows, holes]`: equal rows, at most
+/// 16384 samples a surface and 40000 a call, each `Null` or three finite
+/// balls, `holes` an even list of cells ascending row-major, each inside the
+/// grid with no `Null` corner.
+fn surfaces(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
+    let (y, v) = (Expr::from(Symbol::new("y")), Expr::from(Symbol::new("v")));
+    let parametric = u.ratio(1, 4)?;
+    let mut args = if parametric {
+        let w = Expr::from(Symbol::new("u"));
+        let at = |f: Expr| f.substitute(&[(x(), w.clone())]).substitute(&[(y.clone(), v.clone())]);
+        let f = list(vec![at(of_x_y(u)?), at(of_x_y(u)?), at(of_x_y(u)?)]);
+        vec![f, side(u, w)?, side(u, v)?]
+    } else {
+        let f = if u.ratio(1, 4)? {
+            list((0..u.int_in_range(1u8..=3)?).map(|_| of_x_y(u)).collect::<Result<Vec<_>>>()?)
+        } else {
+            of_x_y(u)?
+        };
+        match u.int_in_range(0..=3u8)? {
+            0 | 1 => vec![f, list(vec![side(u, x())?, side(u, y)?])],
+            2 => vec![f, side(u, x())?, side(u, y)?],
+            _ => vec![f],
+        }
+    };
+    let head = if parametric || args.len() != 2 { Symbol::PLOT3D } else { Symbol::PLOT_FUNC };
+    let after = args.len();
+    let steps = if parametric {
+        [Symbol::U_STEP, Symbol::V_STEP]
+    } else {
+        [Symbol::X_STEP, Symbol::Y_STEP]
+    };
+    for _ in 0..u.int_in_range(0u8..=2)? {
+        args.push(if u.ratio(1, 4)? {
+            let n = if u.ratio(1, 8)? { 20000 } else { u.int_in_range(1i64..=400)? };
+            equation(Expr::from(Symbol::N_STEP), Expr::from(n))
+        } else {
+            let s = steps[u.choose_index(2)?];
+            surface_step(u, s)?
+        });
+    }
+    if after > 1 && u.ratio(1, 4)? {
+        let z = Expr::from(Symbol::new("z"));
+        args.insert(after, equation(z, range(small(u)?, small(u)?)));
+    }
+    if u.ratio(1, 4)? {
+        args.push(equation(Expr::from(Symbol::GL_Z), range(small(u)?, small(u)?)));
+    }
+    args.extend(options(u, true)?);
+    let call = Expr::call(head, args);
+    let Ok(r) = ctx.eval(&call) else {
+        return Ok(());
+    };
+    let graphics = if is_head(&r, Symbol::LIST) { r.args().to_vec() } else { vec![r] };
+    let mut total = 0;
+    for g in &graphics {
+        if !is_head(g, Symbol::GRAPHIC) {
+            assert_eq!(graphics.len(), 1, "{call:?}: {g:?}");
+            return Ok(());
+        }
+        let [_, _, items] = g.args() else {
+            panic!("{call:?}: malformed {g:?}");
+        };
+        assert_eq!(items.args().len(), 1, "{call:?}: items {items:?}");
+        finite(items, &call);
+        attributes(items, &call);
+        let s = &items.args()[0];
+        assert!(is_head(s, Symbol::GRAPHIC_SURFACE), "{call:?}: {s:?}");
+        let [_, _, _, rows, holes] = s.args() else {
+            panic!("{call:?}: surface {s:?}");
+        };
+        let cols = rows.args().first().map_or(0, |r| r.args().len());
+        let kept: Vec<Vec<bool>> = rows
+            .args()
+            .iter()
+            .map(|row| {
+                assert_eq!(row.args().len(), cols, "{call:?}: ragged rows");
+                row.args()
+                    .iter()
+                    .map(|p| {
+                        let null = p.as_symbol() == Some(Symbol::NULL);
+                        assert!(null || p.args().len() == 3, "{call:?}: sample {p:?}");
+                        !null
+                    })
+                    .collect()
+            })
+            .collect();
+        let samples = kept.len() * cols;
+        assert!(samples <= 16384, "{call:?}: {samples} samples");
+        total += samples;
+        let flat: Vec<usize> = holes
+            .args()
+            .iter()
+            .map(|n| n.as_i64().and_then(|n| usize::try_from(n).ok()).expect("a cell index"))
+            .collect();
+        assert_eq!(flat.len() % 2, 0, "{call:?}: holes {holes:?}");
+        let cells: Vec<(usize, usize)> = flat.chunks(2).map(|c| (c[0], c[1])).collect();
+        assert!(cells.windows(2).all(|w| w[0] < w[1]), "{call:?}: holes {holes:?}");
+        for &(i, j) in &cells {
+            assert!(i + 1 < kept.len() && j + 1 < cols, "{call:?}: hole {i}, {j}");
+            let corners = [kept[i][j], kept[i + 1][j], kept[i][j + 1], kept[i + 1][j + 1]];
+            assert!(corners.iter().all(|k| *k), "{call:?}: hole {i}, {j} at a Null");
+        }
+    }
+    assert!(total <= 40000, "{call:?}: {total} samples");
+    Ok(())
 }
 
 fn run(u: &mut Unstructured<'_>) -> Result<()> {

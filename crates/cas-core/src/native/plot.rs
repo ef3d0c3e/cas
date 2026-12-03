@@ -174,7 +174,7 @@ const WIDE_LEVELS: u32 = 24;
 const ENCLOSURES: usize = 72; // was 48 (2 a level, before the midpoint values)
 /// An interval's enclosure is over it shrunk by this fraction of its
 /// width at each end (above `Mag`'s 30-bit rounding of the radius).
-const SHRINK: f64 = 1.0 / 16_777_216.0;
+pub(super) const SHRINK: f64 = 1.0 / 16_777_216.0;
 /// Enclosures per sample, on average over a call.
 const ENCLOSURES_PER_SAMPLE: usize = 4;
 /// Enclosures per curve on top of those.
@@ -832,7 +832,7 @@ fn adaptive(
 
 /// What an enclosure tells.
 #[derive(Clone, Copy)]
-enum Enclosure {
+pub(super) enum Enclosure {
     /// A real ball or number within these bounds.
     Real(f64, f64),
     /// ±infinity, `ComplexInfinity`, an infinite ball.
@@ -846,7 +846,7 @@ enum Enclosure {
 }
 
 /// The ball holding `[a, b]`, when both are finite.
-fn ball(a: f64, b: f64) -> Option<Ball> {
+pub(super) fn ball(a: f64, b: f64) -> Option<Ball> {
     let (a, b) = (
         Ball::exact(Float::from_f64(a)?),
         Ball::exact(Float::from_f64(b)?),
@@ -880,7 +880,7 @@ fn enclose(
 }
 
 /// What the value `y` of an enclosure tells.
-fn classify(y: &Expr) -> Enclosure {
+pub(super) fn classify(y: &Expr) -> Enclosure {
     match y.view() {
         View::Int(_) | View::Integer(_) | View::Rational(_) => {
             y.to_rational().map_or(Enclosure::Unknown, |q| {
@@ -908,7 +908,7 @@ fn classify(y: &Expr) -> Enclosure {
 }
 
 /// A real ball's bounds as doubles.
-fn bounds(b: &Ball) -> (f64, f64) {
+pub(super) fn bounds(b: &Ball) -> (f64, f64) {
     let m = b.mid().to_f64();
     let r = b.rad().to_float().map_or(f64::INFINITY, |r| r.to_f64());
     (m - r, m + r)
