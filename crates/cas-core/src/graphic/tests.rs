@@ -270,3 +270,59 @@ fn resample_plotparam_view_only() {
         parse(&format!("Equation[GlY, Range[{}, {}]]", d(0.0), d(1.0)))
     );
 }
+
+#[test]
+fn surface_with_a_hole() {
+    let g = parse(
+        "Graphic[Plot3D[Times[x, y], x, y], List[Equation[GlX, Range[-1, 1]], Equation[GlY, Range[-1, 1]], Equation[GlZ, Range[-2, 2]]], List[GraphicSurface[56, \"\", List[List[-1, 1], List[-1, 1]], List[List[List[-1, -1, 1], List[-1, 1, -1]], List[List[1, -1, -1], Null]], List[0, 0]]]]",
+    );
+    let g = read(&Context::new(), &g).expect("read");
+    assert_eq!(g.view.z, Some((-2.0, 2.0)));
+    let Shape::Surface {
+        ranges,
+        rows,
+        holes,
+    } = &g.items[0].shape
+    else {
+        panic!("not a surface: {:?}", g.items[0].shape);
+    };
+    assert_eq!(*ranges, [(-1.0, 1.0), (-1.0, 1.0)]);
+    assert_eq!(rows[0][1], Some((-1.0, 1.0, -1.0)));
+    assert_eq!(rows[1][1], None);
+    assert_eq!(*holes, vec![(0, 0)]);
+}
+
+#[test]
+fn resample_plot3d() {
+    let c = parse("Plot3D[Times[x, y], Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]]");
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)));
+    let expected = format!(
+        "Plot3D[Times[x, y], Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]]]",
+        d(0.0),
+        d(1.0),
+        d(2.0),
+        d(3.0)
+    );
+    assert_eq!(r, parse(&expected));
+    // plotfunc's surface form rewrites both variables of its list.
+    let c = parse("PlotFunc[Times[x, y], List[x, y]]");
+    let r = resample(&c, (0.0, 1.0), Some((2.0, 3.0)));
+    let expected = format!(
+        "List[Equation[x, Range[{}, {}]], Equation[y, Range[{}, {}]]]",
+        d(0.0),
+        d(1.0),
+        d(2.0),
+        d(3.0)
+    );
+    assert_eq!(r.args()[1], parse(&expected));
+    // The parametric form's u and v are no window: the view only.
+    let c =
+        parse("Plot3D[List[u, v, Plus[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]]]");
+    let r = resample(&c, (-2.0, 2.0), None);
+    let expected = format!(
+        "Plot3D[List[u, v, Plus[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]], Equation[GlX, Range[{}, {}]]]",
+        d(-2.0),
+        d(2.0)
+    );
+    assert_eq!(r, parse(&expected));
+}

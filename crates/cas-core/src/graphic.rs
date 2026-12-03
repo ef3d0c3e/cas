@@ -50,8 +50,9 @@
 //!     `y` variable rewritten, `gl_y` dropped.
 //!   - Surfaces as the lattice commands: `plotfunc` or `plot` whose
 //!     argument after `f` is a 2-list of variables or ranges, and `plot3d`
-//!     (`f, x, y`, ranged or bare; none: `x = a .. b, y` inserted; the
-//!     parametric `[X, Y, Z], u, v` alike, `u` and `v` taking the window).
+//!     (`f, x, y`, ranged or bare; none: `x = a .. b, y` inserted). The
+//!     parametric `plot3d([X, Y, Z], u, v)` gets the view only (below), as
+//!     `plotparam`: `u` and `v` are no window.
 //!     `gl_z` and `z = e .. f` are never resampled (§7: the z window is
 //!     view only).
 //!   - `plotfield` (`[x, y]`, `x, y` sides, either a range; trailing ranges
@@ -469,6 +470,8 @@ pub fn resample(command: &Expr, x: (f64, f64), y: Option<(f64, f64)>) -> Expr {
         Some(Symbol::PLOT | Symbol::PLOT_FUNC) if c.surface() => c.lattice(x, y),
         Some(Symbol::PLOT | Symbol::PLOT_FUNC) => c.function(x, y, false),
         Some(Symbol::DRAW_INV) => c.function(x, y, true),
+        // A parametric surface's u and v are no window: view only (as plotparam).
+        Some(Symbol::PLOT3D) if c.parametric() => None,
         Some(Symbol::PLOT_AREA) => c.area(x, y),
         Some(
             Symbol::PLOT3D
@@ -649,6 +652,13 @@ impl Call {
                     .iter()
                     .all(|a| is_variable(a) || ranged(a).is_some())
         })
+    }
+
+    /// Whether the first argument is a list (`plot3d`'s `[X, Y, Z]` form).
+    fn parametric(&self) -> bool {
+        self.positional()
+            .first()
+            .is_some_and(|&i| is_list(&self.args[i]))
     }
 
     /// `plotfunc`, `plot`, `DrawInv` (`inverse`).
