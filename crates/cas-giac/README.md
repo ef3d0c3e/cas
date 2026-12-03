@@ -1445,6 +1445,18 @@ F(k-1) on [k, k+1)) and `negbinomial,3,0.5` (giac undef), ours the steps of giac
 `xstep=4/401`, and `[[1..2,2],[3..4,1]]` against giac's `[[3/2,2],[7/2,1]]` (giac refuses both); class
 2, `uniformd,0,2` (giac a segment), ours 402 samples on y = x/2.
 
+The same file, 2.7 T4's regression plots (CAS-736, CAS-DOC-63 §15.6), probes stats.cas, stats2.cas and
+stats4.cas. `regression_plots` (19 rows): stats.cas:20-24, stats2.cas:6, stats4.cas:1-2, :4, :7, :10,
+:12-14, :16-19, :29 (the six commands on decimal and exact data, unsorted rows, two lists, a colour);
+the sorted points, then the linear fit's line or the fit's 402 samples; giac's polynomial noise
+(`8.881784197e-15` for 0) lies inside the tolerance. Departures, ours checked:
+`regression_plot_departures` (15 rows), ours stays: where giac refuses too (stats.cas:25,
+stats4.cas:20, :22-24, :26-28); class 6, where giac answers garbage (constant abscissas, a non-positive
+value under a logarithm, a singular polynomial system, logistic data with a flat quotient line or a
+total below a cumulated value: stats4.cas:6, :8, :11, :15, :30-31); class 7, symbolic data and a third
+column (stats4.cas:5, :25). `regression_plot_legends`, class 5 (3 rows: stats4.cas:3, :9, :21): `legend
+=` on the first point and the fit, where giac puts it, giac's `color([56,"L",""])` attribute not decoded.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

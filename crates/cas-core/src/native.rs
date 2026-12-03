@@ -227,6 +227,24 @@ static NATIVES: [Option<NativeFn>; builtin::COUNT] = {
         (Symbol::POLYGON_SCATTER_PLOT, plot::polygon_scatter_plot),
         (Symbol::BATONS, plot::batons),
         (Symbol::PLOT_CDF, plot::plot_cdf),
+        (Symbol::LINEAR_REGRESSION_PLOT, plot::linear_regression_plot),
+        (
+            Symbol::EXPONENTIAL_REGRESSION_PLOT,
+            plot::exponential_regression_plot,
+        ),
+        (
+            Symbol::LOGARITHMIC_REGRESSION_PLOT,
+            plot::logarithmic_regression_plot,
+        ),
+        (Symbol::POWER_REGRESSION_PLOT, plot::power_regression_plot),
+        (
+            Symbol::POLYNOMIAL_REGRESSION_PLOT,
+            plot::polynomial_regression_plot,
+        ),
+        (
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+            plot::logistic_regression_plot,
+        ),
         (Symbol::SOUND_SECONDS, sound::sound_seconds),
         (Symbol::SAMPLE_RATE, sound::property),
         (Symbol::BIT_DEPTH, sound::property),

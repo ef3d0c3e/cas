@@ -38,7 +38,10 @@
 //! (CAS-726); `histogram`, `bar_plot` and `pie` of small data in every
 //! form (CAS-734); `boxwhisker`, `scatterplot`, `polygonplot`,
 //! `polygonscatterplot`, `batons` and `plotcdf` of small data, matrices,
-//! two lists, laws, windows (CAS-735). The answer is an
+//! two lists, laws, windows (CAS-735); the six regression plots of a small
+//! matrix (three columns sometimes) or two lists, a degree for the
+//! polynomial one, `w, t0, P0` for the logistic one (CAS-736). The answer
+//! is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -75,6 +78,40 @@ const RECURSION: u32 = 64;
 
 fn x() -> Expr {
     Expr::from(Symbol::new("x"))
+}
+
+/// The regression plots (CAS-736): 1 to 20 rows of small values, as a
+/// matrix of 2 columns (3 sometimes) or two lists; the polynomial one's
+/// degree -1 to 4; the logistic one's values, `t0` and `P0`.
+fn fits(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
+    let heads = [
+        Symbol::LINEAR_REGRESSION_PLOT,
+        Symbol::EXPONENTIAL_REGRESSION_PLOT,
+        Symbol::LOGARITHMIC_REGRESSION_PLOT,
+        Symbol::POWER_REGRESSION_PLOT,
+        Symbol::POLYNOMIAL_REGRESSION_PLOT,
+        Symbol::LOGISTIC_REGRESSION_PLOT,
+    ];
+    let head = heads[u.choose_index(heads.len())?];
+    let n = u.int_in_range(1usize..=20)?;
+    let values = |u: &mut Unstructured<'_>| (0..n).map(|_| small(u)).collect::<Result<Vec<_>>>();
+    if head == Symbol::LOGISTIC_REGRESSION_PLOT {
+        return Ok((head, vec![list(values(u)?), small(u)?, small(u)?]));
+    }
+    let mut args = if u.ratio(1, 2)? {
+        let width = if u.ratio(1, 8)? { 3 } else { 2 };
+        let mut rows = Vec::with_capacity(n);
+        for _ in 0..n {
+            rows.push(list((0..width).map(|_| small(u)).collect::<Result<Vec<_>>>()?));
+        }
+        vec![list(rows)]
+    } else {
+        vec![list(values(u)?), list(values(u)?)]
+    };
+    if head == Symbol::POLYNOMIAL_REGRESSION_PLOT {
+        args.push(Expr::from(u.int_in_range(-1i64..=4)?));
+    }
+    Ok((head, args))
 }
 
 fn small(u: &mut Unstructured<'_>) -> Result<Expr> {
@@ -984,9 +1021,12 @@ fn stats(u: &mut Unstructured<'_>) -> Result<(Symbol, Vec<Expr>)> {
         let k = i64::try_from(k).unwrap_or(0);
         Expr::from(Rational::new(Integer::from(k), Integer::from(2)))
     };
-    let kind = u.int_in_range(0..=3u8)?;
+    let kind = u.int_in_range(0..=4u8)?;
     if kind == 3 {
         return series(u);
+    }
+    if kind == 4 {
+        return fits(u);
     }
     if kind == 0 {
         let mut args = match u.int_in_range(0..=6u8)? {

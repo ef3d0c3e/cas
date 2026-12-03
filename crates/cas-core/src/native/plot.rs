@@ -3,7 +3,8 @@
 //! `Graphic[command, view, items]`. Statistics plots (CAS-734) are
 //! `plot/stats.rs`: `histogram`, `bar_plot`, `pie`; and (CAS-735)
 //! `plot/series.rs`: `boxwhisker`, `scatterplot`, `polygonplot`,
-//! `polygonscatterplot`, `batons`, `plotcdf`.
+//! `polygonscatterplot`, `batons`, `plotcdf`; and (CAS-736)
+//! `plot/fits.rs`: the six giac regression plots.
 //!
 //! The object: `command` is the call with its arguments evaluated once,
 //! options as given, no defaults written; `view` is `{gl_x = a .. b, gl_y =
@@ -111,6 +112,7 @@ pub(crate) mod colour;
 mod contour;
 mod density;
 mod field;
+mod fits;
 mod imf;
 mod implicit;
 mod lines;
@@ -129,6 +131,10 @@ pub(super) use colour::{colormap, hsv, hsv2rgb, rgb, rgb2hsv, rgb2xyz, xyz2rgb};
 pub(super) use contour::plot_contour;
 pub(super) use density::plot_density;
 pub(super) use field::plot_field;
+pub(super) use fits::{
+    exponential_regression_plot, linear_regression_plot, logarithmic_regression_plot,
+    logistic_regression_plot, polynomial_regression_plot, power_regression_plot,
+};
 pub(super) use imf::imf_plot;
 pub(super) use implicit::{plot_implicit, plot_inequation};
 pub(super) use lines::{
@@ -403,7 +409,7 @@ pub(super) fn draw_inv(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// The plot heads: the natives that draw a `Graphic`.
-const HEADS: [Symbol; 35] = [
+const HEADS: [Symbol; 41] = [
     Symbol::PLOT,
     Symbol::PLOT_FUNC,
     Symbol::DRAW_INV,
@@ -439,6 +445,12 @@ const HEADS: [Symbol; 35] = [
     Symbol::POLYGON_SCATTER_PLOT,
     Symbol::BATONS,
     Symbol::PLOT_CDF,
+    Symbol::LINEAR_REGRESSION_PLOT,
+    Symbol::EXPONENTIAL_REGRESSION_PLOT,
+    Symbol::LOGARITHMIC_REGRESSION_PLOT,
+    Symbol::POWER_REGRESSION_PLOT,
+    Symbol::POLYNOMIAL_REGRESSION_PLOT,
+    Symbol::LOGISTIC_REGRESSION_PLOT,
 ];
 
 /// Whether `e` holds an evaluated graphic or a plot head nested in itself.

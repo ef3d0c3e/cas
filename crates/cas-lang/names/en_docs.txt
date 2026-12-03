@@ -2177,6 +2177,14 @@ see: LogarithmicRegression
 ex: exponential_regression([[1.0,2.0],[0.0,1.0],[4.0,7.0]])
 ex: exponential_regression([1.0,0.0,4.0],[2.0,1.0,7.0])
 
+[ExponentialRegressionPlot]
+giac: exponential_regression_plot
+sig: Lst||Mtrx(A),[Lst]
+doc: Returns the plot of y=b*a^x : it is the best exponential which approx the points where the coordinates are the rows of A (or the 2 lists).
+see: LogarithmicRegressionPlot
+ex: exponential_regression_plot([[1.0,2.0],[0.0,1.0],[4.0,7.0]])
+ex: exponential_regression_plot([1.0,0.0,4.0],[2.0,1.0,7.0])
+
 [ExportMathML]
 giac: export_mathml
 sig: Expr,[display||content]
@@ -4278,6 +4286,14 @@ see: PolynomialRegression PowerRegression LogisticRegression
 ex: linear_regression([[0.0,0.0],[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
 ex: linear_regression([0.0,1.0,2.0,3.0,4.0],[0.0,1.0,4.0,9.0,16.0])
 
+[LinearRegressionPlot]
+giac: linear_regression_plot
+sig: Lst||Mtrx(A),[Lst]
+doc: Returns the plot of y=a*x+b ;it is the best line approx the points where the coordinates are the rows of A (or the 2 lists).
+see: PolynomialRegressionPlot PowerRegressionPlot
+ex: linear_regression_plot([[0.0,0.0],[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
+ex: linear_regression_plot([0.0,1.0,2.0,3.0,4.0],[0.0,1.0,4.0,9.0,16.0])
+
 [LinearStep]
 giac: linstep
 sig: Expr,[Var]
@@ -4372,6 +4388,14 @@ see: ExponentialRegression
 ex: logarithmic_regression([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
 ex: logarithmic_regression([1.0,2.0,3.0,4.0],[1.0,4.0,9.0,16.0])
 
+[LogarithmicRegressionPlot]
+giac: logarithmic_regression_plot
+sig: Lst||Mtrx(A),[Lst]
+doc: Returns the plot of y=a*ln(x)+b : it is the best logarithm which approx the points where the coordinates are the rows of A (or the 2 lists).
+see: ExponentialRegressionPlot
+ex: logarithmic_regression_plot([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
+ex: logarithmic_regression_plot([1.0,2.0,3.0,4.0],[1.0,4.0,9.0,16.0])
+
 [Logistic]
 giac: logistic
 sig: Real(x),[Real(x0),[Real(L),[Real(k)]]]
@@ -4387,6 +4411,14 @@ doc: Returns y,y',C,y'max,xmax,R : y is a logistic function (sol of y'/y=a*y+b),
 see: PolynomialRegression PowerRegression LinearRegression
 ex: logistic_regression(evalf([1,2,4,6,8,7,5]),1,2)
 ex: logistic_regression([2.,3.,4.,5.,4.5],0.0,4.0)
+
+[LogisticRegressionPlot]
+giac: logistic_regression_plot
+sig: Lst(L),Real(x0),Real(y0)
+doc: Returns the plot of a logistic function y such that y(x0)=y0 and where [y'(x0),y'(x0+1)...] is the best approximation of L.
+see: PolynomialRegressionPlot PowerRegressionPlot LinearRegressionPlot
+ex: logistic_regression_plot(evalf([1,2,4,6,8,7,5]),1,2)
+ex: logistic_regression_plot([0.0,1.0,2.0,3.0,4.0],0.0,1.0)
 
 [LowPass]
 giac: lowpass
@@ -5693,6 +5725,15 @@ ex: polynomial_regression([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]],3)
 ex: polynomial_regression([[0.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]],3)
 ex: polynomial_regression([0.0,2.0,3.0,4.0],[1.0,4.0,9.0,16.0],3)
 
+[PolynomialRegressionPlot]
+giac: polynomial_regression_plot
+sig: Lst||Mtrx(A),[Lst],Intg(n)
+doc: Returns the plot of y=an*x^n+..a1x+a0 : it is the best polynomial which approx the points where the coordinates are the rows of A (or the 2 lists) (n is the 2nd argument).
+see: LinearRegressionPlot PowerRegressionPlot
+ex: polynomial_regression_plot([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]],3)
+ex: polynomial_regression_plot([[0.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]],3)
+ex: polynomial_regression_plot([0.0,2.0,3.0,4.0],[1.0,4.0,9.0,16.0],3)
+
 [PolynomialRemainder]
 giac: rem
 sig: (Vect or Poly),(Vect or Poly),[Var]
@@ -5803,6 +5844,15 @@ see: PolynomialRegression
 ex: power_regression([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
 ex: power_regression([[1.0,2.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
 ex: power_regression([1.0,2.0,3.0,4.0],[2.0,4.0,9.0,16.0])
+
+[PowerRegressionPlot]
+giac: power_regression_plot
+sig: Lst||Mtrx(A),[Lst]
+doc: Returns the plot of y=b*x^m : it is the best monomial which approx the points where the coordinates are the rows of A (or the 2 lists).
+see: PolynomialRegressionPlot LinearRegressionPlot
+ex: power_regression_plot([[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
+ex: power_regression_plot([[1.0,2.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])
+ex: power_regression_plot([1.0,2.0,3.0,4.0],[2.0,4.0,9.0,16.0])
 
 [PowerToExp]
 giac: pow2exp

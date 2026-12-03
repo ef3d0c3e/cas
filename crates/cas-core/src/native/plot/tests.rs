@@ -4521,3 +4521,292 @@ fn series_nesting_interrupted() {
         );
     }
 }
+
+// Regression plots (CAS-736, CAS-DOC-63 §15.6, §15.8, §16).
+
+/// Whether `a` is `b` within `tol` relative (giac's 12 printed digits).
+fn within(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol * b.abs().max(1.0)
+}
+
+/// giac's `linear_regression_plot` (stats.out:20, stats4.out:1-4): the
+/// sorted exact points, then the exact line through `b*i` and `1 +
+/// (a + b)*i`; both data forms; `legend =` on the first point and the
+/// line, a colour on every item; the view the extent widened by 5%.
+#[test]
+fn linear_regression_plot_shape() {
+    let ctx = Context::new();
+    let m = "List[List[2, 4], List[0, 0], List[1, 1]]";
+    let g = eval(&ctx, &format!("LinearRegressionPlot[{m}]"));
+    let items = stat_items(&g);
+    let want: Vec<StatItem> = vec![
+        (POINT, 56, String::new(), vec![(0.0, 0.0)]),
+        (POINT, 56, String::new(), vec![(1.0, 1.0)]),
+        (POINT, 56, String::new(), vec![(2.0, 4.0)]),
+        (
+            Symbol::GRAPHIC_LINE,
+            56,
+            String::new(),
+            vec![(0.0, -1.0 / 3.0), (1.0, 5.0 / 3.0)],
+        ),
+    ];
+    assert_eq!(items.len(), want.len(), "{items:?}");
+    for (got, w) in items.iter().zip(&want) {
+        assert!(
+            stat_is(got, &(w.0, w.1, w.2.as_str(), w.3.as_slice())),
+            "{got:?}"
+        );
+    }
+    let line = &graphic(&g).expect("a graphic").items[3];
+    assert!(
+        line.args()[2..]
+            .iter()
+            .all(|z| matches!(z.view(), View::Complex(_))),
+        "{line:?}"
+    );
+    let (vx, vy) = view(&g);
+    assert!(near(vx, (-0.1, 2.1)), "{vx:?}");
+    assert!(
+        near(vy, (-1.0 / 3.0 - 0.65 / 3.0, 4.0 + 0.65 / 3.0)),
+        "{vy:?}"
+    );
+    let two = eval(&ctx, "LinearRegressionPlot[List[0, 1, 2], List[0, 1, 4]]");
+    assert_eq!(stat_items(&two), items);
+    let g = eval(
+        &ctx,
+        &format!("LinearRegressionPlot[{m}, Equation[Legend, \"L\"]]"),
+    );
+    let legends: Vec<String> = stat_items(&g).into_iter().map(|i| i.2).collect();
+    assert_eq!(legends, ["L", "", "", "L"]);
+    let g = eval(
+        &ctx,
+        &format!("LinearRegressionPlot[{m}, Equation[Color, Red]]"),
+    );
+    let words: Vec<i64> = stat_items(&g).into_iter().map(|i| i.1).collect();
+    assert_eq!(words, [1, 1, 1, 1]);
+}
+
+/// giac's exponential, logarithmic and power plots (stats.out:21-23,
+/// stats4.out:7, :10, :12): the points, then 402 samples of the fit over
+/// `[xmin, xmax]` (exponential) or `[xmin, 2 xmax - xmin]`.
+#[test]
+fn regression_curves() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "ExponentialRegressionPlot[List[List[0, 3], List[1, 6], List[2, 12]]]",
+    );
+    assert_eq!(
+        heads(&g),
+        [
+            (POINT, 56),
+            (POINT, 56),
+            (POINT, 56),
+            (Symbol::GRAPHIC_CURVE, 56)
+        ]
+    );
+    let p = points_of(&g, 3);
+    assert_eq!(p.len(), 402);
+    assert!(close(p[0].0, 0.0) && close(p[0].1, 3.0), "{:?}", p[0]);
+    let x1 = 2.0 / 401.0;
+    assert!(
+        close(p[1].0, x1) && close(p[1].1, 3.0 * 2f64.powf(x1)),
+        "{:?}",
+        p[1]
+    );
+    assert!(
+        close(p[401].0, 2.0) && close(p[401].1, 12.0),
+        "{:?}",
+        p[401]
+    );
+    let (vx, vy) = view(&g);
+    assert!(
+        near(vx, (-0.1, 2.1)) && near(vy, (2.55, 12.45)),
+        "{vx:?} {vy:?}"
+    );
+    let g = eval(
+        &ctx,
+        "LogarithmicRegressionPlot[List[List[1, 2], List[2, 4], List[4, 6]]]",
+    );
+    let p = points_of(&g, 3);
+    let f = |x: f64| 2.0 * x.ln() / 2f64.ln() + 2.0;
+    assert_eq!(p.len(), 402);
+    assert!(close(p[0].0, 1.0) && close(p[401].0, 7.0), "{p:?}");
+    assert!(p.iter().all(|z| within(z.1, f(z.0), 1e-12)), "{p:?}");
+    let g = eval(
+        &ctx,
+        "PowerRegressionPlot[List[List[1, 2], List[2, 8], List[4, 32]]]",
+    );
+    let p = points_of(&g, 3);
+    assert!(
+        close(p[401].0, 7.0) && close(p[401].1, 98.0),
+        "{:?}",
+        p[401]
+    );
+    assert!(
+        p.iter().all(|z| within(z.1, 2.0 * z.0 * z.0, 1e-12)),
+        "{p:?}"
+    );
+}
+
+/// giac's polynomial and logistic plots (stats.out:24, stats2.out:6,
+/// stats4.out:16-18): no points, one curve; the polynomial over `[xmin,
+/// 2 xmax - xmin]`, the logistic rate curve over `[t0, t0 + 2(n - 1)]`.
+#[test]
+fn regression_curves_without_points() {
+    let ctx = Context::new();
+    let g = eval(
+        &ctx,
+        "PolynomialRegressionPlot[List[List[3, 10], List[0, 1], List[2, 5], List[1, 2]], 2]",
+    );
+    assert_eq!(heads(&g), [(Symbol::GRAPHIC_CURVE, 56)]);
+    let p = points_of(&g, 0);
+    assert_eq!(p.len(), 402);
+    assert!(close(p[0].0, 0.0) && close(p[401].0, 6.0), "{p:?}");
+    assert!(
+        p.iter().all(|z| within(z.1, z.0 * z.0 + 1.0, 1e-12)),
+        "{p:?}"
+    );
+    let two = eval(
+        &ctx,
+        "PolynomialRegressionPlot[List[0, 1, 2, 3], List[1, 2, 5, 10], 2]",
+    );
+    assert_eq!(points_of(&two, 0), p);
+    let g = eval(
+        &ctx,
+        "LogisticRegressionPlot[List[1, 2, 4, 6, 8, 7, 5], 1, 2]",
+    );
+    assert_eq!(heads(&g), [(Symbol::GRAPHIC_CURVE, 56)]);
+    let p = points_of(&g, 0);
+    assert_eq!(p.len(), 402);
+    assert!(
+        within(p[0].0, 1.0, 1e-12) && within(p[0].1, 1.359_518_757_67, 1e-10),
+        "{:?}",
+        p[0]
+    );
+    assert!(
+        within(p[401].0, 13.0, 1e-12) && within(p[401].1, 0.707_123_700_506, 1e-10),
+        "{:?}",
+        p[401]
+    );
+    let g = eval(
+        &ctx,
+        "LogisticRegressionPlot[List[5, 4, 3, 2, 1], 0, 1, Equation[Legend, \"G\"]]",
+    );
+    let items = stat_items(&g);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].2, "G");
+    let p = points_of(&g, 0);
+    assert!(close(p[401].0, 8.0), "{:?}", p[401]);
+}
+
+/// CAS-736's refusals: data that are no matrix of rows `[x, y]` or two
+/// lists, and fits our natives leave or answer undefined (§15.6).
+#[test]
+fn regression_refusals() {
+    let ctx = Context::new();
+    let bad = "Bad Argument Value";
+    refused(&ctx, "LinearRegressionPlot[x]", bad);
+    refused(&ctx, "LinearRegressionPlot[List[1, 2, 3]]", bad);
+    refused(
+        &ctx,
+        "LinearRegressionPlot[List[List[0, a], List[1, 2]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "LinearRegressionPlot[List[List[1, 1], List[1, 2]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "ExponentialRegressionPlot[List[List[1, -2], List[2, 3]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "LogarithmicRegressionPlot[List[List[0, 2], List[2, 4]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "PowerRegressionPlot[List[List[1, 2, 3], List[2, 3, 4]]]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "PolynomialRegressionPlot[List[List[0, 1], List[1, 2]], 3]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "PolynomialRegressionPlot[List[List[0, 1], List[1, 2], List[2, 5]], x]",
+        bad,
+    );
+    refused(
+        &ctx,
+        "LogisticRegressionPlot[List[0, 1, 2, 3], 0, 1]",
+        "Data not suited for logistic regression",
+    );
+    refused(&ctx, "LogisticRegressionPlot[List[1, 2, 4, 8], 0, 1]", bad);
+    refused(&ctx, "LogisticRegressionPlot[List[0, 0, 1, -1], 0, 1]", bad);
+    refused(&ctx, "LogisticRegressionPlot[List[1, 2, 4], a, 1]", bad);
+}
+
+/// C0118 and the interrupt: each CAS-736 head nested 30 deep refused at
+/// once at each level, under 2 s; depth 1 answers; an interrupted session
+/// answers the error.
+#[test]
+fn regression_nesting_interrupted() {
+    let mut ctx = Context::new();
+    let inputs = [
+        (
+            "LinearRegressionPlot",
+            "LinearRegressionPlot[List[1, 2], List[3, 5]]",
+        ),
+        (
+            "ExponentialRegressionPlot",
+            "ExponentialRegressionPlot[List[1, 2], List[3, 5]]",
+        ),
+        (
+            "LogarithmicRegressionPlot",
+            "LogarithmicRegressionPlot[List[1, 2], List[3, 5]]",
+        ),
+        (
+            "PowerRegressionPlot",
+            "PowerRegressionPlot[List[1, 2], List[3, 5]]",
+        ),
+        (
+            "PolynomialRegressionPlot",
+            "PolynomialRegressionPlot[List[1, 2, 3], List[3, 5, 4], 2]",
+        ),
+        (
+            "LogisticRegressionPlot",
+            "LogisticRegressionPlot[List[5, 4, 3, 2, 1], 0, 1]",
+        ),
+    ];
+    for (head, input) in inputs {
+        let mut text = String::from("x");
+        for _ in 0..30 {
+            text = format!("{head}[{text}]");
+        }
+        let e = read(&text);
+        let start = std::time::Instant::now();
+        let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+        let elapsed = start.elapsed();
+        assert_eq!(found.unwrap().head(), e.head());
+        assert!(elapsed.as_secs_f64() < 2.0, "{head}: {elapsed:?}");
+        let g = eval(&ctx, input);
+        assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
+    }
+    let interrupt = Interrupt::new();
+    ctx.set_interrupt(interrupt.clone());
+    interrupt.interrupt();
+    for (_, input) in inputs {
+        assert_eq!(
+            ctx.eval(&read(input)),
+            Err(EvalError::Interrupted),
+            "{input}"
+        );
+    }
+}

@@ -3768,3 +3768,175 @@ fn cdf_departures() {
     failures.push((uniform, wrong));
     report(failures);
 }
+
+/// T4's regression plots against giac (CAS-736, §15.6; probes
+/// stats.cas:20-24, stats2.cas:6, stats4.cas:1-2, :4, :7, :10, :12-14,
+/// :16-19, :29): the data's sorted points (none for the polynomial and
+/// logistic plots), then the linear fit's line through `b*i` and `1 +
+/// (a+b)*i` or the fit's curve of 402 samples on giac's range; decimal
+/// and exact data, both data forms, a colour on every item. giac's
+/// polynomial noise (`8.881784197e-15` for 0, stats.out:24) stays inside
+/// the tolerance.
+#[test]
+fn regression_plots() {
+    check(&[
+        (
+            "linear_regression_plot([[0.0,0.0],[1.0,1.0],[2.0,4.0],[3.0,9.0],[4.0,16.0]])",
+            &[],
+        ),
+        (
+            "exponential_regression_plot([[1.0,2.0],[2.0,4.1],[3.0,7.9]])",
+            &[],
+        ),
+        (
+            "logarithmic_regression_plot([[1.0,2.0],[2.0,4.1],[3.0,7.9]])",
+            &[],
+        ),
+        (
+            "power_regression_plot([[1.0,2.0],[2.0,4.1],[3.0,7.9]])",
+            &[],
+        ),
+        (
+            "polynomial_regression_plot([[0.0,1.0],[1.0,2.0],[2.0,5.0],[3.0,10.0]],2)",
+            &[&[402]],
+        ),
+        (
+            "logistic_regression_plot(evalf([1,2,4,6,8,7,5]),1,2)",
+            &[&[402]],
+        ),
+        ("linear_regression_plot([[2,4],[0,0],[1,1]])", &[]),
+        ("linear_regression_plot([0,1,2],[0,1,4])", &[]),
+        ("linear_regression_plot([[0,0],[1,1],[2,4]],color=red)", &[]),
+        ("exponential_regression_plot([[0,3],[1,6],[2,12]])", &[]),
+        ("logarithmic_regression_plot([[1,2],[2,4],[4,6]])", &[]),
+        ("power_regression_plot([[1,2],[2,8],[4,32]])", &[]),
+        (
+            "polynomial_regression_plot([[0,1],[1,2],[2,5],[3,10]],2)",
+            &[&[402]],
+        ),
+        (
+            "polynomial_regression_plot([0,1,2,3],[1,2,5,10],2)",
+            &[&[402]],
+        ),
+        (
+            "polynomial_regression_plot([[3,10],[0,1],[2,5],[1,2]],2)",
+            &[&[402]],
+        ),
+        ("logistic_regression_plot([1,2,4,6,8,7,5],1,2)", &[&[402]]),
+        ("logistic_regression_plot([5,4,3,2,1],0,1)", &[&[402]]),
+        ("logistic_regression_plot([1,1,1,1],0,1)", &[&[402]]),
+        ("logistic_regression_plot([2,2,2,2],0,0)", &[&[402]]),
+    ]);
+}
+
+/// Departures of the regression plots, ours checked only (C0044, §15.6).
+/// Refused where giac refuses too (stats.out:25, stats4.out:20, :22-24,
+/// :26-28: "Data not suited …", "Bad Argument Value"). Class 6, refused
+/// where giac answers garbage: constant abscissas (`undef`, stats4.out:6),
+/// a non-positive value under a logarithm (complex logarithms or `undef`,
+/// :8, :11), a singular polynomial system (giac's `C_0`, `C_1`, :15),
+/// logistic data whose quotient line is flat (`[undef, x=…]`, :30) or
+/// whose total `U` lies below a cumulated value (`[]`, :31; ours
+/// regression.rs leaves `ln(U/C - 1)` of a non-positive number). Class 7:
+/// symbolic data (giac's symbolic line, :5) and a third column (giac draws
+/// it, :25) are no data of our regression natives. Class 5, the legend
+/// rows: [`regression_plot_legends`].
+#[test]
+fn regression_plot_departures() {
+    let refused = [
+        (
+            "logistic_regression_plot([0.0,1.0,2.0,3.0],0.0,1.0)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        (
+            "logistic_regression_plot([1,2,4,6,8,7,5],1)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        ("linear_regression_plot(5)", Symbol::LINEAR_REGRESSION_PLOT),
+        (
+            "linear_regression_plot([1,2,3])",
+            Symbol::LINEAR_REGRESSION_PLOT,
+        ),
+        (
+            "polynomial_regression_plot([[0,1],[1,2],[2,5]],x)",
+            Symbol::POLYNOMIAL_REGRESSION_PLOT,
+        ),
+        (
+            "logistic_regression_plot(5,0,1)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        (
+            "logistic_regression_plot([1,2,4],a,1)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        (
+            "linear_regression_plot([[1,1],[1,2]])",
+            Symbol::LINEAR_REGRESSION_PLOT,
+        ),
+        (
+            "exponential_regression_plot([[1,-2],[2,3]])",
+            Symbol::EXPONENTIAL_REGRESSION_PLOT,
+        ),
+        (
+            "logarithmic_regression_plot([[0,2],[2,4]])",
+            Symbol::LOGARITHMIC_REGRESSION_PLOT,
+        ),
+        (
+            "polynomial_regression_plot([[0,1],[1,2]],3)",
+            Symbol::POLYNOMIAL_REGRESSION_PLOT,
+        ),
+        (
+            "logistic_regression_plot([1,2,4,8],0,1)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        (
+            "logistic_regression_plot([0,0,1,-1],0,1)",
+            Symbol::LOGISTIC_REGRESSION_PLOT,
+        ),
+        (
+            "linear_regression_plot([[0,a],[1,2]])",
+            Symbol::LINEAR_REGRESSION_PLOT,
+        ),
+        (
+            "exponential_regression_plot([[1,2,3],[2,3,4]])",
+            Symbol::EXPONENTIAL_REGRESSION_PLOT,
+        ),
+    ];
+    let failures = refused
+        .iter()
+        .map(|&(input, head)| {
+            let wrong = match ours(input) {
+                Err(e) => vec![format!("ours: {e}")],
+                Ok(e) if e.head().and_then(Expr::as_symbol) == Some(head) => Vec::new(),
+                Ok(e) => vec![format!("answered {e:?}")],
+            };
+            (input, wrong)
+        })
+        .collect();
+    report(failures);
+}
+
+/// The class 5 legend rows of [`regression_plot_departures`], ours
+/// only: `legend = ` on the first point and the fit, where giac puts it
+/// (stats4.out:3, :9, :21), whose attribute `color([56, "L", ""])` the
+/// decoder does not read.
+#[test]
+fn regression_plot_legends() {
+    drawn(&[
+        (
+            "linear_regression_plot([[0,0],[1,1],[2,4]],legend=\"L\")",
+            &[56, 56, 56, 56],
+            &["L", "", "", "L"],
+        ),
+        (
+            "exponential_regression_plot([[1,2],[2,4.1],[3,7.9]],legend=\"E\")",
+            &[56, 56, 56, 56],
+            &["E", "", "", "E"],
+        ),
+        (
+            "logistic_regression_plot([1,2,4,6,8,7,5],1,2,legend=\"G\")",
+            &[56],
+            &["G"],
+        ),
+    ]);
+}

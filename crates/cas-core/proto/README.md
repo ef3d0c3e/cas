@@ -55,7 +55,8 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   2.7 (T1, 2026-12-02): `s3d.cas`, `s3d2.cas`, `stats.cas` the 2.7 planner's (surfaces, grids, space curves,
   3D options and frames; the statistics plots), `stats2.cas` T1's (median and quartiles, axis's z form,
   regression legends, plotcdf's discrete laws, pie, bar and pie layouts, default grids). Cited by
-  CAS-DOC-63 §13-§16 and the 2.7 rows.
+  CAS-DOC-63 §13-§16 and the 2.7 rows. `stats4.cas` T4's (CAS-736: the regression plots on unsorted,
+  exact and two-list data, `legend=`, `color=`, refusals, logistic edge cases).
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256

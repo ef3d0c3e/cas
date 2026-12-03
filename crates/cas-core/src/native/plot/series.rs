@@ -205,7 +205,7 @@ fn draw_boxes(
 
 /// Sorts `rows` by `key`, stably: as rationals when every key is one, else
 /// as doubles.
-fn sort_on<T>(ev: &Eval<'_>, rows: &mut [T], key: impl Fn(&T) -> &Expr) {
+pub(super) fn sort_on<T>(ev: &Eval<'_>, rows: &mut [T], key: impl Fn(&T) -> &Expr) {
     if rows.iter().all(|r| key(r).to_rational().is_some()) {
         rows.sort_by_key(|r| key(r).to_rational());
     } else {
@@ -227,7 +227,7 @@ enum Series {
 
 /// The rows `[x, y1, …]` of a matrix of at least two columns or of two
 /// lists, every entry real; `None` otherwise.
-fn series_rows(ev: &Eval<'_>, args: &[Expr]) -> Option<Vec<Vec<Expr>>> {
+pub(super) fn series_rows(ev: &Eval<'_>, args: &[Expr]) -> Option<Vec<Vec<Expr>>> {
     let rows: Vec<Vec<Expr>> = match args {
         [m] if matrix(m) && m.args()[0].args().len() >= 2 => {
             m.args().iter().map(|r| r.args().to_vec()).collect()

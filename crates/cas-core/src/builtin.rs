@@ -251,6 +251,13 @@ builtins! {
     POLYGON_SCATTER_PLOT = "PolygonScatterPlot" [PROTECTED];
     BATONS = "Batons" [PROTECTED];
     PLOT_CDF = "PlotCdf" [PROTECTED];
+    // Regression plots (CAS-736).
+    LINEAR_REGRESSION_PLOT = "LinearRegressionPlot" [PROTECTED];
+    EXPONENTIAL_REGRESSION_PLOT = "ExponentialRegressionPlot" [PROTECTED];
+    LOGARITHMIC_REGRESSION_PLOT = "LogarithmicRegressionPlot" [PROTECTED];
+    POWER_REGRESSION_PLOT = "PowerRegressionPlot" [PROTECTED];
+    POLYNOMIAL_REGRESSION_PLOT = "PolynomialRegressionPlot" [PROTECTED];
+    LOGISTIC_REGRESSION_PLOT = "LogisticRegressionPlot" [PROTECTED];
     AXES = "Axes" [PROTECTED];
     // Plot options (CAS-723): giac's attribute words, their values in
     // native/plot/options.rs `WORDS`, inert.
