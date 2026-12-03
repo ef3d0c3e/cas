@@ -140,7 +140,9 @@ fn fuzz_degree_at_points() {
     let (_, report) = ctx.eval_with(&e, &options);
     let _ = report.trace.verify(&ctx);
     let elapsed = start.elapsed();
-    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    // 2.09 s on CI's debug test job (run 47011393432) against 89 s in the
+    // release fuzz build before the budget; the bound catches that regression.
+    assert!(elapsed.as_secs_f64() < 10.0, "{elapsed:?}"); // was 2.0
     let degree = ctx.eval(&read("ChebyshevT[3970, Length[8, 1/2]]")).unwrap();
     assert_eq!(degree.head(), Some(&read("ChebyshevT")), "{degree:?}");
 }

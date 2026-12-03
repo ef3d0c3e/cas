@@ -179,3 +179,5 @@ C0175 | A ball times an exact algebraic stays a product: approximate a numeric i
 C0176 | Time a CI-cached fuzz corpus's replay per input: env-gated trace + replay mode | fuzz,inited,replay,timing,corpus,ci,lang_session | 2026-12-02 | 2.6/T10 | replay 46916759767
 C0177 | aide_cas lists aliases libgiac does not register (pie): probe each spelling | giac,alias,aide,oracle,names,plot | 2026-12-02 | 2.7/T1 | stats2.cas:16 pie unevaluated
 C0178 | giac statistics plots: histogram, bar_plot, camembert rules from misc.cc | giac,plot,statistics,histogram,oracle,port | 2026-12-03 | 2.7/T2 | T2.c1 fdbb2a84 CAS-734
+C0179 | giac boxwhisker, scatter family, batons, plotcdf rules; departure rows against an equivalent giac call | giac,plot,statistics,boxwhisker,plotcdf,oracle,departure | 2026-12-03 | 2.7/T3 | T3.c1 224cd3eb, T3.c2 7e23d792 CAS-735
+C0180 | Eval fuzz: verify's integer draws make a symbolic degree large; budget symbolic recurrences | fuzz,timeout,verify,budget,orthogonal,expand,corpus | 2026-12-03 | 2.7/T3 | T3.c3 4da2e022 CAS-741
