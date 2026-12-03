@@ -49,8 +49,9 @@ struct Primitive {
     /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`),
     /// `arc` (plotproba's `circle`, no runs; a pie's `circle(pnt[[c1, c2],
     /// a0, a1])`, one run `[centre, radius, a0, a1]`), `point3d` (`point[x,
-    /// y, z]`, one run of the three) or `surface` (a `hypersurface`, no runs:
-    /// `ranges` and `rows`).
+    /// y, z]`, one run of the three), `curve3d`, `segment3d` or `vector3d`
+    /// (one run of 3D points, three samples a point) or `surface` (a
+    /// `hypersurface`, no runs: `ranges` and `rows`).
     kind: &'static str,
     /// The attribute word, `--2147483648` read as `2^31`.
     attr: i64,
@@ -232,6 +233,23 @@ fn point3(coords: &[Node<'_>]) -> Result<[Sample; 3], String> {
     }
 }
 
+/// Whether `items` are 3D points `point[x, y, z]`, at least one.
+fn space(items: &[Node<'_>]) -> bool {
+    !items.is_empty() && items.iter().all(|n| matches!(n, Node::Call("point", _)))
+}
+
+/// The coordinates of [`space`] points, flat, three samples a point.
+fn points3(items: &[Node<'_>]) -> Result<Vec<Sample>, String> {
+    let mut flat = Vec::new();
+    for n in items {
+        match n {
+            Node::Call("point", coords) => flat.extend(point3(coords)?),
+            _ => return Err(format!("not a point: {n:?}")),
+        }
+    }
+    Ok(flat)
+}
+
 /// `hypersurface(group[pnt[[f…], [u, v], [u0, v0], [u1, v1],
 /// group[group[point[x, y, z], …], …]], equation | undef, vars])`'s ranges
 /// `[u0, v0, u1, v1]` and rows (CAS-DOC-63 §9, s3d.out:2, s3d3.out:4), as
@@ -285,6 +303,31 @@ fn hypersurface(inner: &[Node<'_>], attr: i64, legend: String) -> Result<Primiti
     })
 }
 
+/// The kind, function and run of `curve(…)`'s items.
+fn curve(inner: &[Node<'_>]) -> Result<(&'static str, String, Vec<Sample>), String> {
+    match inner {
+        [Node::Call("group", parts)] => match &parts[..] {
+            [Node::Call("pnt", param), Node::Call("group", points)] => match param.first() {
+                Some(f) => Ok(("curve", format!("{f:?}"), samples(points)?)),
+                None => Err("curve without function".to_owned()),
+            },
+            _ => Err(format!("curve: {parts:?}")),
+        },
+        // A space curve `curve(group[pnt[[x, y, z], t, t0, t1,
+        // group[point[…], …]]], undef)` (s3d.out:8).
+        [Node::Call("group", parts), _] => match &parts[..] {
+            [Node::Call("pnt", param)] => match (param.first(), param.last()) {
+                (Some(f), Some(Node::Call("group", points))) if space(points) => {
+                    Ok(("curve3d", format!("{f:?}"), points3(points)?))
+                }
+                _ => Err(format!("curve: {param:?}")),
+            },
+            _ => Err(format!("curve: {parts:?}")),
+        },
+        _ => Err(format!("curve: {inner:?}")),
+    }
+}
+
 /// The primitive of `pnt[object, attr, legend]`'s items.
 fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     let [object, attr, rest @ ..] = items else {
@@ -317,16 +360,18 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
         return hypersurface(inner, attr, legend_text);
     }
     let (kind, function, run) = match object {
-        Node::Call("curve", inner) => match &inner[..] {
-            [Node::Call("group", parts)] => match &parts[..] {
-                [Node::Call("pnt", param), Node::Call("group", points)] => match param.first() {
-                    Some(f) => ("curve", format!("{f:?}"), samples(points)?),
-                    None => return Err("curve without function".to_owned()),
-                },
-                _ => return Err(format!("curve: {parts:?}")),
+        Node::Call("curve", inner) => curve(inner)?,
+        // frame_3d's `vector[point[…], point[…]]` and `[point[…], point[…]]`
+        // (s3d2.out:1).
+        Node::Call(f @ ("vector" | ""), points) if space(points) => (
+            if *f == "vector" {
+                "vector3d"
+            } else {
+                "segment3d"
             },
-            _ => return Err(format!("curve: {inner:?}")),
-        },
+            String::new(),
+            points3(points)?,
+        ),
         // A filled group whose last point repeats its first: a polygon
         // (plotspectrum's bars; plotarea's, a `group` or a plain list;
         // histogram's and bar_plot's, a `line`), closed implicitly as ours.
@@ -471,7 +516,10 @@ type Point = (Part, Part);
 /// `GraphicPoint[attr, legend, z]` (`point`), `GraphicText[attr, text, z]`
 /// (`text`, the text as legend), `GraphicPolygon[attr, legend, {z…}]`
 /// (`polygon`), `GraphicArc[attr, legend, centre, radius, a0, a1]` (`arc`,
-/// one run of the four, read by head name); `GraphicSurface[attr, legend,
+/// one run of the four, read by head name); `GraphicCurve3D[attr, legend,
+/// runs]` (`curve3d`), `GraphicSegment3D`, `GraphicVector3D[attr, legend,
+/// p1, p2]` (`segment3d`, `vector3d`), a point `{x, y, z}` as three samples
+/// of zero imaginary part (read by head name); `GraphicSurface[attr, legend,
 /// ranges, rows, holes]` (`surface`, no runs, read by [`surfaces`]).
 #[derive(Debug)]
 struct Item {
@@ -526,6 +574,22 @@ fn points(zs: &[Expr]) -> Result<Vec<Point>, String> {
     zs.iter().map(point).collect()
 }
 
+/// Our 3D points `{x, y, z}` (balls, or exact as `frame_3d`'s, CAS-DOC-63
+/// §13), flat as giac's: three real samples a point.
+fn space_points(ps: &[Expr]) -> Result<Vec<Point>, String> {
+    let mut flat = Vec::new();
+    for p in ps {
+        let (Some(Symbol::LIST), [x, y, z]) = (p.head().and_then(Expr::as_symbol), p.args()) else {
+            return Err(format!("not a 3D point: {p:?}"));
+        };
+        for c in [x, y, z] {
+            let part = value(c).ok_or_else(|| format!("not a coordinate: {c:?}"))?;
+            flat.push((part, Part { mid: 0.0, rad: 0.0 }));
+        }
+    }
+    Ok(flat)
+}
+
 /// Our `Graphic[command, view, items]`: its view and items.
 fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
     let g = ours(input).map_err(|e| format!("ours: {e}"))?;
@@ -545,9 +609,12 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
             Some(Symbol::GRAPHIC_TEXT) => "text",
             Some(Symbol::GRAPHIC_POLYGON) => "polygon",
             Some(s) if s.name() == "GraphicArc" => "arc",
+            Some(s) if s.name() == "GraphicCurve3D" => "curve3d",
+            Some(s) if s.name() == "GraphicSegment3D" => "segment3d",
+            Some(s) if s.name() == "GraphicVector3D" => "vector3d",
             _ => return Err(format!("not an item: {item:?}")),
         };
-        let one = matches!(kind, "curve" | "point" | "text" | "polygon");
+        let one = matches!(kind, "curve" | "curve3d" | "point" | "text" | "polygon");
         if args.len() < 3 || (one && args.len() != 3) || (kind == "arc" && args.len() != 6) {
             return Err(format!("{kind}: {item:?}"));
         }
@@ -564,6 +631,12 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
                 .iter()
                 .map(|run| points(run.args()))
                 .collect::<Result<Vec<Vec<Point>>, String>>()?,
+            "curve3d" => args[2]
+                .args()
+                .iter()
+                .map(|run| space_points(run.args()))
+                .collect::<Result<Vec<Vec<Point>>, String>>()?,
+            "segment3d" | "vector3d" => vec![space_points(&args[2..])?],
             "polygon" => vec![points(args[2].args())?],
             _ => vec![points(&args[2..])?],
         };
@@ -4399,4 +4472,174 @@ fn surface_departures() {
             .map(|d| (d.input, surface_departure(d)))
             .collect(),
     );
+}
+
+/// Space curves, frames and parametric surfaces (CAS-738, CAS-DOC-63
+/// §13.2, §14.1-14.2) against giac, sample by sample (x, y and z by parts,
+/// C0010; a 3D point three samples, run lengths three a point): plotparam's
+/// curve at `tstep = 0.5`, 3 points (s3d.cas:8); plot3d's curve at giac's
+/// step 0.1, 11 points (stats2.cas:20); `frame_3d`'s segment (56) and
+/// vector (131073, 131074, 131076, "x", "y", "z") per axis, the one vector
+/// (56) of `Ox_3d_unit_vector`, `Oy_3d_unit_vector` and
+/// `Oz_3d_unit_vector`, exact 0 and 1 (s3d2.cas:1-4);
+/// plotparam's surfaces at `ustep = vstep = 0.5`, 3x3 (s3d.cas:7), and
+/// without steps 21x21 on the given ranges (stats2.cas:21) and on -6 .. 6
+/// (s3d2.cas:16).
+#[test]
+fn space_rows() {
+    let curves: [(&str, &[&[usize]]); 6] = [
+        ("plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5)", &[&[9]]),
+        ("plot3d([cos(t),sin(t),t],t=0..1)", &[&[33]]),
+        ("frame_3d()", &[&[6], &[6], &[6], &[6], &[6], &[6]]),
+        ("Ox_3d_unit_vector()", &[&[6]]),
+        ("Oy_3d_unit_vector()", &[&[6]]),
+        ("Oz_3d_unit_vector()", &[&[6]]),
+    ];
+    let grids: [(&str, &[(usize, usize)]); 3] = [
+        (
+            "plotparam([u,v,u*v],[u=0..1,v=0..1],ustep=0.5,vstep=0.5)",
+            &[(3, 3)],
+        ),
+        ("plotparam([u,v,u*v],[u=0..1,v=0..1])", &[(21, 21)]),
+        ("plotparam([u*cos(v),u*sin(v),u],[u,v])", &[(21, 21)]),
+    ];
+    let Some(giac) = giac() else {
+        return;
+    };
+    let mut failures: Vec<(&str, Vec<String>)> = curves
+        .iter()
+        .map(|&(input, probed)| {
+            (
+                input,
+                compare(giac, input, probed, 0).err().into_iter().collect(),
+            )
+        })
+        .collect();
+    failures.extend(
+        grids
+            .iter()
+            .map(|&(input, shapes)| (input, surface_row(giac, input, shapes))),
+    );
+    report(failures);
+}
+
+/// Our runs of the single space curve of `input`, as points `[x, y, z]`.
+fn space_curve(input: &str) -> Result<Vec<Vec<[Part; 3]>>, String> {
+    let (_, items) = graphic(input)?;
+    let [curve] = &items[..] else {
+        return Err(format!("not one space curve: {items:?}"));
+    };
+    if curve.kind != "curve3d" {
+        return Err(format!("not a space curve: {curve:?}"));
+    }
+    Ok(curve
+        .runs
+        .iter()
+        .map(|run| {
+            run.chunks_exact(3)
+                .map(|c| [c[0].0, c[1].0, c[2].0])
+                .collect()
+        })
+        .collect())
+}
+
+/// Whether our space curve of `input` is one run of `f(t)` at each `t` of
+/// `ts`, or why not.
+fn space_on(input: &str, ts: &[f64], f: fn(f64) -> [f64; 3]) -> Vec<String> {
+    let runs = match space_curve(input) {
+        Ok(runs) => runs,
+        Err(e) => return vec![e],
+    };
+    let lengths: Vec<usize> = runs.iter().map(Vec::len).collect();
+    if lengths != [ts.len()] {
+        return vec![format!("runs {lengths:?}, expected [{}]", ts.len())];
+    }
+    runs[0]
+        .iter()
+        .zip(ts)
+        .filter(|&(p, &t)| !f(t).iter().zip(p).all(|(&g, &q)| agrees(g, q)))
+        .map(|(p, &t)| format!("sample {p:?}, expected {:?} at t = {t}", f(t)))
+        .collect()
+}
+
+/// Space curve departures (§9), ours checked only (C0044). Class 6:
+/// plotparam's surface with `nstep = 4` on 0 .. 1 (giac one point, its
+/// steps taken on -6 .. 6, s3d2.cas:14), ours the 3x3 grid at 0, 0.5, 1;
+/// a curve with `nstep = 2` (giac 2 samples, `int(sqrt(2))` steps,
+/// s3d2.cas:15), ours 3 at t = 0, 0.5, 1. Class 4: the helix without steps
+/// (giac 402 uniform samples, s3d.cas:17), ours adaptive: one run on the
+/// cylinder from z = -6 to 6. plotlist of 3D points (giac "Invalid
+/// dimension", s3d2.cas:11): ours refused. A break (§14.2): `[t, 1/t, t]`
+/// at `tstep = 0.1`, ours two runs, none sampled near t = 0.
+#[test]
+fn space_departures() {
+    let helix: fn(f64) -> [f64; 3] = |t| [t.cos(), t.sin(), t];
+    let grid = SurfaceDeparture {
+        input: "plotparam([u,v,u*v],[u=0..1,v=0..1],nstep=4)",
+        ranges: [0.0, 1.0, 0.0, 1.0],
+        counts: (2, 2),
+        f: |x, y| Some(x * y),
+        view: &[],
+    };
+    let mut failures = vec![
+        (grid.input, surface_departure(&grid)),
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,nstep=2)",
+            space_on(
+                "plotparam([cos(t),sin(t),t],t=0..1,nstep=2)",
+                &[0.0, 0.5, 1.0],
+                helix,
+            ),
+        ),
+        (
+            "plotlist([[1,2,3],[2,3,4],[0,0,1]])",
+            left("plotlist([[1,2,3],[2,3,4],[0,0,1]])"),
+        ),
+    ];
+    let input = "plotparam([cos(t),sin(t),t],t)";
+    let wrong = match space_curve(input) {
+        Err(e) => vec![e],
+        Ok(runs) => {
+            let mut wrong = Vec::new();
+            if runs.len() != 1 {
+                wrong.push(format!("{} runs", runs.len()));
+            }
+            let run: Vec<&[Part; 3]> = runs.iter().flatten().collect();
+            let at = |z: f64, p: Option<&&[Part; 3]>| p.is_some_and(|p| agrees(z, p[2]));
+            if !at(-6.0, run.first()) || !at(6.0, run.last()) {
+                wrong.push(format!("ends {:?}, {:?}", run.first(), run.last()));
+            }
+            for p in &run {
+                let r2 = p[0].mid * p[0].mid + p[1].mid * p[1].mid;
+                if (r2 - 1.0).abs() > 1e-9 || !(-6.0..=6.0).contains(&p[2].mid) {
+                    wrong.push(format!("off the helix: {p:?}"));
+                }
+            }
+            wrong
+        }
+    };
+    failures.push((input, wrong));
+    let input = "plotparam([t,1/t,t],t=-1..1,tstep=0.1)";
+    let wrong = match space_curve(input) {
+        Err(e) => vec![e],
+        Ok(runs) => {
+            let mut wrong = Vec::new();
+            let lengths: Vec<usize> = runs.iter().map(Vec::len).collect();
+            if runs.len() != 2 {
+                wrong.push(format!("runs {lengths:?}, expected two"));
+            }
+            for (k, run) in runs.iter().enumerate() {
+                for p in run {
+                    let x = p[0].mid;
+                    let side = if k == 0 { x <= -0.05 } else { x >= 0.05 };
+                    if !side || !agrees(1.0 / x, p[1]) || !agrees(x, p[2]) {
+                        wrong.push(format!("run {k}: sample {p:?}"));
+                    }
+                }
+            }
+            wrong
+        }
+    };
+    failures.push((input, wrong));
+    report(failures);
 }

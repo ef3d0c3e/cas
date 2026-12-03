@@ -42,12 +42,17 @@
 //! matrix (three columns sometimes) or two lists, a degree for the
 //! polynomial one, `w, t0, P0` for the logistic one (CAS-736); surfaces
 //! (CAS-737): `plotfunc(f, [x, y])` and `plot3d(f, x, y)` or `plot3d(f)` of
-//! a random `f` of `x` and `y` (a list sometimes), `plot3d([X, Y, Z], u, v)`,
+//! a random `f` of `x` and `y` (a list sometimes), `plot3d([X, Y, Z], u, v)`
+//! or `plotparam([X, Y, Z], [u, v])` (CAS-738),
 //! small ranges or none, `xstep`/`ystep`, `ustep`/`vstep` or `nstep` (past
 //! the 16384 cap sometimes), `z = a .. b` or `gl_z =`: equal rows, at most
 //! 16384 samples a surface and 40000 a call, each `Null` or three finite
 //! balls, holes an even list of cells ascending row-major, each in the grid
-//! with no `Null` corner. The answer is an
+//! with no `Null` corner; space curves (CAS-738) `plotparam([X, Y, Z], x =
+//! a .. b)`, `plotparam([X, Y, Z], x)` or `plot3d([X, Y, Z], x = a .. b)`
+//! under `tstep`/`nstep` or none, and `frame_3d`, `Ox_3d_unit_vector`,
+//! `Oy_3d_unit_vector`, `Oz_3d_unit_vector`: 3D items only, every point
+//! `{x, y, z}`, a space curve's runs non-empty. The answer is an
 //! error, the call left, or a `Graphic` of three arguments, at most 40000
 //! items, every ball under them
 //! finite, and under uniform steps each parametric or Bézier curve at most
@@ -610,7 +615,7 @@ fn finite(e: &Expr, call: &Expr) {
 /// One of T4's curve commands (CAS-722): a refusal, or a `Graphic` of at
 /// most 40000 items, finite samples, each curve of at most `cap` samples.
 fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
-    let (head, args, cap) = match u.int_in_range(0..=23u8)? {
+    let (head, args, cap) = match u.int_in_range(0..=24u8)? {
         0 | 1 => {
             let head = [Symbol::PLOT_PARAM, Symbol::PLOT_POLAR][usize::from(u.ratio(1, 3)?)];
             let (args, cap) = parametric(u, head)?;
@@ -660,6 +665,7 @@ fn curves(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
             (head, args, f64::INFINITY)
         }
         23 => return surfaces(ctx, u),
+        24 => return space(ctx, u),
         _ => {
             let (head, args) = implicit(u)?;
             (head, args, f64::INFINITY)
@@ -1198,7 +1204,8 @@ fn surface_step(u: &mut Unstructured<'_>, s: Symbol) -> Result<Expr> {
 /// Surfaces (CAS-737): `plotfunc(f, [x, y])` (each bare or on a small
 /// range) with `xstep`/`ystep`/`nstep`, `plot3d(f, x, y)` (ranges too) or
 /// `plot3d(f)`, `f` of `x` and `y` (a list of 1 to 3 sometimes), or
-/// `plot3d([X, Y, Z], u, v)` with `ustep`/`vstep`/`nstep`; `nstep` up to
+/// `plot3d([X, Y, Z], u, v)` or `plotparam([X, Y, Z], [u, v])` (CAS-738)
+/// with `ustep`/`vstep`/`nstep` or none; `nstep` up to
 /// 20000 in 1 input in 8 (past the 16384 cap); `z = a .. b` after the
 /// variables or `gl_z =` sometimes, and the generic options. The answer is
 /// an error, the call left, a `Graphic` or a list of them, each holding one
@@ -1209,11 +1216,16 @@ fn surface_step(u: &mut Unstructured<'_>, s: Symbol) -> Result<Expr> {
 fn surfaces(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
     let (y, v) = (Expr::from(Symbol::new("y")), Expr::from(Symbol::new("v")));
     let parametric = u.ratio(1, 4)?;
+    let plotparam = parametric && u.ratio(1, 2)?;
     let mut args = if parametric {
         let w = Expr::from(Symbol::new("u"));
         let at = |f: Expr| f.substitute(&[(x(), w.clone())]).substitute(&[(y.clone(), v.clone())]);
         let f = list(vec![at(of_x_y(u)?), at(of_x_y(u)?), at(of_x_y(u)?)]);
-        vec![f, side(u, w)?, side(u, v)?]
+        if plotparam {
+            vec![f, list(vec![side(u, w)?, side(u, v)?])]
+        } else {
+            vec![f, side(u, w)?, side(u, v)?]
+        }
     } else {
         let f = if u.ratio(1, 4)? {
             list((0..u.int_in_range(1u8..=3)?).map(|_| of_x_y(u)).collect::<Result<Vec<_>>>()?)
@@ -1226,7 +1238,13 @@ fn surfaces(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
             _ => vec![f],
         }
     };
-    let head = if parametric || args.len() != 2 { Symbol::PLOT3D } else { Symbol::PLOT_FUNC };
+    let head = if plotparam {
+        Symbol::PLOT_PARAM
+    } else if parametric || args.len() != 2 {
+        Symbol::PLOT3D
+    } else {
+        Symbol::PLOT_FUNC
+    };
     let after = args.len();
     let steps = if parametric {
         [Symbol::U_STEP, Symbol::V_STEP]
@@ -1306,6 +1324,85 @@ fn surfaces(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
         }
     }
     assert!(total <= 40000, "{call:?}: {total} samples");
+    Ok(())
+}
+
+/// Space curves and frames (CAS-738): `plotparam([X, Y, Z], x = a .. b)`,
+/// `plotparam([X, Y, Z], x)` (`-6 .. 6`) or `plot3d([X, Y, Z], x = a .. b)`,
+/// `X`, `Y`, `Z` random in `x`, on [`window`]'s windows under
+/// `tstep`/`nstep` or none; `frame_3d`, `Ox_3d_unit_vector`,
+/// `Oy_3d_unit_vector` or `Oz_3d_unit_vector`; the generic options. The
+/// answer is an error, the call left, or a `Graphic` of at most 40000
+/// items, every ball finite, attribute words in range, 3D items only:
+/// `GraphicCurve3D` of non-empty runs, at most giac's `n + 1` samples under
+/// uniform steps, `GraphicSegment3D` or `GraphicVector3D` of two points,
+/// every point `{x, y, z}`.
+fn space(ctx: &mut Context, u: &mut Unstructured<'_>) -> Result<()> {
+    let frames = [
+        Symbol::FRAME_3D,
+        Symbol::OX_3D_UNIT_VECTOR,
+        Symbol::OY_3D_UNIT_VECTOR,
+        Symbol::OZ_3D_UNIT_VECTOR,
+    ];
+    let (head, mut args, cap) = if u.ratio(1, 4)? {
+        (frames[u.choose_index(frames.len())?], Vec::new(), f64::INFINITY)
+    } else {
+        let head = if u.ratio(1, 3)? { Symbol::PLOT3D } else { Symbol::PLOT_PARAM };
+        let mut args = vec![list(vec![term(u, 2)?, term(u, 2)?, term(u, 2)?])];
+        let (lo, hi) = window(u)?;
+        let ((a, lo), (b, hi)) = (end(lo), end(hi));
+        let (lo, hi) = if head == Symbol::PLOT_PARAM && u.ratio(1, 4)? {
+            args.push(x());
+            (-6.0, 6.0)
+        } else {
+            args.push(equation(x(), range(a, b)));
+            (lo, hi)
+        };
+        let steps = steps(u, hi - lo)?;
+        let cap = uniform(&mut args, steps, lo, hi, f64::INFINITY);
+        // A width past `f64` gives no bound (the call is refused or adaptive).
+        (head, args, if cap.is_nan() { f64::INFINITY } else { cap })
+    };
+    args.extend(options(u, true)?);
+    let call = Expr::call(head, args);
+    let Ok(r) = ctx.eval(&call) else {
+        return Ok(());
+    };
+    if !is_head(&r, Symbol::GRAPHIC) {
+        return Ok(());
+    }
+    let [_, _, items] = r.args() else {
+        panic!("{call:?}: malformed {r:?}");
+    };
+    assert!(is_head(items, Symbol::LIST), "{call:?}: items {items:?}");
+    assert!(items.args().len() <= 40000, "{call:?}: {} items", items.args().len());
+    finite(items, &call);
+    attributes(items, &call);
+    for item in items.args() {
+        let points: Vec<&Expr> = if is_head(item, Symbol::GRAPHIC_CURVE_3D) {
+            let [_, _, runs] = item.args() else {
+                panic!("{call:?}: curve {item:?}");
+            };
+            assert!(runs.args().iter().all(|r| !r.args().is_empty()), "{call:?}: empty run");
+            let points: Vec<&Expr> = runs.args().iter().flat_map(Expr::args).collect();
+            #[allow(clippy::cast_precision_loss, reason = "at most 40000")]
+            let n = points.len() as f64;
+            assert!(n <= cap, "{call:?}: {} samples, cap {cap}", points.len());
+            points
+        } else if is_head(item, Symbol::GRAPHIC_SEGMENT_3D)
+            || is_head(item, Symbol::GRAPHIC_VECTOR_3D)
+        {
+            let [_, _, p1, p2] = item.args() else {
+                panic!("{call:?}: {item:?}");
+            };
+            vec![p1, p2]
+        } else {
+            panic!("{call:?}: not a 3D item {item:?}");
+        };
+        for p in points {
+            assert!(is_head(p, Symbol::LIST) && p.args().len() == 3, "{call:?}: point {p:?}");
+        }
+    }
     Ok(())
 }
 

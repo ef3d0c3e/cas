@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 885] = [
+const BUILTINS: [&str; 889] = [
     "Plus",
     "Times",
     "Power",
@@ -995,6 +995,11 @@ const BUILTINS: [&str; 885] = [
     "Ox2dUnitVector",
     "Oy2dUnitVector",
     "Frame2d",
+    // 3D frames (CAS-738).
+    "Frame3d",
+    "Ox3dUnitVector",
+    "Oy3dUnitVector",
+    "Oz3dUnitVector",
 ];
 
 /// Builtins that apply something to parts, only in the expression

@@ -1469,6 +1469,23 @@ a hole where giac keeps `infinity` or a complex z (s3d2.cas:17-18, s3d.cas:10), 
 and `holes` ascending pairs (s3d2.cas:19); class 5, plot3d honouring its steps (s3d.cas:1, :14), `gl_z`
 and `z=` in our view (s3d.cas:19-20, s3d2.cas:10), `zstep` accepted (s3d2.cas:13).
 
+2.7 T6's space curves and frames (CAS-738, CAS-DOC-63 §13.2, §14.1-14.2). The decoder reads giac's
+`curve(group[pnt[[x,y,z],t,t0,t1,group[point[x,y,z],…]]],undef)` (kind `curve3d`), `vector[point[…],point[…]]`
+(`vector3d`) and `[point[…],point[…]]` (`segment3d`), one run of three samples a point; ours
+`GraphicCurve3D[attr, legend, runs]`, `GraphicSegment3D`/`GraphicVector3D[attr, legend, p1, p2]`, a point
+`{x, y, z}` read the same way. `space_rows` (9 rows), x, y and z by parts: `plotparam([cos(t),sin(t),t],t=0..1,
+tstep=0.5)` (s3d.cas:8, 3 points), `plot3d([cos(t),sin(t),t],t=0..1)` (stats2.cas:20, step 0.1, 11 points),
+`frame_3d()` (segment 56 and vector 131073/131074/131076 "x"/"y"/"z" per axis) and `Ox_3d_unit_vector()`,
+`Oy_3d_unit_vector()`, `Oz_3d_unit_vector()` (one vector, 56; s3d2.cas:1-4, exact 0 and 1); surfaces through
+`surface_row`: `plotparam([u,v,u*v],[u=0..1,v=0..1],ustep=0.5,vstep=0.5)` 3x3 (s3d.cas:7), without steps 21x21
+(stats2.cas:21) and `plotparam([u*cos(v),u*sin(v),u],[u,v])` 21x21 on -6..6 (s3d2.cas:16). `space_departures`
+(5 rows), ours checked only: class 6, `plotparam([u,v,u*v],[u=0..1,v=0..1],nstep=4)` (giac one point,
+s3d2.cas:14; ours 3x3 at 0, .5, 1) and the helix `t=0..1,nstep=2` (giac 2 samples, s3d2.cas:15; ours 3 at
+0, .5, 1); class 4, the helix without steps (giac 402 uniform, s3d.cas:17; ours adaptive, one run, x²+y²
+within 1e-9 of 1, z from -6 to 6); `plotlist([[1,2,3],[2,3,4],[0,0,1]])` refused as giac (s3d2.cas:11,
+"Invalid dimension"); a break, `plotparam([t,1/t,t],t=-1..1,tstep=0.1)` two runs, no sample with |t| < 0.05,
+each on `[t, 1/t, t]`.
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
