@@ -165,6 +165,8 @@ fn shape(shape: &Shape, left: &mut usize) -> (Option<Map<String, Value>>, bool) 
             });
             (fields.flatten(), all)
         }
+        // Surfaces and the view's z are serialised by T8 (CAS-DOC-63 §13).
+        Shape::Surface { .. } => (None, true),
     }
 }
 
@@ -276,6 +278,7 @@ mod tests {
             view: View {
                 x: (0.0, 1.0),
                 y: (0.0, 1.0),
+                z: None,
                 axes: true,
                 ortho: false,
                 title: None,

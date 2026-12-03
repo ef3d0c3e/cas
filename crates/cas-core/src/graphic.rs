@@ -17,9 +17,13 @@
 //!   `GraphicPolygon[attr, legend, {z…}]`, `GraphicText[attr, text, z]`
 //!   (no legend), `GraphicCells[attr, legend, decided, undecided, words]`
 //!   (cells `{x0, x1, y0, y1}`; `colors` the words' colours, `None` when the
-//!   word list is empty). `attr` an integer decoded by [`style`] (§6's
+//!   word list is empty), `GraphicSurface[attr, legend, {{u0, u1}, {v0,
+//!   v1}}, rows, holes]` [`Shape::Surface`] (§13.1: rows of samples `{x, y,
+//!   z}`, each a number, `Null` a hole read as `None`; `holes` a flat list
+//!   of cell indices read as pairs). `attr` an integer decoded by [`style`] (§6's
 //!   `style`, [`Line::name`], [`Cap::name`], [`Mark::name`] its JSON words);
 //!   legend `""` is `None`. The view: `gl_x`, `gl_y` the ranges (required);
+//!   `gl_z` a range when present (§13.3);
 //!   `axes` (default true; `gl_showaxes` is stored as it), `gl_ortho`,
 //!   `gl_shownames` booleans (`True`, `False` or a number, nonzero true);
 //!   `title` a string; `labels` a list of two strings; `gl_xtick`,
@@ -44,6 +48,12 @@
 //!     variables `x, y`, `[x, y]`, ranges or their list; none: `x = a .. b,
 //!     y` inserted after `f`): `x` rewritten, `gl_x` dropped; `y` given: the
 //!     `y` variable rewritten, `gl_y` dropped.
+//!   - Surfaces as the lattice commands: `plotfunc` or `plot` whose
+//!     argument after `f` is a 2-list of variables or ranges, and `plot3d`
+//!     (`f, x, y`, ranged or bare; none: `x = a .. b, y` inserted; the
+//!     parametric `[X, Y, Z], u, v` alike, `u` and `v` taking the window).
+//!     `gl_z` and `z = e .. f` are never resampled (§7: the z window is
+//!     view only).
 //!   - `plotfield` (`[x, y]`, `x, y` sides, either a range; trailing ranges
 //!     of its variables): the `x` side rewritten and trailing `x` ranges
 //!     dropped, `gl_x` dropped; `y` given: likewise for `y` and `gl_y`.
@@ -92,6 +102,9 @@ pub struct Graphic {
 pub struct View {
     pub x: (f64, f64),
     pub y: (f64, f64),
+    /// `gl_z`: a 3D graphic's (CAS-DOC-63 §13.3), or one given to a 2D
+    /// command.
+    pub z: Option<(f64, f64)>,
     /// True by default.
     pub axes: bool,
     pub ortho: bool,
@@ -137,6 +150,14 @@ pub enum Shape {
         decided: Vec<[f64; 4]>,
         undecided: Vec<[f64; 4]>,
         colors: Option<Vec<String>>,
+    },
+    /// A surface (CAS-DOC-63 §13.1): `ranges` `[(u0, u1), (v0, v1)]`;
+    /// `rows` the samples `(x, y, z)` row by row, `None` a hole; `holes`
+    /// the dropped cells `(i, j)`.
+    Surface {
+        ranges: [(f64, f64); 2],
+        rows: Vec<Vec<Option<(f64, f64, f64)>>>,
+        holes: Vec<(usize, usize)>,
     },
 }
 
@@ -253,6 +274,7 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
     let mut v = View {
         x: (0.0, 0.0),
         y: (0.0, 0.0),
+        z: None,
         axes: true,
         ortho: false,
         title: None,
@@ -275,6 +297,7 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
         match key {
             Symbol::GL_X => x = Some(ends(ctx, rhs)?),
             Symbol::GL_Y => y = Some(ends(ctx, rhs)?),
+            Symbol::GL_Z => v.z = Some(ends(ctx, rhs)?),
             Symbol::AXES => v.axes = boolean(ctx, rhs).unwrap_or(true),
             Symbol::GL_ORTHO => v.ortho = boolean(ctx, rhs).unwrap_or(false),
             Symbol::GL_SHOWNAMES => v.shownames = boolean(ctx, rhs).unwrap_or(false),
@@ -331,6 +354,46 @@ fn cells(ctx: &Context, list: &Expr) -> Option<Vec<[f64; 4]>> {
     list.args().iter().map(cell).collect()
 }
 
+/// A surface's `{{u0, u1}, {v0, v1}}`, `rows` (samples `{x, y, z}` or
+/// `Null`) and flat `holes` `{i0, j0, i1, j1, …}`.
+fn surface(ctx: &Context, ranges: &Expr, rows: &Expr, holes: &Expr) -> Option<Shape> {
+    let pair = |e: &Expr| match e.args() {
+        [a, b] if is_list(e) => Some((real(ctx, a)?, real(ctx, b)?)),
+        _ => None,
+    };
+    let ranges = match ranges.args() {
+        [u, v] if is_list(ranges) => [pair(u)?, pair(v)?],
+        _ => return None,
+    };
+    let sample = |s: &Expr| match s.args() {
+        _ if s.as_symbol() == Some(Symbol::NULL) => Some(None),
+        [x, y, z] if is_list(s) => Some(Some((real(ctx, x)?, real(ctx, y)?, real(ctx, z)?))),
+        _ => None,
+    };
+    let row = |r: &Expr| {
+        is_list(r)
+            .then(|| r.args().iter().map(sample).collect::<Option<Vec<_>>>())
+            .flatten()
+    };
+    let rows = is_list(rows)
+        .then(|| rows.args().iter().map(row).collect::<Option<Vec<_>>>())
+        .flatten()?;
+    if !is_list(holes) || holes.args().len() % 2 != 0 {
+        return None;
+    }
+    let index = |e: &Expr| e.as_i64().and_then(|n| usize::try_from(n).ok());
+    let holes = holes
+        .args()
+        .chunks(2)
+        .map(|c| Some((index(&c[0])?, index(&c[1])?)))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Shape::Surface {
+        ranges,
+        rows,
+        holes,
+    })
+}
+
 fn item(ctx: &Context, e: &Expr) -> Option<Item> {
     let kind = head(e)?;
     let [attr, legend, rest @ ..] = e.args() else {
@@ -375,6 +438,7 @@ fn item(ctx: &Context, e: &Expr) -> Option<Item> {
                 colors: (!colors.is_empty()).then_some(colors),
             }
         }
+        (Symbol::GRAPHIC_SURFACE, [ranges, rows, holes]) => surface(ctx, ranges, rows, holes)?,
         _ => return None,
     };
     Some(Item {
@@ -402,11 +466,13 @@ pub fn resample(command: &Expr, x: (f64, f64), y: Option<(f64, f64)>) -> Expr {
     }
     let mut c = Call::new(args);
     let done = match h.as_symbol() {
+        Some(Symbol::PLOT | Symbol::PLOT_FUNC) if c.surface() => c.lattice(x, y),
         Some(Symbol::PLOT | Symbol::PLOT_FUNC) => c.function(x, y, false),
         Some(Symbol::DRAW_INV) => c.function(x, y, true),
         Some(Symbol::PLOT_AREA) => c.area(x, y),
         Some(
-            Symbol::PLOT_IMPLICIT
+            Symbol::PLOT3D
+            | Symbol::PLOT_IMPLICIT
             | Symbol::PLOT_INEQUATION
             | Symbol::PLOT_CONTOUR
             | Symbol::PLOT_DENSITY,
@@ -570,6 +636,19 @@ impl Call {
             );
             self.slots[i] = vec![eq(lhs.clone(), h)];
         }
+    }
+
+    /// Whether the argument after `f` is a 2-list of variables or ranges
+    /// (`plotfunc`'s surface form).
+    fn surface(&self) -> bool {
+        self.positional().get(1).is_some_and(|&i| {
+            let l = &self.args[i];
+            is_list(l)
+                && l.args().len() == 2
+                && l.args()
+                    .iter()
+                    .all(|a| is_variable(a) || ranged(a).is_some())
+        })
     }
 
     /// `plotfunc`, `plot`, `DrawInv` (`inverse`).

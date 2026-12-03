@@ -1457,6 +1457,18 @@ total below a cumulated value: stats4.cas:6, :8, :11, :15, :30-31); class 7, sym
 column (stats4.cas:5, :25). `regression_plot_legends`, class 5 (3 rows: stats4.cas:3, :9, :21): `legend
 =` on the first point and the fit, where giac puts it, giac's `color([56,"L",""])` attribute not decoded.
 
+The same file, 2.7 T5's surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1), probes s3d.cas, s3d2.cas and
+s3d3.cas. The decoder reads `hypersurface(group[pnt[[f…],[u,v],[u0,v0],[u1,v1],group[group[point[x,y,z],…],…]]],
+eq|undef,vars)` (kind `surface`: ranges, rows) and `point[x,y,z]` (kind `point3d`); ours through
+`surfaces` (a graphic or a list of them, one `GraphicSurface` each). `surface_rows` (12 rows):
+s3d.cas:2, :13 (two graphics, 56 and 57), :15, s3d2.cas:12 (`nstep=9`, 4x4), s3d3.cas:1-8 (27x27
+without steps, its middle -2.77555756156e-16; plot3d's parametric 11x11; `color=red` 1,
+`display=filled` 1073741824, `legend="s"`): grid shape as probed, kept ranges, word, legend, then x, y
+and z by parts. `surface_departures` (10 rows), ours checked only on giac's f64 grid against `f`: class 1,
+a hole where giac keeps `infinity` or a complex z (s3d2.cas:17-18, s3d.cas:10), `sign(x)*y`'s samples
+and `holes` ascending pairs (s3d2.cas:19); class 5, plot3d honouring its steps (s3d.cas:1, :14), `gl_z`
+and `z=` in our view (s3d.cas:19-20, s3d2.cas:10), `zstep` accepted (s3d2.cas:13).
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 

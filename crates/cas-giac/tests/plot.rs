@@ -48,7 +48,9 @@ struct Primitive {
     /// `line` (two points an infinite line, more a polyline), `vector`,
     /// `point` or `label` (a point whose attribute is `[word, "L", "L"]`),
     /// `arc` (plotproba's `circle`, no runs; a pie's `circle(pnt[[c1, c2],
-    /// a0, a1])`, one run `[centre, radius, a0, a1]`).
+    /// a0, a1])`, one run `[centre, radius, a0, a1]`), `point3d` (`point[x,
+    /// y, z]`, one run of the three) or `surface` (a `hypersurface`, no runs:
+    /// `ranges` and `rows`).
     kind: &'static str,
     /// The attribute word, `--2147483648` read as `2^31`.
     attr: i64,
@@ -57,6 +59,10 @@ struct Primitive {
     /// runs.
     function: String,
     runs: Vec<Vec<Sample>>,
+    /// A surface's `[u0, v0, u1, v1]` (giac's `[umin, vmin], [umax, vmax]`).
+    ranges: Vec<f64>,
+    /// A surface's rows of samples `[x, y, z]`, the first parameter outer.
+    rows: Vec<Vec<[Sample; 3]>>,
 }
 
 /// A node of giac's printed tree: `name(…)`, `name[…]`, `[…]` (name
@@ -218,6 +224,65 @@ fn samples(items: &[Node<'_>]) -> Result<Vec<Sample>, String> {
         .collect()
 }
 
+/// `point[x, y, z]`'s coordinates (a complex `z`, `infinity`, s3d2.out:17-18).
+fn point3(coords: &[Node<'_>]) -> Result<[Sample; 3], String> {
+    match coords {
+        [Node::Atom(x), Node::Atom(y), Node::Atom(z)] => Ok([sample(x)?, sample(y)?, sample(z)?]),
+        _ => Err(format!("point: {coords:?}")),
+    }
+}
+
+/// `hypersurface(group[pnt[[f…], [u, v], [u0, v0], [u1, v1],
+/// group[group[point[x, y, z], …], …]]], equation | undef, vars)`'s ranges
+/// `[u0, v0, u1, v1]` and rows (CAS-DOC-63 §9, s3d.out:2, s3d3.out:4), as
+/// the `surface` primitive of `attr` and `legend`.
+fn hypersurface(inner: &[Node<'_>], attr: i64, legend: String) -> Result<Primitive, String> {
+    let [Node::Call("group", group), _, _] = inner else {
+        return Err(format!("hypersurface: {inner:?}"));
+    };
+    let [Node::Call("pnt", parts)] = &group[..] else {
+        return Err(format!("hypersurface: {group:?}"));
+    };
+    let [
+        _,
+        _,
+        Node::Call("", lo),
+        Node::Call("", hi),
+        Node::Call("group", rows),
+    ] = &parts[..]
+    else {
+        return Err(format!("hypersurface: {parts:?}"));
+    };
+    let ranges = lo
+        .iter()
+        .chain(hi)
+        .map(|n| match n {
+            Node::Atom(s) => number(s),
+            Node::Call(..) => Err(format!("range: {n:?}")),
+        })
+        .collect::<Result<Vec<f64>, String>>()?;
+    let point = |p: &Node<'_>| match p {
+        Node::Call("point", coords) => point3(coords),
+        _ => Err(format!("not a point: {p:?}")),
+    };
+    let rows = rows
+        .iter()
+        .map(|r| match r {
+            Node::Call("group", points) => points.iter().map(point).collect(),
+            _ => Err(format!("not a row: {r:?}")),
+        })
+        .collect::<Result<Vec<Vec<[Sample; 3]>>, String>>()?;
+    Ok(Primitive {
+        kind: "surface",
+        attr,
+        legend,
+        function: String::new(),
+        runs: Vec::new(),
+        ranges,
+        rows,
+    })
+}
+
 /// The primitive of `pnt[object, attr, legend]`'s items.
 fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
     let [object, attr, rest @ ..] = items else {
@@ -245,6 +310,9 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             Node::Atom(s) if !s.starts_with('"') => (*s).to_owned(),
             _ => legend(l)?,
         };
+    }
+    if let Node::Call("hypersurface", inner) = object {
+        return hypersurface(inner, attr, legend_text);
     }
     let (kind, function, run) = match object {
         Node::Call("curve", inner) => match &inner[..] {
@@ -295,6 +363,7 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             },
             _ => return Err(format!("circle: {inner:?}")),
         },
+        Node::Call("point", coords) => ("point3d", String::new(), point3(coords)?.to_vec()),
         Node::Atom(p) if labelled => ("label", String::new(), vec![exact(p)?]),
         Node::Atom(p) => ("point", String::new(), vec![exact(p)?]),
         // A pie label's exact position `exp(i*(…))` (stats.out:18).
@@ -321,6 +390,8 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
         legend: legend_text,
         function,
         runs: vec![run],
+        ranges: Vec::new(),
+        rows: Vec::new(),
     })
 }
 
@@ -398,13 +469,20 @@ type Point = (Part, Part);
 /// `GraphicPoint[attr, legend, z]` (`point`), `GraphicText[attr, text, z]`
 /// (`text`, the text as legend), `GraphicPolygon[attr, legend, {z…}]`
 /// (`polygon`), `GraphicArc[attr, legend, centre, radius, a0, a1]` (`arc`,
-/// one run of the four, read by head name).
+/// one run of the four, read by head name); `GraphicSurface[attr, legend,
+/// ranges, rows, holes]` (`surface`, no runs, read by [`surfaces`]).
 #[derive(Debug)]
 struct Item {
     kind: &'static str,
     attr: i64,
     legend: String,
     runs: Vec<Vec<Point>>,
+    /// A surface's `[u0, u1, v0, v1]`.
+    ranges: Vec<Part>,
+    /// A surface's rows of samples `[x, y, z]`, `None` a hole.
+    rows: Vec<Vec<Option<[Part; 3]>>>,
+    /// A surface's dropped cells, flat `[i0, j0, i1, j1, …]`.
+    holes: Vec<i64>,
 }
 
 /// The part of a real ball.
@@ -492,6 +570,9 @@ fn graphic(input: &str) -> Result<(Expr, Vec<Item>), String> {
             attr,
             legend,
             runs,
+            ranges: Vec::new(),
+            rows: Vec::new(),
+            holes: Vec::new(),
         });
     }
     Ok((g.args()[1].clone(), items))
@@ -512,13 +593,14 @@ fn value(e: &Expr) -> Option<Part> {
     })
 }
 
-/// Our view equation named as giac prints it (`gl_x`, `gl_y`, `axes`,
-/// `gl_ortho`) or as given (`title`, `labels`, the other `gl_*` settings;
+/// Our view equation named as giac prints it (`gl_x`, `gl_y`, `gl_z`,
+/// `axes`, `gl_ortho`) or as given (`title`, `labels`, the other `gl_*` settings;
 /// `gl_showaxes` is stored as `axes`).
 fn view_entry<'a>(view: &'a Expr, name: &str) -> Option<&'a Expr> {
     let symbol = match name {
         "gl_x" => Symbol::GL_X,
         "gl_y" => Symbol::GL_Y,
+        "gl_z" => Symbol::GL_Z,
         "axes" | "gl_showaxes" => Symbol::AXES,
         "title" => Symbol::TITLE,
         "labels" => Symbol::LABELS,
@@ -3939,4 +4021,380 @@ fn regression_plot_legends() {
             &["G"],
         ),
     ]);
+}
+
+/// Our surfaces of `input` with their views (CAS-DOC-63 §13.1): a graphic,
+/// or a list of graphics (a list of functions, s3d.cas:13), each holding one
+/// `GraphicSurface[attr, legend, {{u0, u1}, {v0, v1}}, rows, holes]`.
+fn surfaces(input: &str) -> Result<Vec<(Expr, Item)>, String> {
+    let g = ours(input).map_err(|e| format!("ours: {e}"))?;
+    let graphics: Vec<&Expr> = match g.head().and_then(Expr::as_symbol) {
+        Some(Symbol::GRAPHIC) => vec![&g],
+        Some(Symbol::LIST) => g.args().iter().collect(),
+        _ => return Err(format!("not a graphic: {g:?}")),
+    };
+    let part = |e: &Expr| value(e).ok_or_else(|| format!("not a number: {e:?}"));
+    let sample = |s: &Expr| -> Result<Option<[Part; 3]>, String> {
+        if s.as_symbol() == Some(Symbol::NULL) {
+            return Ok(None);
+        }
+        match s.args() {
+            [x, y, z] => Ok(Some([part(x)?, part(y)?, part(z)?])),
+            _ => Err(format!("not a sample: {s:?}")),
+        }
+    };
+    let surface = |g: &Expr| -> Result<(Expr, Item), String> {
+        let (Some(Symbol::GRAPHIC), [_, view, items]) =
+            (g.head().and_then(Expr::as_symbol), g.args())
+        else {
+            return Err(format!("not a graphic: {g:?}"));
+        };
+        let [item] = items.args() else {
+            return Err(format!("not one item: {items:?}"));
+        };
+        let (Some(Symbol::GRAPHIC_SURFACE), [attr, legend, ranges, rows, holes]) =
+            (item.head().and_then(Expr::as_symbol), item.args())
+        else {
+            return Err(format!("not a surface: {item:?}"));
+        };
+        let ranges = ranges
+            .args()
+            .iter()
+            .flat_map(Expr::args)
+            .map(part)
+            .collect::<Result<Vec<Part>, String>>()?;
+        let rows = rows
+            .args()
+            .iter()
+            .map(|r| r.args().iter().map(sample).collect())
+            .collect::<Result<Vec<Vec<_>>, String>>()?;
+        let holes = holes
+            .args()
+            .iter()
+            .map(|h| h.as_i64().ok_or_else(|| format!("not a cell index: {h:?}")))
+            .collect::<Result<Vec<i64>, String>>()?;
+        let item = Item {
+            kind: "surface",
+            attr: attr
+                .as_i64()
+                .ok_or_else(|| format!("attribute: {attr:?}"))?,
+            legend: legend
+                .as_str()
+                .ok_or_else(|| format!("legend: {legend:?}"))?
+                .to_owned(),
+            runs: Vec::new(),
+            ranges,
+            rows,
+            holes,
+        };
+        Ok((view.clone(), item))
+    };
+    graphics.into_iter().map(surface).collect()
+}
+
+/// What differs between giac's surface and ours: kind, word, legend, the
+/// kept ranges, the grid's shape, then sample by sample (x, y, z by parts,
+/// C0010; a hole of ours against any sample of giac's is a difference).
+fn surface_differences(t: &Primitive, m: &Item) -> Vec<String> {
+    if t.kind != "surface" {
+        return vec![format!("giac's {}", t.kind)];
+    }
+    let mut wrong = Vec::new();
+    if t.attr != m.attr {
+        wrong.push(format!("attr {}, giac's {}", m.attr, t.attr));
+    }
+    if t.legend != m.legend {
+        wrong.push(format!("legend {:?}, giac's {:?}", m.legend, t.legend));
+    }
+    // giac's `[u0, v0], [u1, v1]` against our `{{u0, u1}, {v0, v1}}`.
+    let ranges = match t.ranges[..] {
+        [u0, v0, u1, v1] => vec![u0, u1, v0, v1],
+        _ => t.ranges.clone(),
+    };
+    if ranges.len() != m.ranges.len() || !ranges.iter().zip(&m.ranges).all(|(&g, &p)| agrees(g, p))
+    {
+        wrong.push(format!("ranges {:?}, giac's {:?}", m.ranges, t.ranges));
+    }
+    let tl: Vec<usize> = t.rows.iter().map(Vec::len).collect();
+    let ml: Vec<usize> = m.rows.iter().map(Vec::len).collect();
+    if tl != ml {
+        wrong.push(format!("rows {ml:?}, giac's {tl:?}"));
+        return wrong;
+    }
+    for (i, (tr, mr)) in t.rows.iter().zip(&m.rows).enumerate() {
+        for (j, (g, o)) in tr.iter().zip(mr).enumerate() {
+            let agree = o.is_some_and(|o| (0..3).all(|k| g[k].1 == 0.0 && agrees(g[k].0, o[k])));
+            if !agree {
+                wrong.push(format!("({i}, {j}): {o:?}, giac's {g:?}"));
+            }
+        }
+    }
+    wrong
+}
+
+/// One surface row against giac: giac's grids `(rows, columns)` as probed,
+/// then each surface of ours against giac's, in order.
+fn surface_row(giac: &Giac, input: &str, shapes: &[(usize, usize)]) -> Vec<String> {
+    let theirs = match answer(giac, input) {
+        Ok((theirs, _)) => theirs,
+        Err(e) => return vec![e],
+    };
+    let mut wrong = Vec::new();
+    let grids: Vec<(usize, usize)> = theirs
+        .iter()
+        .map(|p| (p.rows.len(), p.rows.first().map_or(0, Vec::len)))
+        .collect();
+    if grids != shapes {
+        wrong.push(format!("giac's grids {grids:?}, probed {shapes:?}"));
+    }
+    let mine = match surfaces(input) {
+        Ok(mine) => mine,
+        Err(e) => {
+            wrong.push(e);
+            return wrong;
+        }
+    };
+    if mine.len() != theirs.len() {
+        wrong.push(format!("{} surfaces, giac's {}", mine.len(), theirs.len()));
+        return wrong;
+    }
+    for (k, (t, (_, m))) in theirs.iter().zip(&mine).enumerate() {
+        wrong.extend(
+            surface_differences(t, m)
+                .into_iter()
+                .map(|w| format!("surface {k}: {w}")),
+        );
+    }
+    wrong
+}
+
+/// Surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1) sample by sample against
+/// giac (x, y and z by parts, C0100, C0010), with the grid's shape as
+/// probed, the kept ranges, the word and the legend
+/// (crates/cas-core/proto/plot/s3d.cas, s3d2.cas, s3d3.cas): plotfunc's
+/// steps (3x3 for `xstep = ystep = 1`, s3d.cas:2; `-5 .. 5` by default,
+/// s3d.cas:15; `nstep = 9` 4x4, s3d2.cas:12); a list of two functions, two
+/// graphics, words 56 and 57 (s3d.cas:13); without steps giac's 27x27 grid,
+/// whose middle abscissa accumulates to -2.77555756156e-16 (s3d3.cas:1-3);
+/// plot3d's parametric 11x11 at step 0.1 (s3d3.cas:4); `color = red` 1,
+/// `display = filled` 1073741824, `legend = "s"` (s3d3.cas:5-8).
+#[test]
+fn surface_rows() {
+    let rows: [(&str, &[(usize, usize)]); 12] = [
+        ("plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[(3, 3)]),
+        (
+            "plotfunc([x*y,x+y],[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            &[(3, 3), (3, 3)],
+        ),
+        ("plotfunc(x*y,[x,y],xstep=5,ystep=5)", &[(3, 3)]),
+        ("plotfunc(x*y,[x=-1..1,y=-1..1],nstep=9)", &[(4, 4)]),
+        ("plot3d(x*y,x=-1..1,y=-1..1)", &[(27, 27)]),
+        ("plotfunc(x^2+y^2,[x,y])", &[(27, 27)]),
+        ("plot3d(x*y,x,y)", &[(27, 27)]),
+        ("plot3d([u,v,u+v],u=0..1,v=0..1)", &[(11, 11)]),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,color=red)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,display=filled)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,legend=\"s\")",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,color=red,legend=\"s\")",
+            &[(3, 3)],
+        ),
+    ];
+    let Some(giac) = giac() else {
+        return;
+    };
+    report(
+        rows.iter()
+            .map(|&(input, shapes)| (input, surface_row(giac, input, shapes)))
+            .collect(),
+    );
+}
+
+/// A surface departure (§9), ours checked only (C0044): the kept ranges
+/// `[a, b, c, d]`, the grid's counts `(nu, nv)` (giac's f64 loops, §14.1),
+/// `f(x, y)` on the grid (`None`: ours a hole) and the view settings ours
+/// holds as given.
+struct SurfaceDeparture {
+    input: &'static str,
+    ranges: [f64; 4],
+    counts: (usize, usize),
+    f: fn(f64, f64) -> Option<f64>,
+    view: &'static [(&'static str, &'static str)],
+}
+
+/// giac's grid on `lo .. hi` in `n` steps: from `lo` by `+= (hi - lo)/n`,
+/// `n + 1` values.
+fn steps(lo: f64, hi: f64, n: usize) -> Vec<f64> {
+    let d = (hi - lo) / float(n);
+    let mut x = lo;
+    (0..=n)
+        .map(|_| {
+            let v = x;
+            x += d;
+            v
+        })
+        .collect()
+}
+
+/// What differs from a departure's expectation: ranges, grid, samples and
+/// holes, `holes` a list of ascending row-major pairs of cells in the grid
+/// (the cells dropped are T5.c2's), the view settings.
+fn surface_departure(d: &SurfaceDeparture) -> Vec<String> {
+    let mine = match surfaces(d.input) {
+        Ok(mine) => mine,
+        Err(e) => return vec![e],
+    };
+    let [(view, m)] = &mine[..] else {
+        return vec![format!("{} surfaces", mine.len())];
+    };
+    let mut wrong = Vec::new();
+    if m.ranges.len() != 4 || !d.ranges.iter().zip(&m.ranges).all(|(&g, &p)| agrees(g, p)) {
+        wrong.push(format!("ranges {:?}, given {:?}", m.ranges, d.ranges));
+    }
+    let (nu, nv) = d.counts;
+    let xs = steps(d.ranges[0], d.ranges[1], nu);
+    let ys = steps(d.ranges[2], d.ranges[3], nv);
+    let shape: Vec<usize> = m.rows.iter().map(Vec::len).collect();
+    if shape == vec![ys.len(); xs.len()] {
+        for (i, (row, &x)) in m.rows.iter().zip(&xs).enumerate() {
+            for (j, (s, &y)) in row.iter().zip(&ys).enumerate() {
+                match (s, (d.f)(x, y)) {
+                    (None, None) => {}
+                    (Some([px, py, pz]), Some(z))
+                        if agrees(x, *px) && agrees(y, *py) && agrees(z, *pz) => {}
+                    (s, z) => {
+                        wrong.push(format!("({i}, {j}): {s:?}, expected {z:?} at ({x}, {y})"));
+                    }
+                }
+            }
+        }
+    } else {
+        wrong.push(format!(
+            "rows {shape:?}, expected {} of {}",
+            xs.len(),
+            ys.len()
+        ));
+    }
+    let cells: Option<Vec<(usize, usize)>> = m
+        .holes
+        .chunks(2)
+        .map(|c| match c {
+            &[i, j] => usize::try_from(i).ok().zip(usize::try_from(j).ok()),
+            _ => None,
+        })
+        .collect();
+    let valid = cells.is_some_and(|c| {
+        c.windows(2).all(|w| w[0] < w[1]) && c.iter().all(|&(i, j)| i < nu && j < nv)
+    });
+    if !valid {
+        wrong.push(format!("holes {:?}", m.holes));
+    }
+    for &(name, value) in d.view {
+        let expected = ours(value).map_err(|e| e.to_string());
+        match (view_entry(view, name), expected) {
+            (Some(mine), Ok(v)) if *mine == v => {}
+            (mine, v) => wrong.push(format!("{name}: {mine:?}, given {v:?}")),
+        }
+    }
+    wrong
+}
+
+/// Surface departures (§9), ours checked only (C0044). Class 1: ours a hole
+/// where giac keeps `infinity` (`1/x+y` at `x = 0`, s3d2.out:17) or a
+/// complex z (`ln(x)+y`, s3d2.out:18; `sqrt(x)`, s3d.out:10), every other
+/// sample `f`; `sign(x)*y`'s samples (s3d2.cas:19; the cells across its
+/// jump are dropped by the cell rule). Class 5: plot3d honours its steps
+/// (s3d.cas:1, :10, :14; giac 27x27); `gl_z` and `z = ` held in our view
+/// (s3d.cas:19, :20, s3d2.cas:10; giac keeps no view); `zstep` accepted
+/// with no effect (s3d2.cas:13).
+#[test]
+fn surface_departures() {
+    let product: fn(f64, f64) -> Option<f64> = |x, y| Some(x * y);
+    let square = [-1.0, 1.0, -1.0, 1.0];
+    let rows = [
+        SurfaceDeparture {
+            input: "plotfunc(1/x+y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            ranges: square,
+            counts: (2, 2),
+            f: |x, y| (x != 0.0).then(|| 1.0 / x + y),
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(ln(x)+y,[x=-1..1,y=-1..1],xstep=1,ystep=1)",
+            ranges: square,
+            counts: (2, 2),
+            f: |x, y| (x > 0.0).then(|| x.ln() + y),
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plot3d(sqrt(x),x=-1..1,y=-1..1,xstep=1,ystep=1)",
+            ranges: square,
+            counts: (2, 2),
+            f: |x, _| (x >= 0.0).then(|| x.sqrt()),
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(sign(x)*y,[x=-1..1,y=-1..1],xstep=0.5,ystep=1)",
+            ranges: square,
+            counts: (4, 2),
+            f: |x, y| Some(sign(x) * y),
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plot3d(x*y,x=-1..1,y=-1..1,xstep=1,ystep=1)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plot3d(x*y,x=-1..1,y=-1..1,nstep=4)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[],
+        },
+        SurfaceDeparture {
+            input: "plot3d(x*y,x=-1..1,y=-1..1,xstep=1,ystep=1,gl_z=-1..1)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_z", "-1..1")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,z=-2..2)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_z", "-2..2")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_x=-2..2,gl_z=-3..3)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_x", "-2..2"), ("gl_z", "-3..3")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,zstep=0.5)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[],
+        },
+    ];
+    report(
+        rows.iter()
+            .map(|d| (d.input, surface_departure(d)))
+            .collect(),
+    );
 }
