@@ -638,7 +638,7 @@ fn a_space_curve() {
 fn a_pie() {
     let mut golden = Golden::default();
     let mut server = init_inline(None);
-    open(&mut server, URI, "pie([[\"a\", 1], [\"b\", 1]])");
+    open(&mut server, URI, "pie([1, 1])");
     let got = first_result(&run(&mut server, "cas/run", params(None)));
     let g = &got["graphics"][0];
     golden.check("axes", &g["view"]["axes"], &json!(false));
