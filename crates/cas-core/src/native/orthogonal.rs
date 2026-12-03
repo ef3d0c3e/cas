@@ -27,8 +27,10 @@
 //! maximum 1 for `P_n` and `T_n` and `n + 1` for `U_n`:
 //! `p(X) ⊂ p(m) ± n² max |p| rad X`. Other balls take the recurrence as it
 //! is, which may give a wide ball. A negative or
-//! symbolic degree, or one past the limit, leaves the call. Each call that
-//! answers takes one step, its builtin's name.
+//! symbolic degree, or one past the limit, leaves the call. So does an
+//! expanded recurrence past [`EXPANDED_TERMS`], or one whose `Expand`
+//! stays unevaluated at a limit (CAS-741). Each call that answers takes one
+//! step, its builtin's name.
 
 use cas_num::Integer;
 use cas_num::ball::{Ball, Mag};
@@ -43,6 +45,13 @@ type Native = Result<Option<Expr>, EvalError>;
 
 /// The largest degree computed.
 const MAX_DEGREE: i64 = 4096;
+
+/// The terms the expanded polynomials of a call with an argument that is
+/// no number may hold, summed over the steps of its recurrence: `T_256(x)`
+/// fits, fewer steps where `x` or `a` has several terms (CAS-741). Without
+/// it eval fuzz run 47003488126's `ChebyshevT[ChebyshevT[3, a], …]`, at
+/// `Trace::verify`'s integer points up to degree 3970, took 89 s.
+const EXPANDED_TERMS: usize = 1 << 14;
 
 /// A family of the module.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -101,12 +110,23 @@ fn orthogonal(ev: &mut Eval<'_>, e: &Expr, family: Family) -> Native {
         return Ok(Some(value));
     }
     let numeric = Num::of(x).is_some() && Num::of(&a).is_some();
-    let step = |ev: &mut Eval<'_>, value: Expr| -> Result<Expr, EvalError> {
+    // `None` once the expanded steps are past `EXPANDED_TERMS` or an
+    // `Expand` stays unevaluated: the call stays.
+    let mut terms = 0;
+    let mut step = |ev: &mut Eval<'_>, value: Expr| -> Result<Option<Expr>, EvalError> {
         if numeric {
-            ev.eval(&value)
-        } else {
-            ev.eval(&Expr::call(Symbol::EXPAND, [value]))
+            return ev.eval(&value).map(Some);
         }
+        let value = ev.eval(&Expr::call(Symbol::EXPAND, [value]))?;
+        if value.head() == Some(&Expr::from(Symbol::EXPAND)) {
+            return Ok(None);
+        }
+        terms += if value.head() == Some(&Expr::from(Symbol::PLUS)) {
+            value.args().len()
+        } else {
+            1
+        };
+        Ok((terms <= EXPANDED_TERMS).then_some(value))
     };
     let first = match family {
         Family::Legendre | Family::ChebyshevT => x.clone(),
@@ -114,7 +134,9 @@ fn orthogonal(ev: &mut Eval<'_>, e: &Expr, family: Family) -> Native {
         Family::Laguerre => Expr::from(1) + a.clone() - x.clone(),
     };
     let mut previous = Expr::from(1);
-    let mut current = step(ev, first)?;
+    let Some(mut current) = step(ev, first)? else {
+        return Ok(None);
+    };
     if n == 0 {
         current = previous.clone();
     }
@@ -138,7 +160,9 @@ fn orthogonal(ev: &mut Eval<'_>, e: &Expr, family: Family) -> Native {
                     / Expr::from(k + 1)
             }
         };
-        let next = step(ev, next)?;
+        let Some(next) = step(ev, next)? else {
+            return Ok(None);
+        };
         previous = std::mem::replace(&mut current, next);
     }
     ev.step(family.name(), e, &current);

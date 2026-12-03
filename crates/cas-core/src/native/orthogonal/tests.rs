@@ -91,3 +91,56 @@ fn what_stays() {
         assert_eq!(found.head(), e.head(), "{input}: {found:?}");
     }
 }
+
+/// CAS-741, eval fuzz run 47003488126 (89 s), decoded: the target's limits
+/// and assumption, its `h` attributes, the expression evaluated plainly,
+/// again, traced and verified. `Trace::verify` puts integers up to 30 in
+/// for `a`, so `ChebyshevT[3, a]` becomes a degree up to 3970 over the
+/// symbolic `Length[8, c]`: the expanded recurrence stays past
+/// `EXPANDED_TERMS` or an `Expand` left at the terms limit. An answer or a
+/// limit, quickly.
+#[test]
+fn fuzz_degree_at_points() {
+    use crate::{Attributes, EvalOptions, Integer, Symbol, TraceLevel};
+    let mut ctx = Context::new();
+    let mut limits = ctx.limits();
+    limits.recursion = 26;
+    limits.iterations = 102;
+    limits.match_steps = 5152;
+    limits.number_bits = 64;
+    limits.terms = 128;
+    limits.stack = 0;
+    ctx.set_limits(limits);
+    let orderless = Attributes::ORDERLESS.union(Attributes::ONE_IDENTITY);
+    for (head, attributes) in [
+        ("f", Attributes::ONE_IDENTITY),
+        ("g", Attributes::HOLD_ALL),
+        ("h", orderless),
+        ("k", Attributes::FLAT.union(Attributes::HOLD_ALL)),
+    ] {
+        ctx.set_attributes(Symbol::new(head), attributes).unwrap();
+    }
+    let ctx = ctx
+        .assuming(read("Element[a, Integers]"))
+        .assuming(read("Element[a, Integers]"));
+    let e = read(
+        "h[f[c, y, Function[n, Plus[]][AdjointMatrix[-3, Times[Pi, -1, c]]]], \
+         ChebyshevT[ChebyshevT[ChebyshevT[ChebyshevT[c, c], ChebyshevT[c, c]], \
+         ChebyshevT[ChebyshevT[3, a], Length[8, c]]], ArcCsc[]], Plus[-3, -3]]",
+    );
+    let start = std::time::Instant::now();
+    ctx.seed_random(&Integer::from(0));
+    let plain = ctx.eval(&e);
+    if let Ok(r) = &plain {
+        let _ = ctx.eval(r);
+    }
+    let options = EvalOptions {
+        trace: TraceLevel::Verbose,
+    };
+    let (_, report) = ctx.eval_with(&e, &options);
+    let _ = report.trace.verify(&ctx);
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+    let degree = ctx.eval(&read("ChebyshevT[3970, Length[8, 1/2]]")).unwrap();
+    assert_eq!(degree.head(), Some(&read("ChebyshevT")), "{degree:?}");
+}
