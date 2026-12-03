@@ -7,3 +7,4 @@ T4 | done | the six regression plots over 1.7's fits | - | tasks/T4.md | logs/T4
 T5 | done | the 3D object and surfaces: plot3d and plotfunc of two variables | - | tasks/T5.md | logs/T5.md | -
 T6 | done | space curves, parametric surfaces and the 3D frame commands | - | tasks/T6.md | logs/T6.md | -
 T7 | done | 3D display options on every 3D command | - | tasks/T7.md | logs/T7.md | -
+T8 | done | statistics and 3D graphics on the wire: new JSON kinds, the view's z and cas/plot's 3D window | - | tasks/T8.md | logs/T8.md | -
