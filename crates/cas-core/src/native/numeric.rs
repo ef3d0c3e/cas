@@ -217,13 +217,28 @@ fn target<'e>(ev: &mut Eval<'_>, e: &'e Expr) -> Option<(&'e Expr, Target)> {
     }
 }
 
+/// `N[arg]` with Ziv's loop stopped at `most` bits: a plot's sample, a
+/// 53-bit ball, whose loop at `|x|` near `2^1000` ran to `number_bits` on
+/// every sample (CAS-743).
+pub(super) fn approximate_within(ev: &mut Eval<'_>, arg: &Expr, most: u64) -> Native {
+    let max = ev.context().limits().number_bits;
+    let working = ev.context().working_precision();
+    approximate_to(ev, arg, Target::Bits(working.min(max)), most)
+}
+
 /// Ziv's loop on `arg` for `target`.
 fn approximate(ev: &mut Eval<'_>, arg: &Expr, target: Target) -> Native {
+    approximate_to(ev, arg, target, u64::MAX)
+}
+
+/// Ziv's loop on `arg` for `target`, at most `most` bits past the goal.
+fn approximate_to(ev: &mut Eval<'_>, arg: &Expr, target: Target, most: u64) -> Native {
     let goal = target.bits();
     let cap = goal
         .saturating_mul(8)
         .saturating_add(1024)
         .min(ev.context().limits().number_bits)
+        .min(most)
         .max(goal);
     let inexact_input = arg.distinct().any(is_inexact);
     let indeterminate = Expr::from(Symbol::INDETERMINATE);

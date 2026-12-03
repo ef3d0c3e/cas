@@ -184,6 +184,10 @@ pub(super) const SHRINK: f64 = 1.0 / 16_777_216.0;
 const ENCLOSURES_PER_SAMPLE: usize = 4;
 /// Enclosures per curve on top of those.
 const ENCLOSURES_SPARE: usize = 64;
+/// The most bits of a sample's `N` (Ziv's loop; `number_bits`, up to 1448,
+/// before): a sample is a 53-bit ball, and `Exp[x + Cos[-1]]` at `|x|` near
+/// `2^1000` ran the loop to the cap on every sample, 66 s a fuzz call (CAS-743).
+const SAMPLE_BITS: u64 = 256;
 /// giac's default colour word.
 const COLOUR: i64 = 56;
 /// The heads that stay unevaluated on a ball straddling a jump.
@@ -672,7 +676,11 @@ fn evaluate(ev: &mut Eval<'_>, f: &Expr, var: &Expr, x: Expr) -> Result<Expr, Ev
     if y.is_number() || !y.is_numeric() {
         return Ok(y);
     }
-    ev.eval(&Expr::call(Symbol::N, [y]))
+    // `N[y]`, its loop stopped at `SAMPLE_BITS` (CAS-743).
+    match super::numeric::approximate_within(ev, &y, SAMPLE_BITS)? {
+        Some(v) => ev.eval(&v),
+        None => Ok(Expr::call(Symbol::N, [y])),
+    }
 }
 
 /// `f(x)` when a finite real (CAS-DOC-63 §2.3 rule 1).

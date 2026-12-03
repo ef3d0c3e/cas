@@ -406,6 +406,26 @@ fn nesting() {
     assert_eq!(g.head().and_then(Expr::as_symbol), Some(Symbol::GRAPHIC));
 }
 
+/// CAS-743 (plot fuzz, 66 s): `x + Cos[-1]` stays a sum, so each sample
+/// takes `N`, whose loop at `|x|` near `2^997` never reached 53 bits of
+/// `Exp` and ran to the cap on all 10001 samples; `SAMPLE_BITS` stops it.
+#[test]
+fn huge_window_samples() {
+    let ctx = Context::new();
+    let e = read(
+        "Plot[Exp[Plus[x, Cos[-1]]], Equation[x, Range[Times[-1, Power[10, 300]], \
+         10000000000]], Equation[NStep, 10000], Equation[GlZAxisName, \"z\"]]",
+    );
+    let start = std::time::Instant::now();
+    let (found, _) = ctx.eval_with(&e, &EvalOptions::default());
+    let elapsed = start.elapsed();
+    assert_eq!(
+        found.unwrap().head().and_then(Expr::as_symbol),
+        Some(Symbol::GRAPHIC)
+    );
+    assert!(elapsed.as_secs_f64() < 2.0, "{elapsed:?}");
+}
+
 // Parametric and polar curves, Bézier curves, point lists (CAS-722).
 
 /// The samples of a graphic's first curve, all runs.
@@ -3612,6 +3632,9 @@ fn proba_refusals() {
     let bad = "plotproba: a square matrix";
     refused(&ctx, "PlotProba[List[List[1]]]", "at least 2 states");
     refused(&ctx, "PlotProba[List[1, 2]]", bad);
+    // CAS-742: one empty row passed `rows.len() == c0 + 1` and indexed `rows[0][0]`.
+    refused(&ctx, "PlotProba[List[List[]]]", bad);
+    refused(&ctx, "PlotProba[List[List[], List[]]]", bad);
     refused(&ctx, "PlotProba[List[List[0, 1], List[1]]]", bad);
     refused(
         &ctx,

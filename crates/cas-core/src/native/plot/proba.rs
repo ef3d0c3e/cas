@@ -234,7 +234,8 @@ fn request(args: &[Expr]) -> Result<Request, &'static str> {
         given.push(s.args());
     }
     let c0 = given[0].len();
-    if given.iter().any(|row| row.len() != c0) {
+    // Empty rows (c0 = 0) have no entry for the legend test below (CAS-742).
+    if c0 == 0 || given.iter().any(|row| row.len() != c0) {
         return Err(BAD);
     }
     let mut rows: Vec<Vec<Expr>> = given.iter().map(|r| r.to_vec()).collect();
