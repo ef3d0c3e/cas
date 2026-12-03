@@ -347,6 +347,12 @@ builtins! {
     GL_Y_AXIS_COLOR = "GlYAxisColor" [PROTECTED];
     GL_X_AXIS_NAME = "GlXAxisName" [PROTECTED];
     GL_Y_AXIS_NAME = "GlYAxisName" [PROTECTED];
+    GL_ZTICK = "GlZtick" [PROTECTED];
+    GL_Z_AXIS_UNIT = "GlZAxisUnit" [PROTECTED];
+    GL_Z_AXIS_COLOR = "GlZAxisColor" [PROTECTED];
+    GL_Z_AXIS_NAME = "GlZAxisName" [PROTECTED];
+    GL_QUATERNION = "GlQuaternion" [PROTECTED];
+    GL_TEXTURE = "GlTexture" [PROTECTED];
     Y_STEP = "YStep" [PROTECTED];
     Z_STEP = "ZStep" [PROTECTED];
     U_STEP = "UStep" [PROTECTED];

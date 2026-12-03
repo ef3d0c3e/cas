@@ -30,7 +30,10 @@
 //! first place, its last value): `title`, `axes`, `labels`, `gl_ortho`,
 //! `gl_xtick`, `gl_ytick`, `gl_shownames`, `gl_showaxes` (stored as
 //! `axes`), `gl_x_axis_unit`, `gl_y_axis_unit`, `gl_x_axis_color`,
-//! `gl_y_axis_color`, `gl_x_axis_name`, `gl_y_axis_name`. Steps (`xstep`,
+//! `gl_y_axis_color`, `gl_x_axis_name`, `gl_y_axis_name`, `gl_ztick`,
+//! `gl_z_axis_unit`, `gl_z_axis_color`, `gl_z_axis_name`, `gl_quaternion`
+//! (a list of four reals, else refused) and `gl_texture` (a string, else
+//! refused) (CAS-739, CAS-DOC-63 §13.3). Steps (`xstep`,
 //! `ystep`, `zstep`, `tstep`, `ustep`, `vstep`, `nstep`) are kept as given
 //! and read by the command (the surfaces read `ystep`, `ustep`, `vstep`;
 //! `zstep` stored only); `gl_x = a .. b`, `gl_y = c .. d` and `gl_z = e ..
@@ -131,7 +134,7 @@ enum Key {
 }
 
 /// The option keys by symbol and giac name (C0008).
-const KEYS: [(Symbol, &str, Key); 29] = [
+const KEYS: [(Symbol, &str, Key); 35] = [
     (Symbol::DISPLAY, "display", Key::Colour),
     (Symbol::COLOR, "color", Key::Colour),
     (Symbol::THICKNESS, "thickness", Key::Thickness),
@@ -178,6 +181,32 @@ const KEYS: [(Symbol, &str, Key); 29] = [
         Symbol::GL_Y_AXIS_NAME,
         "gl_y_axis_name",
         Key::View(Symbol::GL_Y_AXIS_NAME),
+    ),
+    (Symbol::GL_ZTICK, "gl_ztick", Key::View(Symbol::GL_ZTICK)),
+    (
+        Symbol::GL_Z_AXIS_UNIT,
+        "gl_z_axis_unit",
+        Key::View(Symbol::GL_Z_AXIS_UNIT),
+    ),
+    (
+        Symbol::GL_Z_AXIS_COLOR,
+        "gl_z_axis_color",
+        Key::View(Symbol::GL_Z_AXIS_COLOR),
+    ),
+    (
+        Symbol::GL_Z_AXIS_NAME,
+        "gl_z_axis_name",
+        Key::View(Symbol::GL_Z_AXIS_NAME),
+    ),
+    (
+        Symbol::GL_QUATERNION,
+        "gl_quaternion",
+        Key::View(Symbol::GL_QUATERNION),
+    ),
+    (
+        Symbol::GL_TEXTURE,
+        "gl_texture",
+        Key::View(Symbol::GL_TEXTURE),
     ),
     (Symbol::X_STEP, "xstep", Key::Step(Symbol::X_STEP)),
     (Symbol::Y_STEP, "ystep", Key::Step(Symbol::Y_STEP)),
@@ -403,10 +432,22 @@ impl Options {
                 };
                 self.legend = Some(legend);
             }
-            Key::View(s) => match self.view.iter_mut().find(|v| v.0 == s) {
-                Some(v) => v.1 = rhs.clone(),
-                None => self.view.push((s, rhs.clone())),
-            },
+            Key::View(s) => {
+                if s == Symbol::GL_QUATERNION
+                    && !(is_list(rhs)
+                        && rhs.args().len() == 4
+                        && rhs.args().iter().all(|q| real(ev, q).is_some()))
+                {
+                    return Err("plot: gl_quaternion should be a list of four reals");
+                }
+                if s == Symbol::GL_TEXTURE && rhs.as_str().is_none() {
+                    return Err("plot: gl_texture should be a string");
+                }
+                match self.view.iter_mut().find(|v| v.0 == s) {
+                    Some(v) => v.1 = rhs.clone(),
+                    None => self.view.push((s, rhs.clone())),
+                }
+            }
             Key::Step(s) => self.steps.push((s, rhs.clone())),
             Key::GlX => self.gl_x = Some(window(ev, rhs).ok_or(BAD)?),
             Key::GlY => self.gl_y = Some(window(ev, rhs).ok_or(BAD)?),

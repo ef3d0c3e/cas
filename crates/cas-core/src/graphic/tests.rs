@@ -124,6 +124,29 @@ fn view_settings() {
     let v = one(r#"GraphicPoint[0, "", 0]"#).view;
     assert!(v.axes && !v.ortho && !v.shownames);
     assert_eq!(v.title, None);
+    assert_eq!((v.ztick, v.quaternion, v.texture), (None, None, None));
+}
+
+/// The 3D view settings (CAS-739, §13.3); a quaternion of another form
+/// keeps its default.
+#[test]
+fn z_view_settings() {
+    let g = parse(
+        r#"Graphic[Plot3D[x], List[Equation[GlX, Range[-1, 1]], Equation[GlY, Range[-1, 1]], Equation[GlZ, Range[-2, 2]], Equation[GlZtick, 2], Equation[GlZAxisUnit, 3], Equation[GlZAxisColor, Red], Equation[GlZAxisName, "h"], Equation[GlQuaternion, List[1, 0, 0, Power[2, -1]]], Equation[GlTexture, "t"]], List[]]"#,
+    );
+    let v = read(&Context::new(), &g).expect("read").view;
+    assert_eq!(v.z, Some((-2.0, 2.0)));
+    assert_eq!(v.ztick, Some(2.0));
+    assert_eq!(v.z_axis_unit, Some(3.0));
+    assert_eq!(v.z_axis_color.as_deref(), Some("#ff0000"));
+    assert_eq!(v.z_axis_name.as_deref(), Some("h"));
+    assert_eq!(v.quaternion, Some([1.0, 0.0, 0.0, 0.5]));
+    assert_eq!(v.texture.as_deref(), Some("t"));
+    let g = parse(
+        r"Graphic[Plot[x], List[Equation[GlX, Range[-1, 1]], Equation[GlY, Range[-1, 1]], Equation[GlQuaternion, List[1, 0]]], List[]]",
+    );
+    let v = read(&Context::new(), &g).expect("read").view;
+    assert_eq!(v.quaternion, None);
 }
 
 #[test]

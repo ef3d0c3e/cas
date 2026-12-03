@@ -32,8 +32,10 @@
 //!   `title` a string; `labels` a list of two strings; `gl_xtick`,
 //!   `gl_ytick`, `gl_x_axis_unit`, `gl_y_axis_unit` numbers;
 //!   `gl_x_axis_color`, `gl_y_axis_color` attribute values as `"#rrggbb"`;
-//!   `gl_x_axis_name`, `gl_y_axis_name` strings. A setting of another form
-//!   keeps its default.
+//!   `gl_x_axis_name`, `gl_y_axis_name` strings; their `z` forms
+//!   (`gl_ztick`, `gl_z_axis_unit`, `gl_z_axis_color`, `gl_z_axis_name`)
+//!   alike; `gl_quaternion` a list of four numbers, `gl_texture` a string
+//!   (CAS-739, §13.3). A setting of another form keeps its default.
 //! - [`resample`]: the command to evaluate for a new window `x` (and `y`),
 //!   §7 as built. Option lists are read as their elements; ends are exact
 //!   balls of the doubles (`x = a .. b`).
@@ -124,6 +126,18 @@ pub struct View {
     pub axis_color: [Option<String>; 2],
     /// `x`, `y`.
     pub axis_name: [Option<String>; 2],
+    /// `gl_ztick`.
+    pub ztick: Option<f64>,
+    /// `gl_z_axis_unit`.
+    pub z_axis_unit: Option<f64>,
+    /// `gl_z_axis_color`, as `"#rrggbb"`.
+    pub z_axis_color: Option<String>,
+    /// `gl_z_axis_name`.
+    pub z_axis_name: Option<String>,
+    /// `gl_quaternion`, the 3D view's rotation.
+    pub quaternion: Option<[f64; 4]>,
+    /// `gl_texture`.
+    pub texture: Option<String>,
 }
 
 /// One primitive.
@@ -294,6 +308,12 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
         axis_unit: [None, None],
         axis_color: [None, None],
         axis_name: [None, None],
+        ztick: None,
+        z_axis_unit: None,
+        z_axis_color: None,
+        z_axis_name: None,
+        quaternion: None,
+        texture: None,
     };
     let colour = |e: &Expr| attribute_value(e).map(|w| style(w).color);
     for s in view {
@@ -325,6 +345,18 @@ fn read_view(ctx: &Context, view: &[Expr]) -> Option<View> {
             Symbol::GL_Y_AXIS_COLOR => v.axis_color[1] = colour(rhs),
             Symbol::GL_X_AXIS_NAME => v.axis_name[0] = string(rhs),
             Symbol::GL_Y_AXIS_NAME => v.axis_name[1] = string(rhs),
+            Symbol::GL_ZTICK => v.ztick = real(ctx, rhs),
+            Symbol::GL_Z_AXIS_UNIT => v.z_axis_unit = real(ctx, rhs),
+            Symbol::GL_Z_AXIS_COLOR => v.z_axis_color = colour(rhs),
+            Symbol::GL_Z_AXIS_NAME => v.z_axis_name = string(rhs),
+            Symbol::GL_QUATERNION => {
+                let q = rhs.args().iter().map(|q| real(ctx, q));
+                v.quaternion = q
+                    .collect::<Option<Vec<_>>>()
+                    .and_then(|q| q.try_into().ok())
+                    .filter(|_| is_list(rhs));
+            }
+            Symbol::GL_TEXTURE => v.texture = string(rhs),
             _ => {}
         }
     }

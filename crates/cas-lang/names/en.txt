@@ -1145,6 +1145,12 @@ GlXAxisColor: gl_x_axis_color
 GlYAxisColor: gl_y_axis_color
 GlXAxisName: gl_x_axis_name
 GlYAxisName: gl_y_axis_name
+GlZtick: gl_ztick
+GlZAxisUnit: gl_z_axis_unit
+GlZAxisColor: gl_z_axis_color
+GlZAxisName: gl_z_axis_name
+GlQuaternion: gl_quaternion
+GlTexture: gl_texture
 YStep: ystep
 ZStep: zstep
 UStep: ustep

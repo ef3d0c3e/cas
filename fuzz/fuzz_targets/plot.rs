@@ -465,12 +465,13 @@ fn attribute(u: &mut Unstructured<'_>, int: bool) -> Result<Expr> {
     })
 }
 
-/// 0 to 3 display and view options; `windows` adds `gl_x`/`gl_y`.
+/// 0 to 3 display and view options (the 3D ones of CAS-739 too, a
+/// quaternion of 3 or 4 entries); `windows` adds `gl_x`/`gl_y`.
 fn options(u: &mut Unstructured<'_>, windows: bool) -> Result<Vec<Expr>> {
     let eq = |s: Symbol, v: Expr| equation(Expr::from(s), v);
     let mut args = Vec::new();
     for _ in 0..u.int_in_range(0u8..=3)? {
-        args.push(match u.int_in_range(0..=11u8)? {
+        args.push(match u.int_in_range(0..=12u8)? {
             0 => eq([Symbol::DISPLAY, Symbol::COLOR][u.choose_index(2)?], attribute(u, true)?),
             1 => {
                 let mut each = Vec::new();
@@ -500,6 +501,23 @@ fn options(u: &mut Unstructured<'_>, windows: bool) -> Result<Vec<Expr>> {
                 let s = [Symbol::GL_XTICK, Symbol::GL_YTICK, Symbol::GL_X_AXIS_UNIT];
                 eq(s[u.choose_index(3)?], small(u)?)
             }
+            11 => match u.int_in_range(0..=5u8)? {
+                0 => eq(Symbol::GL_ZTICK, small(u)?),
+                1 => eq(Symbol::GL_Z_AXIS_UNIT, small(u)?),
+                2 => eq(Symbol::GL_Z_AXIS_COLOR, attribute(u, true)?),
+                3 => eq(Symbol::GL_Z_AXIS_NAME, Expr::string("z")),
+                4 => {
+                    let mut q = Vec::new();
+                    for _ in 0..u.int_in_range(3u8..=4)? {
+                        q.push(small(u)?);
+                    }
+                    eq(Symbol::GL_QUATERNION, list(q))
+                }
+                _ => eq(
+                    Symbol::GL_TEXTURE,
+                    if u.ratio(3, 4)? { Expr::string("t") } else { small(u)? },
+                ),
+            },
             10 if windows => {
                 let a = u.int_in_range(-5i64..=4)?;
                 let b = a + u.int_in_range(-1i64..=5)?;

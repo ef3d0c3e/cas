@@ -55,8 +55,10 @@
 //!
 //! The small 2D commands (CAS-723): `axis(a, b, c, d)` is `{gl_x = a .. b,
 //! gl_y = c .. d}` as given (giac's sequence as a list, which the plots
-//! read as options; a fifth argument ignored as giac's, six refused: no
-//! `gl_z`). `Ox_2d_unit_vector()`, `Oy_2d_unit_vector()` and `frame_2d()`
+//! read as options; a fifth argument ignored as giac's); six or more,
+//! `axis(a, b, c, d, e, f)`, is `{gl_x = a .. b, gl_y = c .. d, gl_z = e ..
+//! f}` (CAS-739, CAS-DOC-63 §13.3; arguments past the sixth ignored as
+//! giac's). `Ox_2d_unit_vector()`, `Oy_2d_unit_vector()` and `frame_2d()`
 //! (plot.cc:16968-17012): `GraphicVector[56, "", 0, 1]`, `[56, "", 0, i]`,
 //! both, under the options (item `k` the `k`-th vector), the view their box
 //! widened as `Line`'s. `frame_3d()` (CAS-738, CAS-DOC-63 §13.2): per axis
@@ -222,22 +224,21 @@ pub(in crate::native) fn line_vert(ev: &mut Eval<'_>, e: &Expr) -> Native {
     axis_line(ev, e, true)
 }
 
-/// `Axis[a, b, c, d]`: `{gl_x = a .. b, gl_y = c .. d}`.
+/// `Axis[a, b, c, d]`: `{gl_x = a .. b, gl_y = c .. d}`; `Axis[a, b, c, d,
+/// e, f, …]`: with `gl_z = e .. f`.
 pub(in crate::native) fn axis(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let [a, b, c, d, rest @ ..] = e.args() else {
         return refuse(ev, e, "axis: Bad Argument Value");
     };
-    if rest.len() > 1 {
-        return refuse(ev, e, "axis: four bounds expected (no gl_z)");
-    }
     let side = |s: Symbol, lo: &Expr, hi: &Expr| {
         let range = Expr::call(Symbol::RANGE, [lo.clone(), hi.clone()]);
         Expr::call(Symbol::EQUATION, [Expr::from(s), range])
     };
-    Ok(Some(list(vec![
-        side(Symbol::GL_X, a, b),
-        side(Symbol::GL_Y, c, d),
-    ])))
+    let mut view = vec![side(Symbol::GL_X, a, b), side(Symbol::GL_Y, c, d)];
+    if let [lo, hi, ..] = rest {
+        view.push(side(Symbol::GL_Z, lo, hi));
+    }
+    Ok(Some(list(view)))
 }
 
 /// The vectors from 0 to each of `ends`, under the options.

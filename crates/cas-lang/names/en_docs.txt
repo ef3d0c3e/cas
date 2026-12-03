@@ -2792,6 +2792,12 @@ sig: Opt=Interval
 doc: Global option that sets a orthonormal graphic configuration.
 ex: gl_ortho=1; cercle(i,1+i)
 
+[GlQuaternion]
+giac: gl_quaternion
+sig: Opt=Lst
+doc: Option that defines the quaternion for the visualization in 3-d scenes (do not use for interactive scenes).
+ex: gl_quaternion=[-0.35752,-0.50198,-0.64393,0.45338]
+
 [GlShowaxes]
 giac: gl_showaxes
 sig: Opt=Boolean
@@ -2806,6 +2812,13 @@ sig: Opt=Boolean
 doc: Option that shows or hides objects names.
 ex: gl_shownames=true;K:=carre(i,1+i)
 ex: gl_shownames=false;K:=carre(i,1+i)
+
+[GlTexture]
+giac: gl_texture
+sig: Opt=NameFich
+doc: Option that puts a picture in a rectangle of sides parallel to the axis (2-d) or on a 3-d surface or to fill the background (2-d).
+ex: carre(i,1+i,gl_texture="image.jpg")
+ex: gl_texture="image.jpg"; carre(i,1+i)
 
 [GlX]
 giac: gl_x gl_y gl_z
@@ -2882,6 +2895,35 @@ giac: gl_x gl_y gl_z
 sig: Opt=Interval
 doc: Global option that sets the graphic configuration.
 ex: gl_x=0..2; carre(i,1+i)
+
+[GlZAxisColor]
+giac: gl_x_axis_color gl_y_axis_color gl_z_axis_color
+sig: Opt=Intg
+doc: Global option that is an individual definition of the colors of the x, (or y or z) axis.
+ex: gl_x_axis_color=123;
+ex: gl_y_axis_color=216;
+ex: gl_z_axis_color=3;
+
+[GlZAxisName]
+giac: gl_x_axis_name gl_y_axis_name gl_z_axis_name
+sig: Opt=Str
+doc: Global option that is an individual definition of the names of the x (or y or z) axis.
+ex: gl_x_axis_name="s";
+ex: gl_y_axis_name="m/s";
+
+[GlZAxisUnit]
+giac: gl_x_axis_unit gl_y_axis_unit gl_z_axis_unit
+sig: Opt=Str
+doc: Global option that is an individual definition of the units of the x, (or y or z) axis.
+ex: gl_x_axis_unit="s";
+ex: gl_y_axis_unit="m/s";
+
+[GlZtick]
+giac: gl_xtick gl_ytick gl_ztick
+sig: Opt=Real
+doc: Global option that defines the interval between tick marks on the x (resp. y, z) axis.
+ex: gl_xtick=0.5
+ex: gl_ytick=1
 
 [Gold]
 giac: white black red green blue yellow magenta cyan orange purple pink grey brown olive teal navy gold violet

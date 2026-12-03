@@ -1863,6 +1863,17 @@ fn small_2d() {
         eval(&ctx, "Axis[-2, 4, -1, 6]"),
         read("List[Equation[GlX, Range[-2, 4]], Equation[GlY, Range[-1, 6]]]")
     );
+    // Six bounds add `gl_z` (probe s3d4.cas:16-18); past the sixth ignored.
+    for input in ["Axis[1, 2, 3, 4, 5, 6]", "Axis[1, 2, 3, 4, 5, 6, 7]"] {
+        assert_eq!(
+            eval(&ctx, input),
+            read(
+                "List[Equation[GlX, Range[1, 2]], Equation[GlY, Range[3, 4]], \
+                 Equation[GlZ, Range[5, 6]]]"
+            ),
+            "{input}"
+        );
+    }
     let vector = Symbol::GRAPHIC_VECTOR;
     let text = Symbol::GRAPHIC_TEXT;
     for (input, expected) in [
@@ -1908,7 +1919,6 @@ fn small_2d() {
     assert_eq!(item_points(&g, 0), [(1.0, 2.0)]);
     for (input, why) in [
         ("Axis[1, 2, 3]", "Bad Argument Value"),
-        ("Axis[1, 2, 3, 4, 5, 6]", "no gl_z"),
         ("Ox2dUnitVector[3]", "invalid argument"),
         ("Legend[Complex[1, 1], \"A\", 5]", "strings and attributes"),
         ("Legend[Complex[1, 1]]", "strings and attributes"),
@@ -5089,6 +5099,62 @@ fn surface_views() {
     let g = eval(&ctx, "PlotFunc[Sin[z], Equation[z, Range[0, 1]]]");
     assert_eq!(runs(&g, 0).len(), 1);
     assert_eq!(view_range(&g, Symbol::GL_X), read("Range[0, 1]"));
+}
+
+/// The 3D view settings (CAS-739, §13.3) after `gl_x`, `gl_y`, `gl_z`, in
+/// argument order, as given: on a surface, a space curve and `frame_3d`;
+/// `gl_ztick` on a 2D plot after its `gl_x`, `gl_y`; `gl_quaternion` not a
+/// list of four reals and `gl_texture` not a string refused.
+#[test]
+fn z_view_settings() {
+    let ctx = Context::new();
+    let given = "Equation[GlZtick, 2], Equation[GlZAxisUnit, 3], \
+                 Equation[GlZAxisColor, Red], Equation[GlZAxisName, \"h\"], \
+                 Equation[GlQuaternion, List[1, 0, 0, Power[2, -1]]], \
+                 Equation[GlTexture, \"t\"]";
+    let settings = eval(&ctx, &format!("List[{given}]"));
+    for input in [
+        format!(
+            "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
+             Equation[XStep, 1], Equation[YStep, 1], {given}]"
+        ),
+        format!("PlotParam[List[Cos[t], Sin[t], t], Equation[t, Range[0, 1]], {given}]"),
+        format!("Frame3d[{given}]"),
+    ] {
+        let g = eval(&ctx, &input);
+        let view = graphic(&g).unwrap().view;
+        assert_eq!(
+            view_keys(&g)[..3],
+            [Some(Symbol::GL_X), Some(Symbol::GL_Y), Some(Symbol::GL_Z)],
+            "{input}"
+        );
+        assert_eq!(view[3..], *settings.args(), "{input}");
+    }
+    let g = eval(&ctx, "PlotFunc[Sin[x], x, Equation[GlZtick, 2]]");
+    assert_eq!(
+        view_keys(&g),
+        [
+            Some(Symbol::GL_X),
+            Some(Symbol::GL_Y),
+            Some(Symbol::GL_ZTICK)
+        ]
+    );
+    for (input, why) in [
+        (
+            "PlotFunc[Sin[x], x, Equation[GlQuaternion, List[1, 0, 0]]]",
+            "gl_quaternion should be a list of four reals",
+        ),
+        (
+            "PlotFunc[Sin[x], x, Equation[GlQuaternion, List[1, 0, 0, y]]]",
+            "gl_quaternion should be a list of four reals",
+        ),
+        (
+            "PlotFunc[Sin[x], x, Equation[GlTexture, 5]]",
+            "gl_texture should be a string",
+        ),
+    ] {
+        refused(&ctx, input, why);
+    }
 }
 
 /// Refusals: the caps (§16) before sampling, too narrow a window, an empty

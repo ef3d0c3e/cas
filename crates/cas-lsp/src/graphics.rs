@@ -292,6 +292,12 @@ mod tests {
                 axis_unit: [None, None],
                 axis_color: [None, None],
                 axis_name: [None, None],
+                ztick: None,
+                z_axis_unit: None,
+                z_axis_color: None,
+                z_axis_name: None,
+                quaternion: None,
+                texture: None,
             },
             items: shapes
                 .into_iter()

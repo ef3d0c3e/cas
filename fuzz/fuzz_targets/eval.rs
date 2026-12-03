@@ -34,7 +34,7 @@ const ATOMS: [&str; 12] = [
 ];
 
 /// Builtins anywhere.
-const BUILTINS: [&str; 889] = [
+const BUILTINS: [&str; 895] = [
     "Plus",
     "Times",
     "Power",
@@ -978,6 +978,12 @@ const BUILTINS: [&str; 889] = [
     "GlYAxisColor",
     "GlXAxisName",
     "GlYAxisName",
+    "GlZtick",
+    "GlZAxisUnit",
+    "GlZAxisColor",
+    "GlZAxisName",
+    "GlQuaternion",
+    "GlTexture",
     "YStep",
     "ZStep",
     "UStep",
