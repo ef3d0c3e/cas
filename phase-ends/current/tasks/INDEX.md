@@ -1,3 +1,4 @@
 # Task summaries -- this phase
 # id | status | title | tags | summary | log | research
 T1 | done | CAS-DOC-63 extended for statistics plots and 3D, the ledger's out list and the phase's tickets | - | tasks/T1.md | logs/T1.md | R2.7-007,R2.7-001
+T2 | done | histogram, bar_plot and pie over the statistics natives | - | tasks/T2.md | logs/T2.md | R2.7-001
