@@ -57,6 +57,8 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   regression legends, plotcdf's discrete laws, pie, bar and pie layouts, default grids). Cited by
   CAS-DOC-63 §13-§16 and the 2.7 rows. `stats4.cas` T4's (CAS-736: the regression plots on unsorted,
   exact and two-list data, `legend=`, `color=`, refusals, logistic edge cases).
+  `t2/h.cas` T2.c1's (histogram's law and class forms, bar_plot, camembert; tests.rs `h.out`), moved
+  from scratch in 2.7/T10.
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256

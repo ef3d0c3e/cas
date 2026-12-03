@@ -3817,7 +3817,7 @@ fn histogram_data() {
     assert_eq!(stat_items(&g)[0].1, 1_073_741_825);
 }
 
-/// giac's class forms (stats.out:3-4, .run/2.7/t2/c1/h.out:6-7, T2.c1's probes, not kept): centres
+/// giac's class forms (stats.out:3-4, proto/plot/t2/h.cas:6-7, T2.c1): centres
 /// to classes, classes as given, values with counts; heights
 /// `1/(b - a)*count/n`.
 #[test]

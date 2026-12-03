@@ -9,3 +9,4 @@ T6 | done | space curves, parametric surfaces and the 3D frame commands | - | ta
 T7 | done | 3D display options on every 3D command | - | tasks/T7.md | logs/T7.md | -
 T8 | done | statistics and 3D graphics on the wire: new JSON kinds, the view's z and cas/plot's 3D window | - | tasks/T8.md | logs/T8.md | -
 T9 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | tasks/T9.md | logs/T9.md | -
+T10 | done | phase cleanup | - | tasks/T10.md | logs/T10.md | -
