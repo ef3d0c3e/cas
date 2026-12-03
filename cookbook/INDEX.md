@@ -182,3 +182,5 @@ C0178 | giac statistics plots: histogram, bar_plot, camembert rules from misc.cc
 C0179 | giac boxwhisker, scatter family, batons, plotcdf rules; departure rows against an equivalent giac call | giac,plot,statistics,boxwhisker,plotcdf,oracle,departure | 2026-12-03 | 2.7/T3 | T3.c1 224cd3eb, T3.c2 7e23d792 CAS-735
 C0180 | Eval fuzz: verify's integer draws make a symbolic degree large; budget symbolic recurrences | fuzz,timeout,verify,budget,orthogonal,expand,corpus | 2026-12-03 | 2.7/T3 | T3.c3 4da2e022 CAS-741
 C0181 | giac regression plots: ranges, legend on point and fit, refusals as departures | giac,plot,statistics,regression,oracle,legend | 2026-12-03 | 2.7/T4 | T4.c1 0de2ba66
+C0182 | giac surface grids: xstep/ystep/nstep order, 401->677, accumulated f64 rows | giac,plot,surface,grid,oracle,3d,f64 | 2026-12-03 | 2.7/T5 | T5.c1 77c71408 CAS-737
+C0183 | Surface holes by enclosure: cached edges, one interior box, row-major budget per call | plot,surface,enclosure,interval,holes,budget,3d | 2026-12-03 | 2.7/T5 | T5.c2 f429a259 CAS-737
