@@ -339,16 +339,9 @@ fn curve(inner: &[Node<'_>]) -> Result<(&'static str, String, Vec<Sample>), Stri
     }
 }
 
-/// The primitive of `pnt[object, attr, legend]`'s items.
-fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
-    let [object, attr, rest @ ..] = items else {
-        return Err(format!("pnt without attribute: {items:?}"));
-    };
-    // A list `[word, "", ""]` with empty legends (boxwhisker's point at
-    // max, stats.out:8) is a point, not a label.
-    let labelled = matches!(attr, Node::Call("", parts)
-        if parts.len() > 1 && !matches!(parts[1], Node::Atom("\"\"")));
-    let (attr, mut legend_text) = match attr {
+/// The word and legend of giac's attribute slot.
+fn attribute(attr: &Node<'_>) -> Result<(i64, String), String> {
+    Ok(match attr {
         Node::Atom(a) => (word(a)?, String::new()),
         // `[word]` (`color=[red]` on one curve, giac keeps the list) or
         // `[word, legend, legend]` (legend(1+i,"A",quadrant2)); a list of
@@ -358,8 +351,33 @@ fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
             [Node::Atom(a), l, ..] => (word(a)?, legend(l)?),
             _ => return Err(format!("attribute list: {parts:?}")),
         },
+        // giac's texture form `color([word, legend, [gl_texture, file]])`
+        // (s3d2.out:8, s3d4.out:8-9): the word and that legend.
+        Node::Call("color", inner) => match &inner[..] {
+            [Node::Call("", parts)] => match &parts[..] {
+                [Node::Atom(a), l, Node::Call("", t)]
+                    if matches!(t.first(), Some(Node::Atom("gl_texture"))) =>
+                {
+                    (word(a)?, legend(l)?)
+                }
+                _ => return Err(format!("texture: {parts:?}")),
+            },
+            _ => return Err(format!("attribute: {attr:?}")),
+        },
         Node::Call(..) => return Err(format!("attribute: {attr:?}")),
+    })
+}
+
+/// The primitive of `pnt[object, attr, legend]`'s items.
+fn primitive(items: &[Node<'_>]) -> Result<Primitive, String> {
+    let [object, attr, rest @ ..] = items else {
+        return Err(format!("pnt without attribute: {items:?}"));
     };
+    // A list `[word, "", ""]` with empty legends (boxwhisker's point at
+    // max, stats.out:8) is a point, not a label.
+    let labelled = matches!(attr, Node::Call("", parts)
+        if parts.len() > 1 && !matches!(parts[1], Node::Atom("\"\"")));
+    let (attr, mut legend_text) = attribute(attr)?;
     if let Some(l) = rest.first() {
         legend_text = match l {
             // plotcontour's level, a number (p9.out:19-23).
@@ -700,6 +718,12 @@ fn view_entry<'a>(view: &'a Expr, name: &str) -> Option<&'a Expr> {
         "gl_y_axis_color" => Symbol::GL_Y_AXIS_COLOR,
         "gl_x_axis_name" => Symbol::GL_X_AXIS_NAME,
         "gl_y_axis_name" => Symbol::GL_Y_AXIS_NAME,
+        "gl_ztick" => Symbol::GL_ZTICK,
+        "gl_z_axis_unit" => Symbol::GL_Z_AXIS_UNIT,
+        "gl_z_axis_color" => Symbol::GL_Z_AXIS_COLOR,
+        "gl_z_axis_name" => Symbol::GL_Z_AXIS_NAME,
+        "gl_quaternion" => Symbol::GL_QUATERNION,
+        "gl_texture" => Symbol::GL_TEXTURE,
         _ => return None,
     };
     view.args().iter().find_map(|e| match e.args() {
@@ -1789,7 +1813,10 @@ fn attribute_options() -> Vec<String> {
 /// curves giac's `A + k` rule (`display=red`: 1, 2; `thickness=3`: 131128,
 /// 131129), a list per curve and 56 past it, `legend=["a","b"]`; the
 /// papers, `plotwav` and `plotspectrum` under a colour or `thickness`
-/// (giac honours them there).
+/// (giac honours them there). In 3D (CAS-739, probe
+/// proto/plot/s3d5.cas): each option on plotparam's space curve (giac
+/// drops `display=[red]`'s list there, 56: a departure) and on plotfunc's
+/// surface, word, legend and samples.
 #[test]
 fn attributes() {
     const ONE: &[&[usize]] = &[&[3]];
@@ -1839,8 +1866,30 @@ fn attributes() {
         ("line_paper(0.5,pi/2,x=0..1,y=0..1,thickness=2)", &[]),
     ];
     rows.extend(others.map(|(input, probed)| (input.to_owned(), probed)));
-    let rows: Vec<(&str, &[&[usize]])> = rows.iter().map(|(s, p)| (s.as_str(), *p)).collect();
-    check(&rows);
+    let mut grids = Vec::new();
+    for o in attribute_options() {
+        if o != "display=[red]" {
+            let t = "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,@)";
+            rows.push((t.replace('@', &o), &[&[9]]));
+        }
+        grids.push("plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,@)".replace('@', &o));
+    }
+    let Some(giac) = giac() else {
+        return;
+    };
+    let mut failures: Vec<(&str, Vec<String>)> = rows
+        .iter()
+        .map(|(input, probed)| {
+            let wrong = compare(giac, input, probed, 0).err().into_iter().collect();
+            (input.as_str(), wrong)
+        })
+        .collect();
+    failures.extend(
+        grids
+            .iter()
+            .map(|input| (input.as_str(), surface_row(giac, input, &[(3, 3)]))),
+    );
+    report(failures);
 }
 
 /// T5's small commands (CAS-723; probes proto/plot/t5/p7.cas, c3/p3.cas,
@@ -1882,13 +1931,22 @@ fn small_commands() {
 }
 
 /// `axis(a,b,c,d)` (p3.cas, p5.cas): giac's sequence `gl_x=(a .. b),
-/// gl_y=(c .. d)` against our list of the two equations.
+/// gl_y=(c .. d)` against our list of the two equations; a fifth bound
+/// ignored, six or more `gl_z=(e .. f)` too, the seventh ignored (CAS-739,
+/// s3d4.cas:16-18, stats2.cas:5, t5/c3/p5.cas:24).
 #[test]
 fn axis_bounds() {
     let Some(giac) = giac() else {
         return;
     };
-    let rows = ["axis(-2,4,-1,6)", "axis(0,1.5,-3,3.0)"];
+    let rows = [
+        "axis(-2,4,-1,6)",
+        "axis(0,1.5,-3,3.0)",
+        "axis(-2,4,-1,6,-3)",
+        "axis(-2,4,-1,6,-3,3)",
+        "axis(-2,4,-1,6,-3,3,1)",
+        "axis(-1,1,-1,1,-1,1)",
+    ];
     let failures = rows
         .iter()
         .map(|&input| {
@@ -2043,9 +2101,8 @@ fn colour_values() {
 
 /// Calls left as they are, by their head. Where giac errors too (p4.cas,
 /// p3.cas): `rgb` of a negative channel, `colormap` with a modifier first
-/// or `"discrete"` drawn, `axis` of two bounds. Departure, class 5 (§9):
-/// `axis` with `gl_z`'s bounds (giac answers `gl_z=…`, p5.cas), ours 2D
-/// only.
+/// or `"discrete"` drawn, `axis` of two bounds. (`axis` with `gl_z`'s
+/// bounds, refused before CAS-739, is an [`axis_bounds`] row.)
 #[test]
 fn colour_refusals() {
     let rows = [
@@ -2054,7 +2111,6 @@ fn colour_refusals() {
         ("colormap(reverse,\"viridis\")", Symbol::COLORMAP),
         ("colormap(\"discrete\",display)", Symbol::COLORMAP),
         ("axis(-2,4)", Symbol::AXIS),
-        ("axis(-1,1,-1,1,-1,1)", Symbol::AXIS),
     ];
     let failures = rows
         .iter()
@@ -2075,12 +2131,22 @@ type Drawn = (&'static str, &'static [i64], &'static [&'static str]);
 
 /// Each row's items against its attribute words and legends, ours only.
 fn drawn(rows: &[Drawn]) {
-    let failures = rows
-        .iter()
+    report(drawn_failures(rows));
+}
+
+/// What differs in each row of [`drawn`]: items through [`graphic`], or
+/// surfaces through [`surfaces`] (CAS-739).
+fn drawn_failures(rows: &[Drawn]) -> Vec<(&'static str, Vec<String>)> {
+    rows.iter()
         .map(|&(input, attrs, legends)| {
-            let wrong = match graphic(input) {
+            let items = graphic(input).map(|(_, items)| items).or_else(|e| {
+                surfaces(input)
+                    .map(|s| s.into_iter().map(|(_, item)| item).collect())
+                    .map_err(|_| e)
+            });
+            let wrong = match items {
                 Err(e) => vec![e],
-                Ok((_, items)) => {
+                Ok(items) => {
                     let a: Vec<i64> = items.iter().map(|i| i.attr).collect();
                     let l: Vec<&str> = items.iter().map(|i| i.legend.as_str()).collect();
                     if a == attrs && l == legends {
@@ -2092,8 +2158,7 @@ fn drawn(rows: &[Drawn]) {
             };
             (input, wrong)
         })
-        .collect();
-    report(failures);
+        .collect()
 }
 
 /// Option departures, class 5 (§9, display settings; probes p1.cas,
@@ -4263,10 +4328,18 @@ fn surface_row(giac: &Giac, input: &str, shapes: &[(usize, usize)]) -> Vec<Strin
 /// graphics, words 56 and 57 (s3d.cas:13); without steps giac's 27x27 grid,
 /// whose middle abscissa accumulates to -2.77555756156e-16 (s3d3.cas:1-3);
 /// plot3d's parametric 11x11 at step 0.1 (s3d3.cas:4); `color = red` 1,
-/// `display = filled` 1073741824, `legend = "s"` (s3d3.cas:5-8).
+/// `display = filled` 1073741824, `legend = "s"` (s3d3.cas:5-8). Words
+/// on surfaces (CAS-739, CAS-DOC-63 §13.3): `gl_quaternion`, `gl_texture`,
+/// `gl_ztick` keep 56 (s3d2.cas:6, :8, :9; the texture as giac's
+/// `color([56, "", [gl_texture, file]])`, s3d2.out:8), `thickness = 2`
+/// 65592, `display = red+filled` 1073741825, `color = [red, blue]` 1, 4, a
+/// colour with a texture either side 1 (s3d4.cas:5-9), `gl_quaternion`
+/// with `gl_ztick` 56 (s3d4.cas:13). plot3d with steps, the word only
+/// (giac 27x27, ours 3x3, class 5): `color = red` 1, `display = filled`
+/// 1073741824 (s3d.cas:11-12).
 #[test]
 fn surface_rows() {
-    let rows: [(&str, &[(usize, usize)]); 12] = [
+    let rows: [(&str, &[(usize, usize)]); 21] = [
         ("plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1)", &[(3, 3)]),
         (
             "plotfunc([x*y,x+y],[x=-1..1,y=-1..1],xstep=1,ystep=1)",
@@ -4294,15 +4367,79 @@ fn surface_rows() {
             "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,color=red,legend=\"s\")",
             &[(3, 3)],
         ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_quaternion=[0,0,0,1])",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_texture=\"a.png\")",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_ztick=0.5)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,thickness=2)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,display=red+filled)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc([x*y,x+y],[x=-1..1,y=-1..1],xstep=1,ystep=1,color=[red,blue])",
+            &[(3, 3), (3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,color=red,gl_texture=\"a.png\")",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_texture=\"a.png\",color=red)",
+            &[(3, 3)],
+        ),
+        (
+            "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_quaternion=[0.5,0.5,0.5,0.5],gl_ztick=1)",
+            &[(3, 3)],
+        ),
+    ];
+    let words = [
+        "plot3d(x*y,x=-1..1,y=-1..1,xstep=1,ystep=1,color=red)",
+        "plot3d(x*y,x=-1..1,y=-1..1,xstep=1,ystep=1,display=filled)",
     ];
     let Some(giac) = giac() else {
         return;
     };
-    report(
-        rows.iter()
-            .map(|&(input, shapes)| (input, surface_row(giac, input, shapes)))
-            .collect(),
+    let mut failures: Vec<(&str, Vec<String>)> = rows
+        .iter()
+        .map(|&(input, shapes)| (input, surface_row(giac, input, shapes)))
+        .collect();
+    failures.extend(
+        words
+            .iter()
+            .map(|&input| (input, surface_words(giac, input))),
     );
+    report(failures);
+}
+
+/// The words of giac's surfaces against ours, nothing else (class 5 grids).
+fn surface_words(giac: &Giac, input: &str) -> Vec<String> {
+    let theirs: Vec<i64> = match answer(giac, input) {
+        Ok((theirs, _)) => theirs.iter().map(|p| p.attr).collect(),
+        Err(e) => return vec![e],
+    };
+    match surfaces(input) {
+        Ok(mine) => {
+            let mine: Vec<i64> = mine.iter().map(|(_, m)| m.attr).collect();
+            if mine == theirs {
+                Vec::new()
+            } else {
+                vec![format!("words {mine:?}, giac's {theirs:?}")]
+            }
+        }
+        Err(e) => vec![e],
+    }
 }
 
 /// A surface departure (§9), ours checked only (C0044): the kept ranges
@@ -4384,7 +4521,15 @@ fn surface_departure(d: &SurfaceDeparture) -> Vec<String> {
     if !valid {
         wrong.push(format!("holes {:?}", m.holes));
     }
-    for &(name, value) in d.view {
+    wrong.extend(held(view, d.view));
+    wrong
+}
+
+/// What differs between our view's settings and `entries` (a name, the
+/// value as input), ours holding each as given.
+fn held(view: &Expr, entries: &[(&str, &str)]) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for &(name, value) in entries {
         let expected = ours(value).map_err(|e| e.to_string());
         match (view_entry(view, name), expected) {
             (Some(mine), Ok(v)) if *mine == v => {}
@@ -4485,6 +4630,64 @@ fn surface_departures() {
     );
 }
 
+/// View departures on surfaces (CAS-739, §13.3), class 5, ours checked only
+/// (C0044): `gl_quaternion`, `gl_texture`, `gl_ztick`, `gl_z_axis_unit`,
+/// `gl_z_axis_color`, `gl_z_axis_name` held in our view (s3d2.cas:6, :8,
+/// :9, s3d4.cas:12, :13; giac keeps none), the grid as given.
+#[test]
+fn surface_view_departures() {
+    let product: fn(f64, f64) -> Option<f64> = |x, y| Some(x * y);
+    let square = [-1.0, 1.0, -1.0, 1.0];
+    let rows = [
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_quaternion=[0,0,0,1])",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_quaternion", "[0,0,0,1]")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_texture=\"a.png\")",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_texture", "\"a.png\"")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_ztick=0.5)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_ztick", "0.5")],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_z_axis_unit=2,\
+                    gl_z_axis_color=red,gl_z_axis_name=\"h\")",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[
+                ("gl_z_axis_unit", "2"),
+                ("gl_z_axis_color", "red"),
+                ("gl_z_axis_name", "\"h\""),
+            ],
+        },
+        SurfaceDeparture {
+            input: "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,\
+                    gl_quaternion=[0.5,0.5,0.5,0.5],gl_ztick=1)",
+            ranges: square,
+            counts: (2, 2),
+            f: product,
+            view: &[("gl_quaternion", "[0.5,0.5,0.5,0.5]"), ("gl_ztick", "1")],
+        },
+    ];
+    report(
+        rows.iter()
+            .map(|d| (d.input, surface_departure(d)))
+            .collect(),
+    );
+}
+
 /// Space curves, frames and parametric surfaces (CAS-738, CAS-DOC-63
 /// §13.2, §14.1-14.2) against giac, sample by sample (x, y and z by parts,
 /// C0010; a 3D point three samples, run lengths three a point): plotparam's
@@ -4495,11 +4698,27 @@ fn surface_departures() {
 /// `Oz_3d_unit_vector`, exact 0 and 1 (s3d2.cas:1-4);
 /// plotparam's surfaces at `ustep = vstep = 0.5`, 3x3 (s3d.cas:7), and
 /// without steps 21x21 on the given ranges (stats2.cas:21) and on -6 .. 6
-/// (s3d2.cas:16).
+/// (s3d2.cas:16). Words on space curves (CAS-739, §13.3): `color = red` 1,
+/// `display = blue+line_width_2+dash_line` 4259844, `gl_texture` 56 plain
+/// (s3d4.cas:1, :3, :11); `Ox_3d_unit_vector(color=red,legend="e")` 1, "e"
+/// (s3d4.cas:15).
 #[test]
 fn space_rows() {
-    let curves: [(&str, &[&[usize]]); 6] = [
+    let curves: [(&str, &[&[usize]]); 10] = [
         ("plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5)", &[&[9]]),
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,color=red)",
+            &[&[9]],
+        ),
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,display=blue+line_width_2+dash_line)",
+            &[&[9]],
+        ),
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,gl_texture=\"a.png\")",
+            &[&[9]],
+        ),
+        ("Ox_3d_unit_vector(color=red,legend=\"e\")", &[&[6]]),
         ("plot3d([cos(t),sin(t),t],t=0..1)", &[&[33]]),
         ("frame_3d()", &[&[6], &[6], &[6], &[6], &[6], &[6]]),
         ("Ox_3d_unit_vector()", &[&[6]]),
@@ -4658,5 +4877,67 @@ fn space_departures() {
         }
     };
     failures.push((input, wrong));
+    report(failures);
+}
+
+/// 3D option departures (CAS-739, §13.3), class 5, ours checked only
+/// (C0044; probes s3d4.cas, s3d5.cas): `gl_texture` held in our
+/// view on a space curve (s3d4.cas:11) and `gl_ztick` on a 2D plotfunc
+/// (s3d4.cas:19), giac keeping none; ours keeps a legend where giac drops
+/// it, a space curve's "h" and plotparam's surface's "p" (s3d4.cas:2,
+/// :10); `frame_3d(color=red)` honoured, each word `(a & 0xcfff0000) | 1`
+/// (giac ignores it, s3d4.out:14); plot3d's space curve under `color =
+/// green`, word 2 (giac "Invalid dimension", s3d4.cas:4); `display=[red]`
+/// on a space curve 1 (giac 56, s3d5.cas); `gl_quaternion=[1,2]` and
+/// `gl_texture=3` refused (giac draws, s3d4.cas:20-21).
+#[test]
+fn option_departures_3d() {
+    let mut failures: Vec<(&str, Vec<String>)> = Vec::new();
+    for (input, entries) in [
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,gl_texture=\"a.png\")",
+            &[("gl_texture", "\"a.png\"")],
+        ),
+        (
+            "plotfunc(sin(x),x=0..1,xstep=0.5,gl_ztick=0.5)",
+            &[("gl_ztick", "0.5")],
+        ),
+    ] {
+        let wrong = match graphic(input) {
+            Ok((view, _)) => held(&view, entries),
+            Err(e) => vec![e],
+        };
+        failures.push((input, wrong));
+    }
+    failures.extend(drawn_failures(&[
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,thickness=3,legend=\"h\")",
+            &[131_128],
+            &["h"],
+        ),
+        (
+            "plotparam([u,v,u*v],[u=0..1,v=0..1],ustep=0.5,vstep=0.5,\
+             display=magenta+filled,legend=\"p\")",
+            &[1_073_741_829],
+            &["p"],
+        ),
+        (
+            "frame_3d(color=red)",
+            &[1, 131_073, 1, 131_073, 1, 131_073],
+            &["", "x", "", "y", "", "z"],
+        ),
+        ("plot3d([cos(t),sin(t),t],t=0..1,color=green)", &[2], &[""]),
+        (
+            "plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,display=[red])",
+            &[1],
+            &[""],
+        ),
+    ]));
+    for input in [
+        "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_quaternion=[1,2])",
+        "plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,gl_texture=3)",
+    ] {
+        failures.push((input, left(input)));
+    }
     report(failures);
 }

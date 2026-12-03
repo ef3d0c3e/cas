@@ -1486,6 +1486,26 @@ within 1e-9 of 1, z from -6 to 6); `plotlist([[1,2,3],[2,3,4],[0,0,1]])` refused
 "Invalid dimension"); a break, `plotparam([t,1/t,t],t=-1..1,tstep=0.1)` two runs, no sample with |t| < 0.05,
 each on `[t, 1/t, t]`.
 
+2.7 T7's 3D attributes and view options (CAS-739, CAS-DOC-63 §9 class 5, §13.3), probes s3d.cas, s3d2.cas,
+s3d4.cas, s3d5.cas. The decoder reads giac's texture attribute `color([w,"",[gl_texture,file]])` as word w and
+that legend (s3d2.out:8, s3d4.out:8-9); `view_entry` knows `gl_ztick`, `gl_z_axis_unit`, `gl_z_axis_color`,
+`gl_z_axis_name`, `gl_quaternion`, `gl_texture`. `attributes` adds the 72 options on
+`plotparam([cos(t),sin(t),t],t=0..1,tstep=0.5,…)` (71: `display=[red]` departs, giac 56) and on
+`plotfunc(x*y,[x=-1..1,y=-1..1],xstep=1,ystep=1,…)` through `surface_row` (s3d5.cas: giac's 3D words equal
+its 2D ones but that one). `surface_rows` (23 rows) adds `gl_quaternion`, `gl_texture`, `gl_ztick` (56;
+s3d2.cas:6, :8, :9), s3d4.cas:5-9 (`thickness=2` 65592, `red+filled` 1073741825, `[red,blue]` 1 and 4, a
+colour with a texture either side 1), :13 (56), and plot3d with steps by word only (s3d.cas:11-12, 1 and
+1073741824; grids differ, class 5). `space_rows` (13 rows) adds s3d4.cas:1, :3, :11 (texture 56 plain), :15
+(`Ox_3d_unit_vector(color=red,legend="e")` 1, "e"). `axis_bounds` (6 rows) adds five bounds (fifth ignored),
+six (`gl_z`; stats2.cas:5, t5/c3/p5.cas:24) and seven (s3d4.cas:16-18); `colour_refusals` drops six bounds.
+Departures, class 5, ours only: `surface_view_departures` (5 rows) holds `gl_quaternion`, `gl_texture`,
+`gl_ztick`, `gl_z_axis_*` in our view (s3d2.cas:6, :8, :9, s3d4.cas:12-13; giac keeps none);
+`option_departures_3d` (9 rows) holds `gl_texture` on a space curve (s3d4.cas:11) and `gl_ztick` on a 2D plotfunc
+(:19), keeps legends giac drops (:2 "h", :10 "p", through `drawn` reading surfaces too), honours
+`frame_3d(color=red)` (each word `(a & 0xcfff0000)|1`; giac ignores it, :14), draws plot3d's space curve
+under `color=green` (2; giac "Invalid dimension", :4), keeps `display=[red]` on a space curve (1; giac 56) and
+refuses `gl_quaternion=[1,2]`, `gl_texture=3` (giac draws, :20-21).
+
 `src/format.rs` tests the rewriting on outputs giac gave. Nine sabotages are
 caught.
 
