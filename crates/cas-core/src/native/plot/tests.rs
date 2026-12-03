@@ -4958,7 +4958,7 @@ fn surface_grids() {
     let g = eval(
         &ctx,
         "PlotFunc[Times[x, y], List[Equation[x, Range[-1, 1]], Equation[y, Range[-1, 1]]], \
-         Equation[XStep, 0.5], Equation[YStep, 1]]",
+         Equation[XStep, Power[2, -1]], Equation[YStep, 1]]",
     );
     let rows = grid(&g);
     assert_eq!(shape_of(&rows), (5, vec![3; 5]));
@@ -4991,7 +4991,7 @@ fn surface_grids() {
     let g = eval(
         &ctx,
         "Plot3D[List[u, v, Times[u, v]], Equation[u, Range[0, 1]], Equation[v, Range[0, 1]], \
-         Equation[UStep, 0.5], Equation[VStep, 0.5]]",
+         Equation[UStep, Power[2, -1]], Equation[VStep, Power[2, -1]]]",
     );
     assert_eq!(shape_of(&grid(&g)), (3, vec![3; 3]));
 }
@@ -5095,7 +5095,7 @@ fn surface_refusals() {
     // 1001^2 samples.
     refused(
         &ctx,
-        "PlotFunc[Times[x, y], List[x, y], Equation[XStep, 0.01]]",
+        "PlotFunc[Times[x, y], List[x, y], Equation[XStep, Power[100, -1]]]",
         many,
     );
     // Three surfaces of 121^2 = 14641: 43923 samples per call.
