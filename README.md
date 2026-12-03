@@ -8,7 +8,7 @@ user-facing syntaxes are frontends built on top of it.
 | Crate | Purpose |
 |---|---|
 | `cas-num` | Arbitrary-precision integers, rationals, modular arithmetic, ball arithmetic |
-| `cas-core` | Hash-consed symbolic expressions, symbols and attributes; printing and reading full form; the evaluation loop; the graphic object (`Graphic`) the 2D plot commands answer, sampled on machine balls, and its public reader (`cas_core::graphic`) |
+| `cas-core` | Hash-consed symbolic expressions, symbols and attributes; printing and reading full form; the evaluation loop; the graphic object (`Graphic`) the plot commands answer (2D curves and statistics plots, 3D surfaces and space curves), sampled on machine balls, and its public reader (`cas_core::graphic`) |
 | `cas-lang` | The surface language: lexer, parser, name table, lowering to expressions, the input-form, LaTeX and MathML printers, the session that runs a program statement by statement (shown values, interrupt, definitions) and the analysis queries editors use |
 | `cas-lsp` | The language server over LSP 3.17 (stdio): diagnostics and quick fixes, semantic tokens, completion, signature help, hover, document symbols, definition, references and rename, from cas-lang's analysis; each document's session runs on a worker thread (`cas/run`, `cas/symbols`, `cas/reset`, `cas/interrupt`, `$/cancelRequest`, `workspace/executeCommand` `cas.run`) with each statement's result as an inlay hint; a plot's result carries its graphic as JSON, and `cas/plot` re-samples a kept graphic over a new window |
 

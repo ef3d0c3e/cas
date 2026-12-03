@@ -1423,7 +1423,7 @@ segment. `bar_plots`: stats.cas:16-17, stats2.cas:15, :17 (names, rationals, a t
 `barplot`). `pies`: giac's `camembert` against our `pie` (giac does not register `pie`,
 stats2.out:16) on stats.cas:18-19 and stats2.cas:14, sectors' centre, radius and angles by parts,
 labels' position, quadrant word and text; `pie([1,-2])` refused on both sides. Departure, class 7,
-ours checked: `cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])` answers the data
+ours checked (`cumulated_frequencies_data`): `cumulated_frequencies([1,2,1,1,2,1,2,4,3,3])` answers the data
 `[[1,2/5],[2,7/10],[3,9/10],[4,1]]` where giac draws a plot (stats.out:30). frequencies and classes
 are compared as data in statistics_two.rs (CAS-491), not here.
 
@@ -1526,7 +1526,7 @@ Language/Polynomials/Statistics/Infrastructure, T6 Signal processing.
   G5 turtle graphics and animations (30: a turtle screen of their own; a time axis), G6 geometry (17: its own
   area), the 13 pixel-screen entries and interactive_plotode (R249: a shared screen outside any
   expression; mouse clicks), switch_axes and xyztrange (R257: Xcas's global graphic configuration),
-  erase3d, gnuplot and gl_rotation (2.7 plan, Developer decides 1: the 3D screen, an external program, an
+  erase3d, gnuplot and gl_rotation (R261, confirmed by the developer: the 3D screen, an external program, an
   animation's axis), and the French spellings (R112). Syntax, 103 (operators, keywords, French control words): another syntax, not part of the language
   (CAS-DOC-7). I/O, 82 (files, TI screens and folders, GUI, debugger, sound and images): no I/O in a
   library engine. ML/music/geodesy, 6 (`neural_network`, `train`, its options, `tonnetz`,
