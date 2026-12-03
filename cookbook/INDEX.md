@@ -181,3 +181,4 @@ C0177 | aide_cas lists aliases libgiac does not register (pie): probe each spell
 C0178 | giac statistics plots: histogram, bar_plot, camembert rules from misc.cc | giac,plot,statistics,histogram,oracle,port | 2026-12-03 | 2.7/T2 | T2.c1 fdbb2a84 CAS-734
 C0179 | giac boxwhisker, scatter family, batons, plotcdf rules; departure rows against an equivalent giac call | giac,plot,statistics,boxwhisker,plotcdf,oracle,departure | 2026-12-03 | 2.7/T3 | T3.c1 224cd3eb, T3.c2 7e23d792 CAS-735
 C0180 | Eval fuzz: verify's integer draws make a symbolic degree large; budget symbolic recurrences | fuzz,timeout,verify,budget,orthogonal,expand,corpus | 2026-12-03 | 2.7/T3 | T3.c3 4da2e022 CAS-741
+C0181 | giac regression plots: ranges, legend on point and fit, refusals as departures | giac,plot,statistics,regression,oracle,legend | 2026-12-03 | 2.7/T4 | T4.c1 0de2ba66

@@ -3,3 +3,4 @@
 T1 | done | CAS-DOC-63 extended for statistics plots and 3D, the ledger's out list and the phase's tickets | - | tasks/T1.md | logs/T1.md | R2.7-007,R2.7-001
 T2 | done | histogram, bar_plot and pie over the statistics natives | - | tasks/T2.md | logs/T2.md | R2.7-001
 T3 | done | boxwhisker, scatterplot, polygonplot, polygonscatterplot, batons and plotcdf | - | tasks/T3.md | logs/T3.md | R2.7-001,R2.7-002,R2.7-004
+T4 | done | the six regression plots over 1.7's fits | - | tasks/T4.md | logs/T4.md | R2.7-001,R2.7-004
