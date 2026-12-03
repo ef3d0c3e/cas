@@ -233,14 +233,16 @@ fn point3(coords: &[Node<'_>]) -> Result<[Sample; 3], String> {
 }
 
 /// `hypersurface(group[pnt[[f…], [u, v], [u0, v0], [u1, v1],
-/// group[group[point[x, y, z], …], …]]], equation | undef, vars)`'s ranges
+/// group[group[point[x, y, z], …], …]], equation | undef, vars])`'s ranges
 /// `[u0, v0, u1, v1]` and rows (CAS-DOC-63 §9, s3d.out:2, s3d3.out:4), as
 /// the `surface` primitive of `attr` and `legend`.
 fn hypersurface(inner: &[Node<'_>], attr: i64, legend: String) -> Result<Primitive, String> {
-    let [Node::Call("group", group), _, _] = inner else {
+    // giac prints the equation and variables inside the group:
+    // `hypersurface(group[pnt[…], z-f, [x, y, z]])` (s3d.out:2).
+    let [Node::Call("group", group)] = inner else {
         return Err(format!("hypersurface: {inner:?}"));
     };
-    let [Node::Call("pnt", parts)] = &group[..] else {
+    let [Node::Call("pnt", parts), _, _] = &group[..] else {
         return Err(format!("hypersurface: {group:?}"));
     };
     let [

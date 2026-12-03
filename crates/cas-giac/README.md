@@ -1458,8 +1458,8 @@ column (stats4.cas:5, :25). `regression_plot_legends`, class 5 (3 rows: stats4.c
 =` on the first point and the fit, where giac puts it, giac's `color([56,"L",""])` attribute not decoded.
 
 The same file, 2.7 T5's surfaces (CAS-737, CAS-DOC-63 §13.1, §14.1), probes s3d.cas, s3d2.cas and
-s3d3.cas. The decoder reads `hypersurface(group[pnt[[f…],[u,v],[u0,v0],[u1,v1],group[group[point[x,y,z],…],…]]],
-eq|undef,vars)` (kind `surface`: ranges, rows) and `point[x,y,z]` (kind `point3d`); ours through
+s3d3.cas. The decoder reads `hypersurface(group[pnt[[f…],[u,v],[u0,v0],[u1,v1],group[group[point[x,y,z],…],…]],
+eq|undef,vars])` (giac prints the equation inside the group) (kind `surface`: ranges, rows) and `point[x,y,z]` (kind `point3d`); ours through
 `surfaces` (a graphic or a list of them, one `GraphicSurface` each). `surface_rows` (12 rows):
 s3d.cas:2, :13 (two graphics, 56 and 57), :15, s3d2.cas:12 (`nstep=9`, 4x4), s3d3.cas:1-8 (27x27
 without steps, its middle -2.77555756156e-16; plot3d's parametric 11x11; `color=red` 1,
