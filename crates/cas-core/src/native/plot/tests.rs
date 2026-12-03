@@ -4693,9 +4693,9 @@ fn regression_curves_without_points() {
         &ctx,
         "LogisticRegressionPlot[List[5, 4, 3, 2, 1], 0, 1, Equation[Legend, \"G\"]]",
     );
-    let items = stat_items(&g);
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].2, "G");
+    assert_eq!(heads(&g), [(Symbol::GRAPHIC_CURVE, 56)]);
+    let curve = &graphic(&g).expect("a graphic").items[0];
+    assert_eq!(curve.args()[1].as_str(), Some("G"));
     let p = points_of(&g, 0);
     assert!(close(p[401].0, 8.0), "{:?}", p[401]);
 }

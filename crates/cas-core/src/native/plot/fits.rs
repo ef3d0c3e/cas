@@ -7,8 +7,9 @@
 //!
 //! The fit is our own native's (regression.rs) on the evaluated data:
 //! `LinearRegression`, `ExponentialRegression`, `LogarithmicRegression`,
-//! `PowerRegression`, `PolynomialRegression`, `LogisticRegression`. A call
-//! that stays, or a fit that is not real numbers, refuses the plot with
+//! `PowerRegression`, `PolynomialRegression`, `LogisticRegression`; data
+//! with a decimal reach the native as balls, every one (giac's
+//! contagion). A call that stays, or a fit that is not real numbers, refuses the plot with
 //! giac's "Bad Argument Value" (the native's own warning, logistic's "Data
 //! not suited …", stands beside it).
 //!
@@ -27,6 +28,8 @@
 //! built (§10). View: the extent of the points, the line's two points and
 //! the samples, widened by 5% each side (§15.8).
 
+use cas_num::ball::Ball;
+
 use super::lines::item;
 use super::options::{self, Options};
 use super::series::{series_rows, sort_on};
@@ -35,7 +38,7 @@ use super::{
     Native, Point, Steps, check_interrupt, curve_runs, list, nested, real, refuse, sample, uniform,
 };
 use crate::eval::Eval;
-use crate::expr::Expr;
+use crate::expr::{Expr, View};
 use crate::symbol::Symbol;
 
 /// giac's message for data it cannot fit (misc.cc `function_regression`).
@@ -123,7 +126,33 @@ fn fit_plot(ev: &mut Eval<'_>, e: &Expr, fit: Fit) -> Native {
             _ => return refuse(ev, e, BAD),
         }
     };
-    let found = ev.eval(&Expr::call(fit.native(), args.clone()))?;
+    // Decimal data: the native fits balls only, giac's contagion. Exact
+    // values beside balls leave `Log[2]` beside balls in the fit, never a
+    // real number (CAS-736's `[[1,2],[2,4.1],[3,7.9]]`).
+    let call = if rows
+        .iter()
+        .flatten()
+        .any(|v| matches!(v.view(), View::Ball(_)))
+    {
+        let prec = ev.context().working_precision();
+        let ball = |v: &Expr| {
+            v.to_rational()
+                .map_or_else(|| v.clone(), |q| Expr::from(Ball::from_rational(&q, prec)))
+        };
+        let m = list(
+            rows.iter()
+                .map(|r| list(r.iter().map(ball).collect()))
+                .collect(),
+        );
+        let mut call = vec![m];
+        if fit == Fit::Polynomial {
+            call.extend(args.last().cloned());
+        }
+        call
+    } else {
+        args.clone()
+    };
+    let found = ev.eval(&Expr::call(fit.native(), call))?;
     if found.head().and_then(Expr::as_symbol) != Some(Symbol::LIST) {
         return refuse(ev, e, BAD);
     }
