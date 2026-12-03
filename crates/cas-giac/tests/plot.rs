@@ -324,6 +324,14 @@ fn curve(inner: &[Node<'_>]) -> Result<(&'static str, String, Vec<Sample>), Stri
             },
             _ => Err(format!("curve: {parts:?}")),
         },
+        // The same, as the parser hands it over: a one-element `group[…]`
+        // read as its element (oracle job 144071176096).
+        [Node::Call("pnt", param), _] => match (param.first(), param.last()) {
+            (Some(f), Some(Node::Call("group", points))) if space(points) => {
+                Ok(("curve3d", format!("{f:?}"), points3(points)?))
+            }
+            _ => Err(format!("curve: {param:?}")),
+        },
         _ => Err(format!("curve: {inner:?}")),
     }
 }
