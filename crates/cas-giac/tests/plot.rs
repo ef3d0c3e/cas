@@ -4570,7 +4570,7 @@ fn space_on(input: &str, ts: &[f64], f: fn(f64) -> [f64; 3]) -> Vec<String> {
 /// (giac 402 uniform samples, s3d.cas:17), ours adaptive: one run on the
 /// cylinder from z = -6 to 6. plotlist of 3D points (giac "Invalid
 /// dimension", s3d2.cas:11): ours refused. A break (§14.2): `[t, 1/t, t]`
-/// at `tstep = 0.1`, ours two runs, none sampled near t = 0.
+/// at `tstep = 0.1`, ours broken at t = 0: no run crosses it.
 #[test]
 fn space_departures() {
     let helix: fn(f64) -> [f64; 3] = |t| [t.cos(), t.sin(), t];
@@ -4625,14 +4625,20 @@ fn space_departures() {
         Ok(runs) => {
             let mut wrong = Vec::new();
             let lengths: Vec<usize> = runs.iter().map(Vec::len).collect();
-            if runs.len() != 2 {
-                wrong.push(format!("runs {lengths:?}, expected two"));
+            if runs.len() < 2 {
+                wrong.push(format!("runs {lengths:?}, expected a break at 0"));
             }
+            // The accumulated t near 0 (about -1.4e-16) keeps a finite 1/t:
+            // no run may cross from x < 0 to x > 0.
             for (k, run) in runs.iter().enumerate() {
+                let neg = run.iter().any(|p| p[0].mid < 0.0);
+                let pos = run.iter().any(|p| p[0].mid > 0.0);
+                if neg && pos {
+                    wrong.push(format!("run {k} crosses t = 0"));
+                }
                 for p in run {
                     let x = p[0].mid;
-                    let side = if k == 0 { x <= -0.05 } else { x >= 0.05 };
-                    if !side || !agrees(1.0 / x, p[1]) || !agrees(x, p[2]) {
+                    if !agrees(1.0 / x, p[1]) || !agrees(x, p[2]) {
                         wrong.push(format!("run {k}: sample {p:?}"));
                     }
                 }
