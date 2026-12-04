@@ -165,6 +165,12 @@ describe("graphs-2d", () => {
     });
     expect(axis(styled, "yaxis").title).toEqual({ text: "v" });
     await shoot("graphs-2d");
+    // The pane shows about three rows: shoot the rest of the gallery, three rows a shot.
+    for (let line = 4; line <= LINES; line += 3) {
+      await browser.execute(`document.querySelector('#results li.statement[data-line="${line}"]').scrollIntoView({ block: "start" });`);
+      await shoot(`graphs-2d-${String(line).padStart(2, "0")}`);
+    }
+    await browser.execute(`document.querySelector('#results li.statement[data-line="1"]').scrollIntoView({ block: "start" });`);
 
     // A click on the first figure opens the graph view on line 1.
     await $('#results li.statement[data-line="1"] figure.graphic').click();
