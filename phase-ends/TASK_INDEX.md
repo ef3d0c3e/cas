@@ -167,3 +167,16 @@
 2.7 | T8 | done | statistics and 3D graphics on the wire: new JSON kinds, the view's z and cas/plot's 3D window | - | phase-2.7/tasks/T8.md | phase-2.7/logs/T8.md | -
 2.7 | T9 | done | CI and Fuzz green on the pushed head, the phase's tickets done | - | phase-2.7/tasks/T9.md | phase-2.7/logs/T9.md | -
 2.7 | T10 | done | phase cleanup | - | phase-2.7/tasks/T10.md | phase-2.7/logs/T10.md | -
+2.8 | T1 | done | CAS-DOC-62 extended for graphs, the plotting library settled, the phase's tickets | - | phase-2.8/tasks/T1.md | phase-2.8/logs/T1.md | R2.8-008,R2.8-009,R2.8-010,R2.8-001,R0-005
+2.8 | T2 | done | Plotly.js in the app: graphic types, a first graph view, WebGL proven under xvfb on CI | - | phase-2.8/tasks/T2.md | phase-2.8/logs/T2.md | R2.8-001
+2.8 | T3 | done | 2D lines and marks drawn with axes and legends, inline and in the graph view | - | phase-2.8/tasks/T3.md | phase-2.8/logs/T3.md | R2.8-001
+2.8 | T4 | done | 2D regions: polygons, cells, arcs and the statistics plots | - | phase-2.8/tasks/T4.md | phase-2.8/logs/T4.md | R2.8-003,R2.8-006
+2.8 | T5 | done | pan and zoom re-sample through cas/plot, debounced, stale answers dropped | - | phase-2.8/tasks/T5.md | phase-2.8/logs/T5.md | R2.8-001
+2.8 | T6 | done | 3D: surfaces with holes, space curves, 3D segments and vectors, rotation | - | phase-2.8/tasks/T6.md | phase-2.8/logs/T6.md | R2.8-003
+2.8 | T7 | done | export of the graph view to SVG and PNG | - | phase-2.8/tasks/T7.md | phase-2.8/logs/T7.md | R2.8-004,R2.8-007
+2.8 | T8 | done | `z := 1 +` as one statement with its error, and a ball's radius in cas/run's results (CAS-718, CAS-717) | - | phase-2.8/tasks/T8.md | phase-2.8/logs/T8.md | R2.8-002
+2.8 | T9 | done | app tickets: definition rows, the file name and unsaved mark, the signature tooltip (CAS-714, CAS-715, CAS-716) | - | phase-2.8/tasks/T9.md | phase-2.8/logs/T9.md | R2.8-001,R2.8-002
+2.8 | T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done, the docs matching | - | phase-2.8/tasks/T10.md | phase-2.8/logs/T10.md | -
+2.8 | T11 | review | the developer reviews the app's screenshots | - | phase-2.8/tasks/T11.md | phase-2.8/logs/T11.md | -
+2.8 | T13 | done | Graph range and plotarea fill fixes from the T11 review | - | phase-2.8/tasks/T13.md | phase-2.8/logs/T13.md | R2.8-011,R2.8-012
+2.8 | T12 | done | phase cleanup | - | phase-2.8/tasks/T12.md | phase-2.8/logs/T12.md | -
