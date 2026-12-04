@@ -1,6 +1,7 @@
 //! Numbers and infinities, as the arithmetic natives see them: exact ones,
 //! and balls (CAS-DOC-5 §9.1), which absorb exact ones.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use cas_num::ball::{Ball, ComplexBall};
@@ -100,6 +101,64 @@ fn ball_bits(operands: &[&Num], precision: Precision) -> Option<u64> {
         .or(exact.map(|bits| bits.max(precision.working)))
         .or(around_zero.then_some(precision.working))
         .map(|bits| bits.min(precision.most.max(MIN_BITS)))
+}
+
+/// Bounds on `log2 |b|` from the exponents of its midpoint and radius and an
+/// `f64` of the midpoint's fraction, with no ball arithmetic; `±∞` past an
+/// `f64`'s range (CAS-719). `None` when `b` may be 0 or is nearly as wide as
+/// it is far from 0.
+#[allow(clippy::cast_precision_loss, reason = "an estimate")]
+fn log2_range(b: &Ball) -> Option<(f64, f64)> {
+    let mid = b.mid();
+    if mid.is_zero() || !b.rad().is_finite() {
+        return None;
+    }
+    // `rad < 2^rad.exponent` and `|mid| ≥ 2^(mid.exponent - 1)`: `r` bounds
+    // the radius relative to `|mid|`.
+    let r = if b.rad().is_zero() {
+        0.0
+    } else {
+        let gap = &(b.rad().exponent() - mid.exponent()) + &Integer::ONE;
+        if !gap.is_negative() {
+            return None;
+        }
+        gap.to_i64().map_or(0.0, |g| (g.max(-1100) as f64).exp2())
+    };
+    let Some(e) = mid.exponent().to_i64() else {
+        let far = if mid.exponent().is_negative() {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
+        return Some((far, far));
+    };
+    // `|mid| = f·2^e` with `1/2 ≤ f < 1`.
+    let f = mid.mul_2exp(&-mid.exponent()).abs().to_f64();
+    let log = e as f64 + f.log2();
+    Some((
+        log + (-r).ln_1p() / std::f64::consts::LN_2,
+        log + r.ln_1p() / std::f64::consts::LN_2,
+    ))
+}
+
+/// An upper bound on `log2 |b|`: `-∞` for exactly 0, `+∞` past an `f64`'s
+/// range.
+#[allow(clippy::cast_precision_loss, reason = "an estimate")]
+fn log2_upper(b: &Ball) -> f64 {
+    if let Some((_, hi)) = log2_range(b) {
+        return hi;
+    }
+    if b.is_exact() && b.mid().is_zero() {
+        return f64::NEG_INFINITY;
+    }
+    if !b.rad().is_finite() {
+        return f64::INFINITY;
+    }
+    // Near 0 or wide: `|b| ≤ |mid| + rad < 4·rad + rad < 2^(rad.exponent + 3)`.
+    b.rad()
+        .exponent()
+        .to_i64()
+        .map_or(f64::INFINITY, |e| e as f64 + 3.0)
 }
 
 /// A complex ball rounded to `bits`.
@@ -429,6 +488,62 @@ impl Num {
             Num::Real(q) => Some(q.cmp(&Rational::from(0))),
             Num::Ball(b) => b.sign(),
             Num::Complex(_) | Num::ComplexBall(_) => None,
+        }
+    }
+
+    /// log2 of a bound on the binary exponent of `self^exponent`, to refuse
+    /// ball powers too large to compute (CAS-719): `|log2 |x^y||` is at most
+    /// `|y·ln x| / ln 2 ≤ |y|·(|log2 |x|| + |arg x| / ln 2)`, bounded from
+    /// the parts' exponents with no ball logarithm. `-∞` for a zero exponent,
+    /// `+∞` or NaN past an `f64`'s range, which mean too large; `None` when
+    /// `self` may be 0, whose powers have no such bound.
+    pub(super) fn power_size_log2(&self, exponent: &Num) -> Option<f64> {
+        use std::f64::consts::{LN_2, PI};
+        let (re, im) = self.parts();
+        let (lo, hi, arg) = match &im {
+            None => {
+                let (lo, hi) = log2_range(&re)?;
+                (lo, hi, if re.mid().is_negative() { PI } else { 0.0 })
+            }
+            Some(im) => {
+                // `max(|re|, |im|) ≤ |x| ≤ 2·max(|re|, |im|)`.
+                let (re_range, im_range) = (log2_range(&re), log2_range(im));
+                if re_range.is_none() && im_range.is_none() {
+                    return None;
+                }
+                let low = |r: Option<(f64, f64)>| r.map_or(f64::NEG_INFINITY, |r| r.0);
+                let hi = log2_upper(&re).max(log2_upper(im)) + 1.0;
+                // `|arg x| ≤ |im| / re` for `re > 0`.
+                let arg = match re_range {
+                    Some((re_lo, _)) if !re.mid().is_negative() => {
+                        PI.min((log2_upper(im) - re_lo).exp2())
+                    }
+                    _ => PI,
+                };
+                (low(re_range).max(low(im_range)), hi, arg)
+            }
+        };
+        let (y_re, y_im) = exponent.parts();
+        let y = match &y_im {
+            None => log2_upper(&y_re),
+            Some(y_im) => log2_upper(&y_re).max(log2_upper(y_im)) + 1.0,
+        };
+        if y == f64::NEG_INFINITY {
+            return Some(y);
+        }
+        Some(y + (lo.abs().max(hi.abs()) + arg / LN_2).log2())
+    }
+
+    /// The real and imaginary parts as balls, exact ones at 64 bits; no
+    /// imaginary part for a real value.
+    fn parts(&self) -> (Cow<'_, Ball>, Option<Cow<'_, Ball>>) {
+        const BITS: u64 = 64;
+        let exact = |q: &Rational| Cow::Owned(Ball::from_rational(q, BITS));
+        match self {
+            Num::Real(q) => (exact(q), None),
+            Num::Complex(z) => (exact(z.re()), Some(exact(z.im()))),
+            Num::Ball(b) => (Cow::Borrowed(&**b), None),
+            Num::ComplexBall(z) => (Cow::Borrowed(z.re()), Some(Cow::Borrowed(z.im()))),
         }
     }
 

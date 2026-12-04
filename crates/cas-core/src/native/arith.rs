@@ -870,8 +870,12 @@ pub(super) fn abs(ev: &mut Eval<'_>, e: &Expr) -> Native {
 }
 
 /// `base^exponent` for two numbers, or `None` to leave it, as when it would
-/// have more than `max_bits` bits by estimate (`Limits::number_bits`). In
-/// the Real domain, an odd root of a negative is the real root (O7).
+/// have more than `max_bits` bits by estimate (`Limits::number_bits`). A
+/// ball power is left when its binary exponent may pass `max_bits`, by the
+/// bound `|y|·(|log2 |x|| + |arg x| / ln 2)` of [`Num::power_size_log2`]:
+/// computing it would take about that many bits, as `1E9^1E9` and
+/// `2E1150^5^5^5` did (CAS-719). In the Real domain, an odd root of a
+/// negative is the real root (O7).
 fn number_power(
     base: &Num,
     exponent: &Num,
@@ -880,6 +884,15 @@ fn number_power(
     working: Precision,
 ) -> Option<Expr> {
     if base.is_ball() || exponent.is_ball() {
+        #[allow(clippy::cast_precision_loss, reason = "an estimate")]
+        let most = (max_bits as f64).log2();
+        // NaN, past an `f64`, is too large.
+        if base
+            .power_size_log2(exponent)
+            .is_some_and(|size| size.is_nan() || size > most)
+        {
+            return None;
+        }
         return Some(match base.ball_power(exponent, real_domain, working) {
             Some(power) => power.to_expr(),
             // `0.0` to a power that is not positive, as `1/0` and `0^0`.
