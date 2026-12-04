@@ -28,7 +28,11 @@ on 2026-11-30 at the plan, 2.52.6-0ubuntu0.24.04.2 on CI from T3 on (CI 46452796
   one has no GL visual WebKit can use). No `WEBKIT_*` or `LIBGL_*` variables (levers 2-4) are set.
 - The step "GL renderer under xvfb" (`xvfb-run -a -s "-screen 0 1280x1024x24" glxinfo -B`, apt `mesa-utils`) logs the
   Mesa renderer before wdio.
-- Scenario graph-webgl logs `webgl renderer: <string> colours: <n>` (WebKitGTK may mask the renderer string).
+- Scenario graph-webgl logs `webgl renderer: <string> colours: <n>`. WebKitGTK masks the string ("Apple GPU"); the
+  real renderer is glxinfo's line: `llvmpipe (LLVM 20.1.2, 256 bits)`, Mesa 25.2.8 (CI 47306434197, 126 colours).
+- CSP (tauri.conf.json): `img-src ... blob:` for Plotly's PNG export; `connect-src 'self' ipc: http://ipc.localhost` for
+  Tauri's IPC fetch (without it IPC falls back to postMessage after a violation, C0188). No `unsafe-eval`: the
+  gl3d bundle's one `new Function` is an unreachable globalThis fallback. WebGL notes: C0189.
 
 ## The sidecar
 tauri-build fails any cargo command in app/src-tauri when `bundle.externalBin` is missing, so the job first copies

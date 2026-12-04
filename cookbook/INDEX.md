@@ -188,3 +188,5 @@ C0184 | giac's printed space curve: the oracle parser puts the trailing undef in
 C0185 | giac's attribute word on 3D items: as 2D except list colours on curves, legends, texture | giac,plot,attribute,oracle,3d,probe | 2026-12-03 | 2.7/T7 | T7.c2 07b4a713 CAS-739
 C0186 | Plot samples: cap the N fallback's precision per sample (huge windows ran Ziv to its cap) | plot,fuzz,timeout,precision,ziv,sampler | 2026-12-03 | 2.7/T7 | T7.c3 e7dcd672 CAS-743
 C0187 | Non-finite numbers in fuzzed JSON requests arrive as null: refuse 'not finite a < b' | fuzz,lsp,serde,json,nan,window | 2026-12-03 | 2.7/T8 | T8.c2 73da0658
+C0188 | Tauri 2 CSP: allow ipc: in connect-src or IPC silently falls back to postMessage | tauri,csp,ipc,app | 2026-12-04 | 2.8/T2 | CAS-744 a0b3ae4c
+C0189 | WebGL in WebKitGTK under xvfb on CI: 24-bit screen suffices; renderer string masked | webgl,webkit,xvfb,tauri,ci,plotly,e2e | 2026-12-04 | 2.8/T2 | CAS-744 2db71fe8
