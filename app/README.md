@@ -13,7 +13,8 @@ app/
   index.html
   src/types.ts                      cas-lsp's wire shapes (CAS-DOC-61 §17)
   src/transport.ts                  IpcTransport: the editor client's Transport over Tauri's IPC
-  src/files.ts                      Open and Save: fileUri, openDocument, saveDocument (the only other IPC caller)
+  src/files.ts                      Open and Save: fileUri, openDocument, saveDocument; graph export: imageBytes,
+                                    exportImage (pick_path svg|png, write_bytes) (the only other IPC caller)
   src/cas.ts                        the methods-version check and the cas/* requests
   src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport;
                                     setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select,
@@ -44,7 +45,9 @@ app/
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
                                     window.casGraphs {figures, requests, csp, webgl, prove(), relayout()} (§15, §18);
                                     the graph view re-clips line traces on plotly_relayout and re-samples a 2D zoom
-                                    or pan through cas/plot (§16), redrawn with Plotly.react at the user's ranges
+                                    or pan through cas/plot (§16), redrawn with Plotly.react at the user's ranges;
+                                    #export-svg/#export-png export the view (§17; 3D: PNG only, SVG disabled),
+                                    #graph[data-export] = `<svg|png|cancelled|failed> <n>` once an export ends
   src/resample.ts                   the re-sample controller, no Plotly (§16): 300 ms debounce, sequence counter,
                                     latest-and-same-run-only apply, pending/fresh/stale/stopped/error, nothing while
                                     a run is pending or for 3D; requests recorded {seq, ids, window, outcome}
@@ -78,7 +81,10 @@ app/
                                     surface.e2e.ts (scenario 18) checks e2e/surface.cas's inline PNGs, pole and
                                     hole cuts, space-curve runs, frame_3d's cones and the quaternion camera, turns
                                     the graph view through casGraphs.relayout() and reads casGraphs.camera() back
-                                    with no cas/plot (surface-inline.png, surface.png, surface-frame.png)
+                                    with no cas/plot (surface-inline.png, surface.png, surface-frame.png);
+                                    export.e2e.ts (scenario 19) exports a 2D view to SVG (`<svg`, scatterlayer) and
+                                    PNG (signature, IHDR = the view's size) and a 3D view to PNG with #export-svg
+                                    disabled, reading the files back from CAS_APP_PICK_SVG/PNG (export.png)
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()
@@ -87,7 +93,7 @@ app/
   src-tauri/icons/icon.png          32x32 placeholder
   src-tauri/src/main.rs             builder, state, the Exit hook
   src-tauri/src/server.rs           finding cas-lsp, spawning it, framing, server_start and server_send
-  src-tauri/src/files.rs            read_text, write_text, pick_path (tauri-plugin-dialog from Rust)
+  src-tauri/src/files.rs            read_text, write_text, write_bytes, pick_path (tauri-plugin-dialog from Rust)
   src-tauri/binaries/, gen/, target/    written by CI and the build (gitignored)
 ```
 
@@ -108,10 +114,15 @@ root jobs and the local gate need no GUI libraries.
   beside the app's executable (the sidecar).
 - `read_text(path) -> string` and `write_text(path, text)`: `std::fs`, so no
   tauri-plugin-fs scopes; an error is the Err string, shown in `#status`.
-- `pick_path(kind: "open" | "save") -> string | null`: async, so the native
-  dialog blocks a worker, not the main thread. `CAS_APP_PICK_PATH`, when set and
-  not empty, is the answer (`pick_override`; the e2e job sets it). Otherwise
-  tauri-plugin-dialog =2.8.4 (filter "CAS" ["cas"]), called from Rust only, so the
+- `write_bytes(path, bytes: number[])`: graph export (CAS-DOC-62 §17); serde reads
+  the number array into `Vec<u8>`, so no base64 and no tauri-plugin-fs.
+- `pick_path(kind: "open" | "save" | "svg" | "png", name?) -> string | null`: async, so the native
+  dialog blocks a worker, not the main thread. The kind's test variable, when set and
+  not empty, is the answer (`pick_env`, `pick_override`; the e2e job sets them):
+  `CAS_APP_PICK_PATH` for open and save, `CAS_APP_PICK_SVG` and `CAS_APP_PICK_PNG`
+  for export. Otherwise tauri-plugin-dialog =2.8.4 with the kind's `filter` ("CAS"
+  ["cas"], "SVG image" ["svg"], "PNG image" ["png"]; export suggests
+  `graph-line<N>.<ext>`), called from Rust only, so the
   capability grants no dialog permission and there is no npm
   @tauri-apps/plugin-dialog. It is built with `default-features = false,
   features = ["xdg-portal"]`: the default gtk3 backend needs rfd's gtk-sys 0.18,
@@ -125,11 +136,12 @@ root jobs and the local gate need no GUI libraries.
 
 ## Tests
 
-1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path`, the write and escape helpers
-   and `pick_override`.
+1. Rust units (`cargo test --locked` in src-tauri/): the framing, `server_path`, the write and escape helpers,
+   `pick_override`, `pick_env` and `filter` per kind, and a `write_bytes` round trip.
 2. vitest (`npx vitest run`, jsdom): transport, cas, semantic (decodeTokens), files (a cancelled pick
    does nothing, Save writes the editor's text, an untitled Save picks then switches URI, fileUri with spaces
-   and `#`) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
+   and `#`, imageBytes for SVG and PNG data URLs, exportImage's pick_path kind and name, its write_bytes
+   bytes as a plain array, a cancelled export writing nothing) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
    to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
    as absent, a too-wide `.math` re-rendered as inline KaTeX only when it has latex) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
    an edit during the request, a null answer, no definitions) and resample (fake clock and cas/plot: the

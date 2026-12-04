@@ -22,6 +22,9 @@ on 2026-11-30 at the plan, 2.52.6-0ubuntu0.24.04.2 on CI from T3 on (CI 46452796
 - `CAS_LSP_PATH`: the cas-lsp binary the app starts; unset or empty means `cas-lsp` beside the app's executable
   (the sidecar copy). CI sets it to `$GITHUB_WORKSPACE/target/debug/cas-lsp`.
 - `CAS_APP_PICK_PATH`: the path the Open/Save picker returns in tests instead of the native dialog (T5).
+- `CAS_APP_PICK_SVG`, `CAS_APP_PICK_PNG`: the paths the graph view's Export SVG / Export PNG picker returns in
+  tests (2.8 T7, CAS-DOC-62 §17); CI sets `$RUNNER_TEMP/cas-app/graph.svg` and `graph.png`. Export writes through
+  the Rust command `write_bytes`; the file name the dialog suggests is `graph-line<N>.<ext>`; 3D exports PNG only.
 
 ## GL environment (graphs, CAS-DOC-62 §18)
 - Lever 1 in use: the wdio step runs `xvfb-run -a -s "-screen 0 1280x1024x24"` (a 24-bit screen; the default 8-bit
