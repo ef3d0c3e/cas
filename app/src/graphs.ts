@@ -17,7 +17,7 @@ export interface CasGraphs {
   /** What was handed to Plotly, keyed `inline:<line>` and `view`. */
   figures: Record<string, { data: unknown; layout: unknown }>;
   requests: { seq: number; ids: number[]; window: unknown; outcome: string }[];
-  /** The `violatedDirective` of every `securitypolicyviolation`. */
+  /** `<violatedDirective> <blockedURI>` of every `securitypolicyviolation`. */
   csp: string[];
   webgl: { renderer: string | null; colours: number | null };
   /** Fills `webgl` from the graph view's scene; rejects when it has no live WebGL context. */
@@ -71,7 +71,7 @@ export function createGraphs(panes: HTMLElement): Graphs {
   };
   window.casGraphs = seam;
   document.addEventListener("securitypolicyviolation", (event) => {
-    seam.csp.push(event.violatedDirective);
+    seam.csp.push(`${event.violatedDirective} ${event.blockedURI}`);
   });
 
   // The graph view.
