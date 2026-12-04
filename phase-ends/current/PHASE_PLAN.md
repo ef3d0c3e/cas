@@ -108,3 +108,4 @@ Approved: 2026-12-04   Planner: claude-opus-5-5/xhigh   Plan-hash: e32e2c993b3b4
 - 2026-12-04 router: T9 next -> done
 - 2026-12-04 router: T10 next -> done
 - 2026-12-04 planner: added T13 — Graph range and plotarea fill fixes from the T11 review
+- 2026-12-04 router: T11: remarks a and b are fixed in 2.8 by T13 under a new Desktop app ticket; c, d, e, f and h become Desktop app tickets for 2.9 and g a backlog ticket, filed by T13. T13 runs before T12, the cleanup.
