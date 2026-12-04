@@ -419,6 +419,36 @@ fn three_by_three_balls() {
     );
 }
 
+/// CAS-752 (fuzz `decompositions_three`, `pC2hBABu9wAF`): the plane `x₂ =
+/// x₃` is invariant and holds all ones but not `λ = −5`'s `(0, 1/2, 1)`;
+/// inverse iteration from all ones gave a wide eigenvector and a `Q` with a
+/// column `Indeterminate`. `T` upper triangular, `Qᴴ Q − I` and `Q T Qᴴ −
+/// A` balls holding 0.
+#[test]
+fn schur_of_balls_with_invariant_plane() {
+    let ctx = Context::new();
+    let a = eval(
+        &ctx,
+        &read("N[List[List[-4, 2, -1], List[-5, -5, 0], List[-5, 0, -5]], 30]"),
+    );
+    let found = eval(&ctx, &Expr::call(Symbol::SCHUR_DECOMPOSITION, [a.clone()]));
+    let [q, t] = found.args() else {
+        panic!("{a:?}: {found:?}");
+    };
+    for (i, row) in t.args().iter().enumerate() {
+        for x in &row.args()[..i] {
+            assert_eq!(*x, Expr::from(0), "{a:?}: T = {t:?}");
+        }
+    }
+    let ident = Expr::call(Symbol::IDENTITY_MATRIX, [Expr::from(3)]);
+    assert!(
+        holds_zero(&ctx, &(dot(&adjoint(q), q) - ident)),
+        "{a:?}: Q = {q:?}"
+    );
+    let back = dot(&dot(q, t), &adjoint(q)) - a.clone();
+    assert!(holds_zero(&ctx, &back), "{a:?}: {found:?}");
+}
+
 /// `det(λ I − A)` by the characteristic polynomial's coefficients, unevaluated.
 fn characteristic_at(ctx: &Context, a: &Expr, lambda: &Expr) -> Expr {
     let c = eval(

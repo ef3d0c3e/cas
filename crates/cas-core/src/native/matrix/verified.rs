@@ -4,6 +4,8 @@
 //! For a matrix of balls `A` and an approximate eigenvalue `λ̃`:
 //!
 //! 1. An approximate eigenvector `x̃` by inverse iteration on the midpoints,
+//!    from the largest column of the shifted inverse (CAS-752: not all
+//!    ones, which may lie in an invariant subspace without `x`),
 //!    then Newton's method on `F(x, λ) = A x − λ x` with `x`'s largest
 //!    component fixed at 1, `k` its index, all in midpoint arithmetic.
 //! 2. The unknowns `y`: `x_j` for `j ≠ k`, and `λ` in place `k`. Exactly,
@@ -252,7 +254,25 @@ fn attempt(
     ));
     // Column `n` replaced: none, `A − (λ̃ + ν) I`.
     let shifted = arith.jacobian(&mids, &lambda.add(&nudge, prec), &[], n);
-    let mut x = vec![one(); n];
+    // The start: the column of `(A − (λ̃ + ν) I)⁻¹` with the largest entry
+    // (CAS-752). That inverse is about `x yᴴ / (λ − λ̃ − ν)`, `y` the left
+    // eigenvector, so the column `j` of the largest `|y_j|` lies along `x`;
+    // a fixed start may miss it: all ones lies in the plane `x₂ = x₃` that
+    // `[[-4, 2, -1], [-5, -5, 0], [-5, 0, -5]]` keeps, without `λ = −5`'s
+    // `(0, 1/2, 1)`.
+    let inverse = arith
+        .inverse(&shifted)
+        .ok_or("inverse iteration: singular")?;
+    let largest = |j: usize| {
+        inverse
+            .iter()
+            .map(|row| size(&row[j]))
+            .fold(Float::ZERO, Float::max)
+    };
+    let start = (0..n)
+        .max_by(|&i, &j| largest(i).cmp(&largest(j)))
+        .ok_or("empty matrix")?;
+    let mut x: Vec<ComplexBall> = inverse.iter().map(|row| row[start].clone()).collect();
     for _ in 0..3 {
         x = arith
             .solve(&shifted, &x)
