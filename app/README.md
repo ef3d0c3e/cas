@@ -42,8 +42,12 @@ app/
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
-                                    window.casGraphs {figures, requests, csp, webgl, prove()} (§15, §18); the graph
-                                    view re-clips line traces on plotly_relayout
+                                    window.casGraphs {figures, requests, csp, webgl, prove(), relayout()} (§15, §18);
+                                    the graph view re-clips line traces on plotly_relayout and re-samples a 2D zoom
+                                    or pan through cas/plot (§16), redrawn with Plotly.react at the user's ranges
+  src/resample.ts                   the re-sample controller, no Plotly (§16): 300 ms debounce, sequence counter,
+                                    latest-and-same-run-only apply, pending/fresh/stale/stopped/error, nothing while
+                                    a run is pending or for 3D; requests recorded {seq, ids, window, outcome}
   src/plotly.d.ts                   our types for the Plotly calls we make (no @types/plotly.js)
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
                                     #editor, #results above #symbols in #side, and #graph while open
@@ -54,6 +58,7 @@ app/
                                     mathBoxes, openFixture, openText, cursorLine, runAndWait
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
   e2e/graphs2d.cas                  the 2D graphics gallery (scenario 15): one plot command or mark per line
+  e2e/resample.cas                  scenario 17: plotfunc(1/x, x = -2 .. 2) and a plotparam arc
   e2e/regions.cas                   the regions and statistics gallery (scenario 16): plotarea, plotinequation,
                                     plotimplicit, plotcontour, plotdensity, histogram, bar_plot, pie, boxwhisker,
                                     scatterplot, linear_regression_plot, one per line
@@ -63,7 +68,11 @@ app/
                                     labels and axes, then a click opens the graph view; regions.e2e.ts (scenario
                                     16) checks e2e/regions.cas's fills and opacities, cell traces (decided, undecided
                                     at 0.4), pie sectors and labels, axesMode 2/3/4, shoots e2e/out/regions*.png and
-                                    the graph view of the inequation (graph-view-regions.png)
+                                    the graph view of the inequation (graph-view-regions.png); resample.e2e.ts
+                                    (scenario 17) zooms the graph view through casGraphs.relayout(), waits on
+                                    #graph[data-state="fresh"][data-seq], checks the one cas/plot per window, the
+                                    denser samples inside it, the pole gap, the debounce, a plotparam pan (data
+                                    unchanged) and that Reset closes the view (resample-before.png, resample.png)
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()
@@ -117,7 +126,9 @@ root jobs and the local gate need no GUI libraries.
    and `#`) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
    to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
    as absent, a too-wide `.math` re-rendered as inline KaTeX only when it has latex) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
-   an edit during the request, a null answer, no definitions). Every IPC call is mocked
+   an edit during the request, a null answer, no definitions) and resample (fake clock and cas/plot: the
+   debounce, out-of-order answers dropped, -32801 stale until the next run, -32800 stopped, -32602's message,
+   nothing while a run is pending, nothing for 3D, an old version's answer dropped); cas includes cas/plot's params. Every IPC call is mocked
    with `mockIPC`. mockIPC passes the invoke args through unchanged, so
    `server_start`'s payload carries the Channel object, and the tests deliver
    server messages by calling its `onmessage`. The transport needs no

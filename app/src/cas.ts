@@ -1,7 +1,15 @@
 // cas-lsp's own methods (CAS-DOC-61 §17-18) over the client's public request
 // and notification, and the methods-version check made at startup (CAS-DOC-62 §4).
 
-import type { InitializeResult, RunParams, RunResult, SymbolsResult } from "./types";
+import type {
+  InitializeResult,
+  PlotParams,
+  PlotResult,
+  PlotWindow,
+  RunParams,
+  RunResult,
+  SymbolsResult,
+} from "./types";
 
 /** The two public calls of the editor's LSP client that cas.ts uses. */
 export interface CasClient {
@@ -40,6 +48,17 @@ export function interrupt(client: CasClient, uri: string): void {
 
 export function reset(client: CasClient, uri: string): Promise<null> {
   return client.request<{ textDocument: { uri: string } }, null>("cas/reset", document(uri));
+}
+
+/** Re-samples the kept graphics `ids` of run `version` to `window` (CAS-DOC-61 §24, CAS-DOC-62 §16). */
+export function plot(
+  client: CasClient,
+  uri: string,
+  version: number,
+  ids: number[],
+  window: PlotWindow,
+): Promise<PlotResult> {
+  return client.request<PlotParams, PlotResult>("cas/plot", { ...document(uri), version, ids, window });
 }
 
 export function symbols(client: CasClient, uri: string): Promise<SymbolsResult | null> {

@@ -1,0 +1,2 @@
+plotfunc(1/x, x = -2 .. 2)
+plotparam([cos(t), sin(t)], t = 0 .. pi)

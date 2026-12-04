@@ -7,7 +7,7 @@
 // switch it to a file.
 
 import "./style.css";
-import { checkCapabilities, casVersion, interrupt, reset, run, symbols } from "./cas";
+import { checkCapabilities, casVersion, interrupt, plot, reset, run, symbols } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
 import { openDocument, saveDocument } from "./files";
 import { createGraphs } from "./graphs";
@@ -63,7 +63,11 @@ side.append(results, symbolsPane);
 const panes = element("main", { id: "panes" });
 panes.append(editorPane, side);
 document.body.append(toolbar, exited, panes);
-const graphs = createGraphs(panes);
+const graphs = createGraphs(panes, {
+  plot: (version, ids, window) =>
+    editor == null ? Promise.reject(new Error("no document")) : plot(client, editor.uri(), version, ids, window),
+  plotting: () => updateButtons(),
+});
 const shown = createResults(
   results,
   {
@@ -79,7 +83,8 @@ const symbolsView = createSymbols(symbolsPane, {
 
 function updateButtons(): void {
   runButton.disabled = !usable || pending;
-  stopButton.disabled = !usable || !pending;
+  // Stop also interrupts an out cas/plot (CAS-DOC-62 §16).
+  stopButton.disabled = !usable || !(pending || graphs.plotting());
   resetButton.disabled = !usable || pending;
 }
 
@@ -149,6 +154,7 @@ async function runDocument(): Promise<void> {
   if (editor == null || pending) return;
   editor.flush();
   pending = true;
+  graphs.runPending(true);
   updateButtons();
   shown.busy(true);
   const before = status.textContent;
@@ -162,6 +168,7 @@ async function runDocument(): Promise<void> {
     shown.failed(error instanceof Error ? error.message : String(error));
   } finally {
     pending = false;
+    graphs.runPending(false);
     shown.busy(false);
     if (status.textContent === "Running…") status.textContent = before;
     updateButtons();
@@ -178,9 +185,13 @@ async function showSymbols(uri: string): Promise<void> {
   }
 }
 
-/** cas/interrupt: the pending cas/run answers with `stopped: "interrupted"` (§4). */
+/**
+ * cas/interrupt: the pending cas/run answers with `stopped: "interrupted"` (§4),
+ * an out cas/plot with -32800 (§16).
+ */
 function stopRun(): void {
-  if (editor == null || !pending) return;
+  if (editor == null || !(pending || graphs.plotting())) return;
+  graphs.stop();
   interrupt(client, editor.uri());
 }
 

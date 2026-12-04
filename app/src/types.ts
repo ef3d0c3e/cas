@@ -22,6 +22,26 @@ export interface RunParams {
   range?: Range | null;
 }
 
+/** cas/plot's window (CAS-DOC-61 §24): `x` required with a < b, `y` optional; the app sends no `z`. */
+export interface PlotWindow {
+  x: Pair;
+  y?: Pair;
+}
+
+/** cas/plot params: the shown run's version and the statement's kept ids (1 .. 64). */
+export interface PlotParams {
+  textDocument: TextDocumentIdentifier;
+  version: number;
+  ids: number[];
+  window: PlotWindow;
+}
+
+/** cas/plot's answer: per id a graphic re-sampled to the window, or `{id, error}`. */
+export interface PlotResult {
+  version: number;
+  graphics: Graphic[];
+}
+
 export interface RunResult {
   version: number | null;
   stopped: "interrupted" | null;

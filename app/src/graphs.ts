@@ -4,11 +4,13 @@
 // is imported on the first graphic, so a document without graphics never loads it.
 // Inline 2D is a live static plot; inline 3D is drawn off-screen, taken as a PNG
 // and purged, one at a time, so at most one transient WebGL context exists
-// besides the graph view's.
+// besides the graph view's. A zoom or pan of a 2D view re-samples its statement
+// through cas/plot (§16, resample.ts).
 
 import type { PlotlyStatic } from "plotly.js-gl3d-dist-min";
 import { clipLines, type Figure, figure } from "./figure";
-import type { Graphic, RunResult, ShownResult } from "./types";
+import { createResampler, type ResampleState, type Target } from "./resample";
+import type { Graphic, Pair, PlotResult, PlotWindow, RunResult, ShownResult } from "./types";
 
 const INLINE_HEIGHT = 220;
 
@@ -22,6 +24,8 @@ export interface CasGraphs {
   webgl: { renderer: string | null; colours: number | null };
   /** Fills `webgl` from the graph view's scene; rejects when it has no live WebGL context. */
   prove(): Promise<void>;
+  /** `Plotly.relayout` of the graph view (WebDriver cannot reach Plotly): a zoom without the mouse. */
+  relayout(update: Record<string, unknown>): Promise<void>;
 }
 
 declare global {
@@ -49,7 +53,18 @@ function loadPlotly(): Promise<PlotlyStatic> {
 interface Entry {
   line: number;
   input: string;
+  /** What the view draws: the run's graphics, re-sampled ones replaced by id (§16). */
   graphics: Graphic[];
+  /** The run's own graphics. */
+  run: Graphic[];
+}
+
+/** What the graph view needs from main.ts. */
+export interface GraphsDeps {
+  /** cas/plot for the shown document. */
+  plot(version: number, ids: number[], window: PlotWindow): Promise<PlotResult>;
+  /** A cas/plot went out (true) or the last one answered (false): Stop follows. */
+  plotting(out: boolean): void;
 }
 
 export interface Graphs {
@@ -59,15 +74,47 @@ export interface Graphs {
   inline(line: number, result: ShownResult): HTMLElement;
   /** After Reset: purges everything and closes the view. */
   clear(): void;
+  /** A run is pending (true) or answered: no cas/plot meanwhile (§16 Runs). */
+  runPending(on: boolean): void;
+  /** A cas/plot is out. */
+  plotting(): boolean;
+  /** Stop while a cas/plot is out: nothing more is sent; main.ts sends cas/interrupt. */
+  stop(): void;
 }
 
-export function createGraphs(panes: HTMLElement): Graphs {
+/** The ids cas/plot may re-sample: the non-null ids, at most 64. */
+function keptIds(graphics: Graphic[]): number[] {
+  return graphics.flatMap((g) => (!("error" in g) && g.id != null ? [g.id] : [])).slice(0, 64);
+}
+
+function sameRanges(a: { x: Pair; y?: Pair }, b: { x: Pair; y?: Pair }): boolean {
+  const close = (p: number, q: number): boolean => Math.abs(p - q) <= 1e-9 * Math.max(1, Math.abs(p), Math.abs(q));
+  const pair = (p: Pair | undefined, q: Pair | undefined): boolean =>
+    p == null || q == null ? p === q : close(p[0], q[0]) && close(p[1], q[1]);
+  return pair(a.x, b.x) && pair(a.y, b.y);
+}
+
+/** The 2D view's current axis ranges, or null before the first draw. */
+function viewRanges(gd: HTMLElement): { x: Pair; y: Pair } | null {
+  const full = (gd as unknown as { _fullLayout?: { xaxis?: { range?: number[] }; yaxis?: { range?: number[] } } })
+    ._fullLayout;
+  const xr = full?.xaxis?.range;
+  const yr = full?.yaxis?.range;
+  if (xr == null || yr == null) return null;
+  return { x: [Number(xr[0]), Number(xr[1])], y: [Number(yr[0]), Number(yr[1])] };
+}
+
+export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
   const seam: CasGraphs = {
     figures: {},
     requests: [],
     csp: [],
     webgl: { renderer: null, colours: null },
     prove,
+    async relayout(update) {
+      const p = await loadPlotly();
+      await p.relayout(plot, update);
+    },
   };
   window.casGraphs = seam;
   document.addEventListener("securitypolicyviolation", (event) => {
@@ -98,6 +145,20 @@ export function createGraphs(panes: HTMLElement): Graphs {
   let current: number | null = null;
   /** Bumped by every view draw: a slower earlier draw does not mark a later one drawn. */
   let drawSeq = 0;
+  /** The view's figure as last handed to Plotly (2D: re-clipped and re-sampled in place). */
+  let viewFig: Figure | null = null;
+  /** The view's ranges as the run drew them, and the last window scheduled or applied (§16). */
+  let runView: { x: Pair; y: Pair } | null = null;
+  let lastWindow: { x: Pair; y: Pair } | null = null;
+  const resampler = createResampler({
+    plot: (version, ids, window) => deps.plot(version, ids, window),
+    setTimeout: (run, ms) => window.setTimeout(run, ms),
+    clearTimeout: (handle) => window.clearTimeout(handle as number),
+    apply: applyAnswer,
+    state: showState,
+    record: (request) => seam.requests.push(request),
+    out: (out) => deps.plotting(out),
+  });
   /** Inline 2D plots to purge when the run is replaced. */
   let inlinePlots: HTMLElement[] = [];
   // An inline 2D plot has a fixed pixel width; it follows its row when the panes change (the graph view opening).
@@ -124,6 +185,8 @@ export function createGraphs(panes: HTMLElement): Graphs {
   }
 
   function hide(): void {
+    resampler.cancel();
+    viewFig = null;
     purgeView();
     delete seam.figures.view;
     current = null;
@@ -151,6 +214,10 @@ export function createGraphs(panes: HTMLElement): Graphs {
     const entry = entries.find((e) => e.line === line);
     const seq = ++drawSeq;
     section.setAttribute("data-seq", "0");
+    resampler.cancel();
+    viewFig = null;
+    runView = null;
+    lastWindow = null;
     if (entry == null) {
       current = null;
       purgeView();
@@ -161,8 +228,9 @@ export function createGraphs(panes: HTMLElement): Graphs {
     }
     current = entry.line;
     list.value = String(entry.line);
+    entry.graphics = entry.run;
     const fig = figure(entry.graphics, "view");
-    note.textContent = fig.empty ? "Nothing to draw" : fig.truncated ? "(cut)" : "";
+    note.textContent = baseNote(fig);
     section.setAttribute("data-state", "pending");
     void (async () => {
       try {
@@ -172,7 +240,12 @@ export function createGraphs(panes: HTMLElement): Graphs {
         seam.figures.view = { data: fig.data, layout: fig.layout };
         const gd = await p.newPlot(plot, fig.data, fig.layout, fig.config);
         if (seq !== drawSeq) return;
-        if (!fig.is3d) gd.on("plotly_relayout", () => void reclip(p, gd, seq, fig));
+        viewFig = fig;
+        if (!fig.is3d) {
+          runView = viewRanges(gd);
+          lastWindow = runView;
+          gd.on("plotly_relayout", (event) => relayouted(p, gd, seq, entry, event));
+        }
         section.setAttribute("data-state", fig.empty ? "empty" : "drawn");
       } catch (error) {
         if (seq !== drawSeq) return;
@@ -182,19 +255,96 @@ export function createGraphs(panes: HTMLElement): Graphs {
     })();
   }
 
+  function baseNote(fig: Figure): string {
+    return fig.empty ? "Nothing to draw" : fig.truncated ? "(cut)" : "";
+  }
+
+  /**
+   * A 2D view's `plotly_relayout` (§16): autorange or the run's own ranges redraw
+   * the run's items and send nothing; ranges equal to the last window are our own
+   * echo (react, restyle) and send nothing; other ranges schedule a cas/plot. The
+   * lines are re-clipped either way.
+   */
+  function relayouted(p: PlotlyStatic, gd: HTMLElement, seq: number, entry: Entry, event: unknown): void {
+    if (seq !== drawSeq) return;
+    const r = viewRanges(gd);
+    if (r == null || viewFig == null) return;
+    const keys = Object.keys((event as Record<string, unknown> | null) ?? {});
+    if (keys.some((k) => k.endsWith("autorange")) || (runView != null && sameRanges(r, runView))) {
+      resampler.cancel();
+      lastWindow = runView;
+      if (entry.graphics !== entry.run) {
+        open(entry.line);
+        return;
+      }
+      if (section.getAttribute("data-state") === "pending") {
+        section.setAttribute("data-state", "drawn");
+        note.textContent = baseNote(viewFig);
+      }
+    } else if (lastWindow == null || !sameRanges(r, lastWindow)) {
+      lastWindow = r;
+      const target: Target = { line: entry.line, ids: keptIds(entry.run), is3d: viewFig.is3d };
+      resampler.schedule(target, { x: r.x, y: r.y });
+    }
+    void reclip(p, gd, seq);
+  }
+
+  /** The view's state after a re-sample (§16): `data-state`, `data-seq`, the note. */
+  function showState(state: ResampleState, text: string, seq: number): void {
+    if (current == null || viewFig == null) return;
+    section.setAttribute("data-state", state);
+    if (seq > 0) section.setAttribute("data-seq", String(seq));
+    note.textContent = text !== "" ? text : baseNote(viewFig);
+  }
+
+  /**
+   * An applied cas/plot answer: its graphics replace the entry's by id, then the
+   * view is drawn again with `Plotly.react` at the user's current ranges, lines
+   * clipped to them, and `seam.figures.view` refreshed.
+   */
+  async function applyAnswer(target: Target, result: PlotResult, _seq: number): Promise<void> {
+    const entry = entries.find((e) => e.line === target.line);
+    if (entry == null || current !== target.line || viewFig == null) return;
+    const seq = drawSeq;
+    const byId = new Map<number, Graphic>();
+    for (const g of result.graphics) if (!("error" in g) && g.id != null) byId.set(g.id, g);
+    entry.graphics = entry.graphics.map((g) => (g.id != null ? (byId.get(g.id) ?? g) : g));
+    const p = await loadPlotly();
+    if (seq !== drawSeq) return;
+    const r = viewRanges(plot) ?? lastWindow;
+    const fig = figure(entry.graphics, "view");
+    if (r != null) {
+      fig.layout = {
+        ...fig.layout,
+        xaxis: { ...(fig.layout.xaxis as Record<string, unknown>), range: [...r.x], autorange: false },
+        yaxis: { ...(fig.layout.yaxis as Record<string, unknown>), range: [...r.y], autorange: false },
+      };
+      for (const t of fig.data) {
+        const lines = (t.meta as { line?: number[] } | undefined)?.line;
+        if (lines == null) continue;
+        const c = clipLines(lines, r.x, r.y);
+        t.x = c.x;
+        t.y = c.y;
+      }
+      lastWindow = r;
+    }
+    viewFig = fig;
+    await p.react(plot, fig.data, fig.layout, fig.config);
+    if (seq !== drawSeq) return;
+    const gd = plot as unknown as { data?: unknown; layout?: unknown };
+    seam.figures.view = { data: gd.data ?? fig.data, layout: gd.layout ?? fig.layout };
+  }
+
   /**
    * Re-clips the view's `line` traces (those with `meta.line`) to the window after
    * a zoom or pan (§14 `line`, §16), and refreshes `seam.figures.view`.
    */
-  async function reclip(p: PlotlyStatic, gd: HTMLElement, seq: number, fig: Figure): Promise<void> {
+  async function reclip(p: PlotlyStatic, gd: HTMLElement, seq: number): Promise<void> {
     if (seq !== drawSeq) return;
-    const full = (gd as unknown as { _fullLayout?: { xaxis?: { range?: number[] }; yaxis?: { range?: number[] } } })
-      ._fullLayout;
-    const xr = full?.xaxis?.range;
-    const yr = full?.yaxis?.range;
-    if (xr == null || yr == null) return;
-    const x: [number, number] = [Number(xr[0]), Number(xr[1])];
-    const y: [number, number] = [Number(yr[0]), Number(yr[1])];
+    const fig = viewFig;
+    const r = viewRanges(gd);
+    if (r == null || fig == null) return;
+    const { x, y } = r;
     const traces: number[] = [];
     const xs: unknown[] = [];
     const ys: unknown[] = [];
@@ -298,9 +448,11 @@ export function createGraphs(panes: HTMLElement): Graphs {
       for (const key of Object.keys(seam.figures)) if (key.startsWith("inline:")) delete seam.figures[key];
       entries = answer.statements.flatMap((s) =>
         s.result?.graphics != null && s.result.graphics.length > 0
-          ? [{ line: s.range.start.line + 1, input: s.result.input, graphics: s.result.graphics }]
+          ? [{ line: s.range.start.line + 1, input: s.result.input, graphics: s.result.graphics, run: s.result.graphics }]
           : [],
       );
+      // Answers for the old version now drop; stale marks clear (§16 Runs).
+      resampler.run(answer.version);
       fillList();
       if (!section.hidden) {
         const keep = entries.find((e) => e.line === current) ?? entries[0];
@@ -347,8 +499,18 @@ export function createGraphs(panes: HTMLElement): Graphs {
       inlinePlots = [];
       seam.figures = {};
       entries = [];
+      resampler.run(null);
       fillList();
       hide();
+    },
+    runPending(on) {
+      resampler.pending(on);
+    },
+    plotting() {
+      return resampler.out;
+    },
+    stop() {
+      resampler.stop();
     },
   };
 }

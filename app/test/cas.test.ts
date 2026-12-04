@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CasClient, checkCapabilities, interrupt, reset, run, symbols } from "../src/cas";
+import { type CasClient, checkCapabilities, interrupt, plot, reset, run, symbols } from "../src/cas";
 import type { InitializeResult } from "../src/types";
 
 function initialized(experimental: InitializeResult["capabilities"]["experimental"]): InitializeResult {
@@ -54,6 +54,19 @@ describe("the cas methods", () => {
       ["notification", "cas/interrupt", params],
       ["request", "cas/reset", params],
       ["request", "cas/symbols", params],
+    ]);
+  });
+
+  it("send cas/plot with the version, ids and window of CAS-DOC-61 §24", async () => {
+    const { client, sent } = recording();
+    const uri = "untitled:Untitled-1";
+    await plot(client, uri, 3, [0, 1], { x: [0.25, 1.5], y: [-1, 4] });
+    expect(sent).toEqual([
+      [
+        "request",
+        "cas/plot",
+        { textDocument: { uri }, version: 3, ids: [0, 1], window: { x: [0.25, 1.5], y: [-1, 4] } },
+      ],
     ]);
   });
 });
