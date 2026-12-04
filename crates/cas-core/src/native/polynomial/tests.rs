@@ -1312,6 +1312,35 @@ fn the_limit_on_a_power_as_a_whole() {
     assert_eq!(warnings, Vec::<String>::new());
 }
 
+/// A power within the limit on terms as a whole but whose last squaring
+/// is too much work is not computed: the rewrite fuzz target's
+/// `TranscendentalSimplify` of `(1 + 25/16 x^2)^3125` (1563^2 products of
+/// 147-word coefficients) timed out after 65 s, and of `(1 + x^2)^4096`
+/// took 17 s (CAS-753). Each stays as `Together` left it, at once.
+#[test]
+fn the_limit_on_a_power_s_work() {
+    let ctx = Context::new();
+    for power in [
+        "Power[Plus[1, Times[25/16, Power[x, 2]]], 3125]",
+        "Power[Plus[1, Power[x, 2]], 4096]",
+    ] {
+        let start = Instant::now();
+        let (found, warnings) = eval(&ctx, &format!("TranscendentalSimplify[{power}]"));
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "{power}: {:?}",
+            start.elapsed()
+        );
+        assert_eq!(found, read(&format!("Together[{power}]")), "{power}");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("could pass 1000000 terms")),
+            "{power}: {warnings:?}"
+        );
+    }
+}
+
 /// The interrupt stops a polynomial builtin, raised before it starts.
 #[test]
 fn the_interrupt_stops_them() {

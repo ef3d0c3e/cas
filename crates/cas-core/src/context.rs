@@ -398,7 +398,8 @@ pub struct Limits {
     /// products of terms, the monomials within its degrees and those within
     /// its total degree; powers are products by squaring, bounded first as
     /// a whole, each term counted once per 64 bits of its estimated
-    /// coefficients (CAS-547). A call past it
+    /// coefficients (CAS-547), and the work of their last squaring within
+    /// 512 word products per term (CAS-753). A call past it
     /// stays unevaluated, with a warning. Sums are not limited: their terms
     /// were in the input.
     pub terms: usize,

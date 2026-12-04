@@ -137,6 +137,11 @@ impl From<Cancelled> for PolyError {
 /// one product of two more cannot reach it.
 const MAX_EXPONENT: u64 = 1 << 62;
 
+/// The work a power's last squaring may take, in word products per unit of
+/// `Limits::terms` (CAS-753): `5.1e8` by default, about a second;
+/// `Expand[(1 + x + y + z + w)^40]`, `2.3e8` of it, stays within.
+const WORK_PER_TERM: usize = 512;
+
 /// The deepest nesting of polynomial operations converted, within the stack
 /// of a test thread.
 pub const MAX_DEPTH: usize = 1024;
@@ -1290,6 +1295,30 @@ impl<N: Numbers> Converter<'_, N> {
                 // 140000 bits each and took minutes.
                 let words = usize::try_from(bits.div_ceil(64)).unwrap_or(usize::MAX);
                 if power_terms(p, e).saturating_mul(words) > self.max_terms {
+                    return Err(PolyError::TooLarge);
+                }
+                // The work of the last squaring, which dominates: the
+                // products of the terms of `p^(e/2)`, each costing about
+                // `w^(3/2)` word products for `w` words of its
+                // coefficients, within `WORK_PER_TERM` times the bound on
+                // terms (CAS-753), as `(1 + 25/16 x^2)^3125` from
+                // `TranscendentalSimplify`: 3126 terms within the bound
+                // above, but 1563^2 products of 147-word coefficients, a
+                // minute in the fuzz build.
+                let half = e / 2;
+                let words = usize::try_from(
+                    largest
+                        .saturating_add(spread)
+                        .saturating_mul(half)
+                        .div_ceil(64),
+                )
+                .unwrap_or(usize::MAX)
+                .max(1);
+                let terms = power_terms(p, half);
+                let work = terms
+                    .saturating_mul(terms)
+                    .saturating_mul(words.saturating_mul(words.isqrt()));
+                if work > self.max_terms.saturating_mul(WORK_PER_TERM) {
                     return Err(PolyError::TooLarge);
                 }
             }
