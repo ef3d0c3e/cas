@@ -148,7 +148,9 @@ function wrap(list: HTMLElement): void {
  */
 /**
  * The text of `range` in `text` (LSP positions, UTF-16), whitespace runs as one
- * space, trimmed; a range past the text is clamped.
+ * space, trimmed; a range past the text is clamped. A `;` right after the range
+ * (same line, spaces between) is kept: the server's range stops before a quiet
+ * statement's `;`, and the row shows why the statement printed nothing.
  */
 export function sourceText(text: string, range: Range): string {
   const lines = text.split("\n");
@@ -159,7 +161,9 @@ export function sourceText(text: string, range: Range): string {
     for (let i = 0; i < line; i++) start += lines[i]!.length + 1;
     return start + Math.min(Math.max(p.character, 0), lines[line]!.length);
   };
-  return text.slice(offset(range.start), offset(range.end)).replace(/\s+/g, " ").trim();
+  const end = offset(range.end);
+  const semicolon = /^[ \t]*;/.exec(text.slice(end))?.[0].length ?? 0;
+  return text.slice(offset(range.start), end + semicolon).replace(/\s+/g, " ").trim();
 }
 
 export type GraphicRow = (line: number, result: ShownResult) => HTMLElement;

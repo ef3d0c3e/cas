@@ -189,6 +189,8 @@ describe("results", () => {
     const text = "a  :=\t1 +\n   2";
     expect(sourceText(text, { start: { line: 0, character: 0 }, end: { line: 1, character: 4 } })).toBe("a := 1 + 2");
     expect(sourceText(text, { start: { line: 1, character: 3 }, end: { line: 9, character: 0 } })).toBe("2");
+    const quiet = "y := f(3) ;\nz";
+    expect(sourceText(quiet, { start: { line: 0, character: 0 }, end: { line: 0, character: 9 } })).toBe("y := f(3) ;");
   });
 
   it("marks message severities", () => {
