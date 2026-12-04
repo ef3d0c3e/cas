@@ -153,7 +153,8 @@ function wrap(list: HTMLElement): void {
 export function sourceText(text: string, range: Range): string {
   const lines = text.split("\n");
   const offset = (p: Range["start"]): number => {
-    const line = Math.min(Math.max(p.line, 0), lines.length - 1);
+    if (p.line >= lines.length) return text.length;
+    const line = Math.max(p.line, 0);
     let start = 0;
     for (let i = 0; i < line; i++) start += lines[i]!.length + 1;
     return start + Math.min(Math.max(p.character, 0), lines[line]!.length);
