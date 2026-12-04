@@ -1,2 +1,6 @@
 # Research reports -- this phase
 # id | task | title | tags | agent | date | lines
+R2.9-001 | phase 2.9 planning, CAS-719 (lang_session replay slow), R254 (fuzz targets without README rows), R255 (certified eigenvalue path on [[0,4,-2],[-2,0,-2],[-2,-2,0]]) | Fuzz layout, ball-power guard sites, and the certified eigenvalue gate (CAS-719, R254, R255) | fuzz, lang_session, ball-power, limits, eigenvalues, CAS-719, CAS-733, R254, R255 | retriever-code | 2026-12-04 | 54 lines
+R2.9-002 | phase 2.9 planning: random oracle sweeps over plot commands with giac step options; gap ledger accounting for plotting entries | Plot oracle and random sweep inventory (cas-giac, cas-core plot, gap ledger) | plot, giac, oracle, proptest, gap-ledger, phase-2.9 | retriever-code | 2026-12-04 | 34 lines
+R2.9-003 | verify file:line facts for CAS-756..759, 761 and example-corpus runs | Verify nvim/app/CI line refs for phase 2.9 planning | nvim, app, ci, plotly, gl_x_axis_color, phase-2.9 | retriever-code | 2026-12-04 | 47 lines
+R2.9-004 | planning inputs for the 2.9 plan (about 12 tasks), from PHASE_HISTORY 2.2-2.8, phase-2.8 task summaries, TASK_INDEX, RESEARCH_INDEX | Phase 2.9 (Validation) planning inputs from 2.2-2.8 | phase-2.9, validation, fuzz, oracle, app-e2e, ci, neovim, cas-719, harness | retriever-digest | 2026-12-04 | 33 lines
