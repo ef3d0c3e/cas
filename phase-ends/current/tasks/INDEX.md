@@ -5,3 +5,4 @@ T2 | done | Plotly.js in the app: graphic types, a first graph view, WebGL prove
 T3 | done | 2D lines and marks drawn with axes and legends, inline and in the graph view | - | tasks/T3.md | logs/T3.md | R2.8-001
 T4 | done | 2D regions: polygons, cells, arcs and the statistics plots | - | tasks/T4.md | logs/T4.md | R2.8-003,R2.8-006
 T5 | done | pan and zoom re-sample through cas/plot, debounced, stale answers dropped | - | tasks/T5.md | logs/T5.md | R2.8-001
+T6 | done | 3D: surfaces with holes, space curves, 3D segments and vectors, rotation | - | tasks/T6.md | logs/T6.md | R2.8-003
