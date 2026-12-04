@@ -1,6 +1,6 @@
 //! The cas desktop app (CAS-DOC-62): one window, cas-lsp as a child process,
 //! and the page talking to it through two server commands and one Channel,
-//! plus three file commands (files.rs).
+//! plus four file commands (files.rs).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -18,6 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             server::server_send,
             files::read_text,
             files::write_text,
+            files::write_bytes,
             files::pick_path
         ])
         .build(tauri::generate_context!())?;

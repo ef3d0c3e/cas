@@ -70,6 +70,8 @@ export interface GraphsDeps {
   plot(version: number, ids: number[], window: PlotWindow): Promise<PlotResult>;
   /** A cas/plot went out (true) or the last one answered (false): Stop follows. */
   plotting(out: boolean): void;
+  /** Saves the view's image (§17): false when the pick was cancelled. */
+  exportImage(dataUrl: string, format: "svg" | "png", line: number): Promise<boolean>;
 }
 
 export interface Graphs {
@@ -154,7 +156,17 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
   close.id = "graph-close";
   close.type = "button";
   close.textContent = "Close";
-  header.append(list, note, close);
+  const exportSvg = document.createElement("button");
+  exportSvg.id = "export-svg";
+  exportSvg.type = "button";
+  exportSvg.textContent = "SVG";
+  const exportPng = document.createElement("button");
+  exportPng.id = "export-png";
+  exportPng.type = "button";
+  exportPng.textContent = "PNG";
+  exportSvg.disabled = true;
+  exportPng.disabled = true;
+  header.append(list, note, exportSvg, exportPng, close);
   const plot = document.createElement("div");
   plot.className = "plot";
   section.append(header, plot);
@@ -179,6 +191,8 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     record: (request) => seam.requests.push(request),
     out: (out) => deps.plotting(out),
   });
+  /** Finished exports, shown in `#graph`'s data-export. */
+  let exports = 0;
   /** Inline 2D plots to purge when the run is replaced. */
   let inlinePlots: HTMLElement[] = [];
   // An inline 2D plot has a fixed pixel width; it follows its row when the panes change (the graph view opening).
@@ -204,9 +218,19 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     void plotly.then((p) => p.purge(plot)).catch(() => {});
   }
 
+  /** The export buttons: enabled for a drawn, non-empty view (`fig`, else null); 3D has no SVG. */
+  function setExportable(fig: Figure | null): void {
+    const drawn = fig != null && !fig.empty;
+    exportPng.disabled = !drawn;
+    exportSvg.disabled = !drawn || fig.is3d;
+    if (drawn && fig.is3d) exportSvg.title = "3D graphs export as PNG";
+    else exportSvg.removeAttribute("title");
+  }
+
   function hide(): void {
     resampler.cancel();
     viewFig = null;
+    setExportable(null);
     purgeView();
     delete seam.figures.view;
     current = null;
@@ -236,6 +260,7 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     section.setAttribute("data-seq", "0");
     resampler.cancel();
     viewFig = null;
+    setExportable(null);
     runView = null;
     lastWindow = null;
     if (entry == null) {
@@ -266,6 +291,7 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
           lastWindow = runView;
           gd.on("plotly_relayout", (event) => relayouted(p, gd, seq, entry, event));
         }
+        setExportable(fig);
         section.setAttribute("data-state", fig.empty ? "empty" : "drawn");
       } catch (error) {
         if (seq !== drawSeq) return;
@@ -455,7 +481,25 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     seam.webgl.colours = colours.size;
   }
 
+  /** Exports the view as drawn (§17), at its on-screen size. */
+  async function exportView(format: "svg" | "png"): Promise<void> {
+    const line = current;
+    if (line == null || viewFig == null) return;
+    try {
+      const p = await loadPlotly();
+      const full = (plot as unknown as { _fullLayout?: { width?: number; height?: number } })._fullLayout;
+      const url = await p.toImage(plot, { format, width: full?.width, height: full?.height });
+      const saved = await deps.exportImage(url, format, line);
+      section.setAttribute("data-export", `${saved ? format : "cancelled"} ${++exports}`);
+    } catch (error) {
+      note.textContent = `Export failed: ${error instanceof Error ? error.message : String(error)}`;
+      section.setAttribute("data-export", `failed ${++exports}`);
+    }
+  }
+
   list.addEventListener("change", () => open(Number(list.value)));
+  exportSvg.addEventListener("click", () => void exportView("svg"));
+  exportPng.addEventListener("click", () => void exportView("png"));
   close.addEventListener("click", () => hide());
 
   return {

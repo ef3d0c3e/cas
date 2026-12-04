@@ -1,5 +1,6 @@
 // Open and Save (CAS-DOC-62 §7): pick a path through the Rust `pick_path`
-// command, then `read_text` or `write_text`. The only module besides
+// command, then `read_text` or `write_text`; graph export (§17) picks with kind
+// "svg" or "png" and writes through `write_bytes`. The only module besides
 // transport.ts that calls Tauri's IPC.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -36,4 +37,23 @@ export async function saveDocument(editor: Editor): Promise<void> {
   const text = editor.text();
   await invoke("write_text", { path, text });
   if (known == null) editor.setDocument(fileUri(path), text);
+}
+
+/** The file bytes of a Plotly.toImage data URL: svg is URI-encoded text (UTF-8), png is base64. */
+export function imageBytes(dataUrl: string, format: "svg" | "png"): Uint8Array {
+  const body = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  if (format === "svg") return new TextEncoder().encode(decodeURIComponent(body));
+  const binary = atob(body);
+  const bytes = new Uint8Array(binary.length);
+  for (let k = 0; k < binary.length; k++) bytes[k] = binary.charCodeAt(k);
+  return bytes;
+}
+
+/** Saves a graph image to a picked path; false (nothing written) when the pick is cancelled. */
+export async function exportImage(dataUrl: string, format: "svg" | "png", line: number): Promise<boolean> {
+  const path = await invoke<string | null>("pick_path", { kind: format, name: `graph-line${line}.${format}` });
+  if (path == null) return false;
+  // A plain number array: Tauri's JSON IPC turns it into the command's Vec<u8>.
+  await invoke("write_bytes", { path, bytes: Array.from(imageBytes(dataUrl, format)) });
+  return true;
 }

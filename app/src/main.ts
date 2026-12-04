@@ -9,7 +9,7 @@
 import "./style.css";
 import { checkCapabilities, casVersion, interrupt, plot, reset, run, symbols } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
-import { openDocument, saveDocument } from "./files";
+import { exportImage, openDocument, saveDocument } from "./files";
 import { createGraphs } from "./graphs";
 import { createResults } from "./results";
 import { createSymbols } from "./symbols";
@@ -67,6 +67,7 @@ const graphs = createGraphs(panes, {
   plot: (version, ids, window) =>
     editor == null ? Promise.reject(new Error("no document")) : plot(client, editor.uri(), version, ids, window),
   plotting: () => updateButtons(),
+  exportImage,
 });
 const shown = createResults(
   results,

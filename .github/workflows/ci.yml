@@ -192,7 +192,7 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1280x1024x24" glxinfo -B
       - name: WebDriver e2e
         working-directory: app
-        run: CAS_LSP_PATH="$GITHUB_WORKSPACE/target/debug/cas-lsp" CAS_APP_PICK_PATH="$RUNNER_TEMP/cas-app/doc.cas" timeout 900 xvfb-run -a -s "-screen 0 1280x1024x24" npx wdio run e2e/wdio.conf.ts
+        run: CAS_LSP_PATH="$GITHUB_WORKSPACE/target/debug/cas-lsp" CAS_APP_PICK_PATH="$RUNNER_TEMP/cas-app/doc.cas" CAS_APP_PICK_SVG="$RUNNER_TEMP/cas-app/graph.svg" CAS_APP_PICK_PNG="$RUNNER_TEMP/cas-app/graph.png" timeout 900 xvfb-run -a -s "-screen 0 1280x1024x24" npx wdio run e2e/wdio.conf.ts
       - uses: actions/upload-artifact@v7
         if: always()
         with:

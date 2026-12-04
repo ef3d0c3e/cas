@@ -219,7 +219,8 @@ body {
   color: #555;
   font-style: italic;
 }
-#graph-close {
+/* The export buttons and Close sit at the right end. */
+#export-svg {
   margin-left: auto;
 }
 #graph .plot {

@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Editor } from "../src/editor";
-import { fileUri, openDocument, saveDocument } from "../src/files";
+import { exportImage, fileUri, imageBytes, openDocument, saveDocument } from "../src/files";
 
 // mockIPC hands the invoke args over as they are; `picked` is what pick_path answers.
 let calls: { cmd: string; payload: unknown }[];
@@ -85,5 +85,40 @@ describe("saveDocument", () => {
     await saveDocument(editor);
     expect(calls).toEqual([{ cmd: "write_text", payload: { path: "/tmp/a b.cas", text: "z := 3" } }]);
     expect(documents).toEqual([]);
+  });
+});
+
+describe("imageBytes", () => {
+  it("decodes an svg data URL to UTF-8 text bytes", () => {
+    const svg = '<svg><text>x²</text></svg>';
+    const bytes = imageBytes(`data:image/svg+xml,${encodeURIComponent(svg)}`, "svg");
+    expect(Array.from(bytes)).toEqual(Array.from(new TextEncoder().encode(svg)));
+  });
+
+  it("decodes a png data URL from base64", () => {
+    const raw = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 255];
+    const bytes = imageBytes(`data:image/png;base64,${btoa(String.fromCharCode(...raw))}`, "png");
+    expect(Array.from(bytes)).toEqual(raw);
+  });
+});
+
+describe("exportImage", () => {
+  const url = `data:image/png;base64,${btoa("\x89PNG")}`;
+
+  it("writes nothing when the pick is cancelled", async () => {
+    expect(await exportImage(url, "png", 3)).toBe(false);
+    expect(calls).toEqual([{ cmd: "pick_path", payload: { kind: "png", name: "graph-line3.png" } }]);
+  });
+
+  it("writes the decoded bytes, as a plain number array, to the picked path", async () => {
+    picked = "/tmp/g.svg";
+    const svgUrl = `data:image/svg+xml,${encodeURIComponent("<svg/>")}`;
+    expect(await exportImage(svgUrl, "svg", 7)).toBe(true);
+    expect(calls[0]).toEqual({ cmd: "pick_path", payload: { kind: "svg", name: "graph-line7.svg" } });
+    expect(calls[1]!.cmd).toBe("write_bytes");
+    const payload = calls[1]!.payload as { path: string; bytes: unknown };
+    expect(payload.path).toBe("/tmp/g.svg");
+    expect(Array.isArray(payload.bytes)).toBe(true);
+    expect(payload.bytes).toEqual(Array.from(imageBytes(svgUrl, "svg")));
   });
 });
