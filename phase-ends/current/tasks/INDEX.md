@@ -9,3 +9,4 @@ T6 | done | 3D: surfaces with holes, space curves, 3D segments and vectors, rota
 T7 | done | export of the graph view to SVG and PNG | - | tasks/T7.md | logs/T7.md | R2.8-004,R2.8-007
 T8 | done | `z := 1 +` as one statement with its error, and a ball's radius in cas/run's results (CAS-718, CAS-717) | - | tasks/T8.md | logs/T8.md | R2.8-002
 T9 | done | app tickets: definition rows, the file name and unsaved mark, the signature tooltip (CAS-714, CAS-715, CAS-716) | - | tasks/T9.md | logs/T9.md | R2.8-001,R2.8-002
+T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done, the docs matching | - | tasks/T10.md | logs/T10.md | -
