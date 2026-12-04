@@ -111,3 +111,4 @@ Approved: 2026-12-04   Planner: claude-opus-5-5/xhigh   Plan-hash: e32e2c993b3b4
 - 2026-12-04 router: T11: remarks a and b are fixed in 2.8 by T13 under a new Desktop app ticket; c, d, e, f and h become Desktop app tickets for 2.9 and g a backlog ticket, filed by T13. T13 runs before T12, the cleanup.
 - 2026-12-04 router: T11 next -> done
 - 2026-12-04 router: T13 queued -> next
+- 2026-12-04 router: T13: fix b uses rule A. In a 2D graphic that also draws curves or lines, a filled polygon fills at its style colour times 0.4 opacity, the undecided-cell alpha, with its outline at full colour. Bars, pie sectors and polygons alone in their graphic stay opaque. CAS-DOC-62 records it as a departure from Xcas, which fills opaque.
