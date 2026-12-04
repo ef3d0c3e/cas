@@ -1430,11 +1430,21 @@ impl Lowerer<'_> {
         result.unwrap_or_else(|| self.fail_silently(range))
     }
 
-    /// `begin … end`: a block (CAS-DOC-7 §8).
+    /// `begin … end`: a block (CAS-DOC-7 §8). In a rule's head the block is
+    /// a value, matched as written: its names are not pattern variables
+    /// (CAS-751, as a lambda's, CAS-688).
     fn block(&mut self, node: &SyntaxNode) -> Lowering {
         let range = range(node);
+        let mode = if self.mode == Mode::Parameters {
+            Mode::Value
+        } else {
+            self.mode
+        };
         match node.children().find(|c| c.kind() == K::Body) {
-            Some(body) => self.block_of(&body.children().collect::<Vec<_>>(), range),
+            Some(body) => {
+                let statements = body.children().collect::<Vec<_>>();
+                self.in_mode(mode, |l| l.block_of(&statements, range))
+            }
             None => self.fail_silently(range),
         }
     }

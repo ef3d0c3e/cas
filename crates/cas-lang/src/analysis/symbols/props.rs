@@ -119,6 +119,8 @@ fn agrees_with_lowering() {
         // CAS-688: a lambda in a rule head is a value.
         "f(x-> n = 1) := x^n",
         "f(x -> x + c) := c",
+        // CAS-751: so is a block; its locals are its own.
+        "f(x, begin a := 1; b := begin c := a; c end; t -> t + a end) := x",
         "f(x, xs...) := g(xs...) + h(xs)",
         "f(n :: integer) := n",
         "f(a)(b) := a b",
