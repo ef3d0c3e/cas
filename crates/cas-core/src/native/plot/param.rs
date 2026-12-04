@@ -25,7 +25,7 @@
 //! finite reals; the run breaks after a sample where any coordinate's
 //! enclosure breaks (2D's rule and budget per coordinate, `z` against
 //! `gl_z`'s height). The view: `gl_x`, `gl_y`, `gl_z` as given, else the
-//! percentile rule per coordinate. `y = c .. d` stays 2D's: a second range
+//! bulk rule per coordinate. `y = c .. d` stays 2D's: a second range
 //! is refused. plot3d's `[x, y, z]` with one parameter draws the same curve
 //! ([`space_curve`]), by default giac's `tstep = 0.1` (`gnuplot_tstep`).
 //! `[x, y, z]` followed by `[u = a .. b, v = c .. d]` or `[u, v]` is a
@@ -44,8 +44,9 @@
 //! dropped sample ends the run. Breaks: the function plots' enclosure rule
 //! on each coordinate, `x(t)` and `y(t)`, or `Re z` and `Im z` (the
 //! enclosure's part); the run breaks after a sample when either does. The
-//! view: `gl_x` and `gl_y` as given, else each the 2nd to 98th percentile
-//! of the samples' coordinate, widened by 5% each side (§2.4).
+//! view: `gl_x` and `gl_y` as given, else each the function plots' bulk
+//! rule on the samples' coordinate (§2.4), adaptive samples weighted by
+//! their share of `t`.
 //!
 //! `plotpolar(r, …)`: `z = r*exp(i*t)`, giac's form, built after the one
 //! evaluation of the arguments. `bezier(P0, …, Pn [, plot] [, tstep |
@@ -76,7 +77,7 @@ use super::{
     COLOUR, ENCLOSURES_PER_SAMPLE, ENCLOSURES_SPARE, LEVELS, MAX_ADAPTIVE, MAX_SAMPLES, MAX_STEPS,
     Native, Part, Point, START, Steps, TOO_MANY, Window, approximation, at, check_interrupt,
     equation, evaluate, finite_complex, is_list, list, nested, percentiles, range, real, refuse,
-    sample, splits, variable, window,
+    sample, shares, splits, variable, window,
 };
 use crate::context::EvalError;
 use crate::eval::Eval;
@@ -295,9 +296,19 @@ fn given_sides(o: &Options) -> [Option<&Window>; 3] {
     [o.gl_x.as_ref(), o.gl_y.as_ref(), o.given.gl_z.as_ref()]
 }
 
-/// A side of the view: the given window, else the percentile rule (§2.4).
-fn side(given: Option<&Window>, points: &[Point]) -> (f64, f64) {
-    given.map_or_else(|| percentiles(points.iter()), |w| (w.lo, w.hi))
+/// A side of the view: the given window, else the bulk rule (§2.4), the
+/// samples weighted by their share of `t` when `adaptive`.
+fn side(given: Option<&Window>, points: &[Point], adaptive: bool) -> (f64, f64) {
+    given.map_or_else(
+        || {
+            if adaptive {
+                percentiles(shares(points))
+            } else {
+                percentiles(points.iter().map(|p| (p, 1.0)))
+            }
+        },
+        |w| (w.lo, w.hi),
+    )
 }
 
 /// An adaptive curve (§2.2): 101 samples, then at most 6 levels of
@@ -319,7 +330,7 @@ fn adaptive(ev: &mut Eval<'_>, curve: &Curve, o: &Options) -> Result<Vec<Sample>
     let given = given_sides(o);
     let sides: Vec<f64> = (0..curve.dims())
         .map(|k| {
-            let (lo, hi) = side(given[k], &coordinate(&pts, k));
+            let (lo, hi) = side(given[k], &coordinate(&pts, k), false);
             hi - lo
         })
         .collect();
@@ -426,7 +437,7 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, curve: &Curve, o: &Options) -> Native {
     let mut breaks = Vec::with_capacity(parts.len());
     for (k, (f, part)) in parts.into_iter().enumerate() {
         let points = coordinate(&samples, k);
-        let view = side(given[k], &points);
+        let view = side(given[k], &points, o.steps.is_none());
         // The enclosures: 4 per sample on average, and 64 more, per coordinate.
         let mut budget = ENCLOSURES_PER_SAMPLE * samples.len() + ENCLOSURES_SPARE;
         let height = view.1 - view.0;
@@ -740,8 +751,8 @@ pub(in crate::native) fn plot_list(ev: &mut Eval<'_>, e: &Expr) -> Native {
             .collect()
     };
     let (xv, yv) = (
-        side(None, &coordinate(true)),
-        side(None, &coordinate(false)),
+        side(None, &coordinate(true), false),
+        side(None, &coordinate(false), false),
     );
     let run = points
         .iter()

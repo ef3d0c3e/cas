@@ -49,7 +49,7 @@
 //! `GraphicLine[56, "", a + i*a, b + i*b]`, the cobweb `GraphicCurve[248,
 //! "", {{u0 + i*Y0, u0 + i*u1, u1 + i*u1, …}}]` and `GraphicVector[4194552,
 //! "", un + i*un, un + i*Y0]`, `Y0 = a`, 0 when `a < 0 < b`. The view:
-//! `gl_x = a .. b`, `gl_y` the curve's percentile window (§2.4) hulled with
+//! `gl_x = a .. b`, `gl_y` the curve's bulk window (§2.4, weighted) hulled with
 //! the cobweb. Safety (§5): the iterates and samples run under the caller's
 //! `Eval`, the interrupt checked between them; a nested plot is refused.
 //!
@@ -90,7 +90,7 @@ use cas_num::ball::{Ball, ComplexBall, Float};
 use super::options::{self, Options, ends};
 use super::{
     COLOUR, MAX_ADAPTIVE, Native, Request, Window, adaptive, complex_ball, curve_runs, double,
-    equation, is_list, list, nested, percentiles, real, refuse, sample, variable, window,
+    equation, is_list, list, nested, percentiles, real, refuse, sample, shares, variable, window,
 };
 use crate::eval::Eval;
 use crate::expr::Expr;
@@ -780,7 +780,7 @@ pub(in crate::native) fn plot_seq(ev: &mut Eval<'_>, e: &Expr) -> Native {
         gl_x: None,
     };
     let points = adaptive(ev, f, &r, false, MAX_ADAPTIVE)?;
-    let (plo, phi) = percentiles(points.iter());
+    let (plo, phi) = percentiles(shares(&points));
     let runs = curve_runs(ev, f, &s.var, &points, phi - plo, false)?;
     // The cobweb: `u0 + i*Y0`, then `u_k + i*u_{k+1}`, `u_{k+1} + i*u_{k+1}`.
     let mut corners = Vec::with_capacity(2 * s.n + 1);

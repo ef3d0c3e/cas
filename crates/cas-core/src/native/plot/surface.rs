@@ -79,9 +79,9 @@
 //! answers a list of `k` graphics, each `Graphic[command, view, {surface
 //! k}]`, words 56, 57, … (s3d.cas:13). The view `{gl_x, gl_y, gl_z, …}`:
 //! the function forms' sampled `x` and `y` ranges, the parametric form's by
-//! the percentile rule (§2.4) on its finite samples, `gl_x` and `gl_y`
-//! overriding; `gl_z` given, else `z = e .. f`, else the percentile rule on
-//! the surface's finite `z`.
+//! the bulk rule (§2.4, weight 1) on its finite samples, `gl_x` and `gl_y`
+//! overriding; `gl_z` given, else `z = e .. f`, else the bulk rule on the
+//! surface's finite `z`.
 //!
 //! Safety and caps (§5, §16): each sample evaluated under the caller's
 //! `Eval` through [`super::evaluate`] (the interrupt checked per sample, its
@@ -702,7 +702,7 @@ impl Cells<'_> {
     }
 }
 
-/// The percentile window (§2.4) of coordinate `k` of the kept samples.
+/// The bulk window (§2.4, weight 1) of coordinate `k` of the kept samples.
 fn spread(rows: &[Vec<Sample>], k: usize) -> (f64, f64) {
     let points: Vec<Point> = rows
         .iter()
@@ -713,7 +713,7 @@ fn spread(rows: &[Vec<Sample>], k: usize) -> (f64, f64) {
             y: Some(s[k].clone()),
         })
         .collect();
-    percentiles(points.iter())
+    percentiles(points.iter().map(|p| (p, 1.0)))
 }
 
 /// The surfaces of `form` as graphics.

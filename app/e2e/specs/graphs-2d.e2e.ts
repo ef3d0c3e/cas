@@ -77,6 +77,14 @@ describe("graphs-2d", () => {
       const [a, b] = [px[k], px[k + 1]];
       if (a != null && b != null) expect(a < 0 && b > 0).toBe(false);
     }
+    // The y range from the bulk of the values (T13): finite, around [-1, 1], not the pole's spikes.
+    const poleY = axis(await figure("inline:1"), "yaxis");
+    expect(poleY.autorange).toBe(false);
+    const [ylo, yhi] = poleY.range as [number, number];
+    expect(ylo).toBeGreaterThanOrEqual(-50);
+    expect(yhi).toBeLessThanOrEqual(50);
+    expect(ylo).toBeLessThanOrEqual(-1);
+    expect(yhi).toBeGreaterThanOrEqual(1);
 
     // 2-6, 8: curves (plotparam, plotpolar, plotseq, plotlist, bezier, plotode) as scatter lines.
     for (const line of [2, 3, 4, 5, 6, 8]) {

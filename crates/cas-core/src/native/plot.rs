@@ -82,8 +82,12 @@
 //! only.
 //!
 //! The view: `gl_x` the range (`DrawInv`: the samples' real parts), `gl_y`
-//! the given `y` or `gl_y` range, else the 2nd to 98th percentile of the
-//! finite samples, widened by 5% each side (a degenerate one ±1).
+//! the given `y` or `gl_y` range, else the bulk of the finite samples, each
+//! weighted by its share of the range (adaptive samples crowded at a pole
+//! do not outvote the rest): `m`, `M` the weighted 10th and 90th
+//! percentiles, `d = M - m`, `max(min, m - d/2) .. min(max, M + d/2)`,
+//! widened by 5% each side (a degenerate one ±1; CAS-755, was the 2nd to
+//! 98th percentile).
 //!
 //! Safety and caps (§5): the interrupt is checked between samples and
 //! between enclosures, and its error returned, never a partial graphic. A
@@ -526,7 +530,8 @@ fn draw(ev: &mut Eval<'_>, e: &Expr, inverse: bool) -> Native {
     let (values, other) = r.windows(inverse);
     let height = match values {
         Some(w) => (w.lo, w.hi),
-        None => percentiles(points.iter().flatten()),
+        None if r.steps.is_some() => percentiles(points.iter().flatten().map(|p| (p, 1.0))),
+        None => percentiles(points.iter().flat_map(|c| shares(c))),
     };
     let mut items = Vec::with_capacity(curves);
     for (k, (f, curve)) in r.functions.iter().zip(&points).enumerate() {
@@ -743,33 +748,68 @@ fn complex_ball(y: &Expr) -> Option<ComplexBall> {
     }
 }
 
-/// The window of `y` (§2.4): the 2nd to 98th percentile of the finite
-/// samples, 5% wider each side; ±1 around a degenerate one.
-fn percentiles<'a>(points: impl Iterator<Item = &'a Point>) -> (f64, f64) {
-    let mut ys: Vec<f64> = points.filter_map(Point::y64).collect();
-    if ys.is_empty() {
+/// The window of `y` (§2.4), the bulk rule: the finite samples sorted with
+/// their weights (CAS-755); `m`, `M` the weighted 10th and 90th
+/// percentiles, `d = M - m`; `max(min, m - d/2) .. min(max, M + d/2)`, 5%
+/// wider each side; ±1 around a degenerate one, `-1 .. 1` without samples.
+/// A sample's place is the weight below its middle, the ends at 0 and 1
+/// (equal weights: `k/(n - 1)`), linear between places. Weights: [`shares`]
+/// for adaptive samples, 1 for uniform ones. (Was the unweighted 2nd to
+/// 98th percentile: a pole's samples set the window.)
+fn percentiles<'a>(points: impl Iterator<Item = (&'a Point, f64)>) -> (f64, f64) {
+    let mut ys: Vec<(f64, f64)> = points
+        .filter_map(|(p, w)| p.y64().map(|y| (y, w)))
+        .collect();
+    ys.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (Some(&first), Some(&last)) = (ys.first(), ys.last()) else {
         return (-1.0, 1.0);
-    }
-    ys.sort_by(f64::total_cmp);
-    #[allow(clippy::cast_precision_loss, reason = "at most 40000 samples")]
-    let at = |q: f64| {
-        let t = q * (ys.len() - 1) as f64;
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "0 ≤ t < len"
-        )]
-        let i = t.floor() as usize;
-        let j = (i + 1).min(ys.len() - 1);
-        ys[i] + (t - t.floor()) * (ys[j] - ys[i])
     };
-    let (lo, hi) = (at(0.02), at(0.98));
+    let total = ys.iter().map(|y| y.1).sum::<f64>() - f64::midpoint(first.1, last.1);
+    let mut below = -first.1 / 2.0;
+    let places: Vec<f64> = ys
+        .iter()
+        .map(|&(_, w)| {
+            let place = (below + w / 2.0) / total;
+            below += w;
+            place
+        })
+        .collect();
+    let at = |q: f64| {
+        let j = places.partition_point(|&p| p < q);
+        if j == 0 {
+            return first.0;
+        }
+        let (Some(&(a, _)), Some(&(b, _))) = (ys.get(j - 1), ys.get(j)) else {
+            return last.0;
+        };
+        let (pa, pb) = (places[j - 1], places[j]);
+        let t = if pb > pa { (q - pa) / (pb - pa) } else { 0.0 };
+        a + t * (b - a)
+    };
+    let (m, big_m) = if total > 0.0 {
+        (at(0.1), at(0.9))
+    } else {
+        (first.0, first.0)
+    };
+    let d = big_m - m;
+    let (lo, hi) = (first.0.max(m - d / 2.0), last.0.min(big_m + d / 2.0));
     if hi - lo > 0.0 && (hi - lo).is_finite() {
         let d = 0.05 * (hi - lo);
         (lo - d, hi + d)
     } else {
         (lo - 1.0, lo + 1.0)
     }
+}
+
+/// Each sample of a run with its share of the sampled interval: half the
+/// gap between its neighbours in the sampling variable (`x`, or `t`), so
+/// adaptive samples crowded at a pole do not outvote the rest (CAS-755).
+fn shares(points: &[Point]) -> impl Iterator<Item = (&Point, f64)> {
+    points.iter().enumerate().map(move |(i, p)| {
+        let before = points[i.saturating_sub(1)].x;
+        let after = points[(i + 1).min(points.len() - 1)].x;
+        (p, (after - before).abs() / 2.0)
+    })
 }
 
 /// An adaptive curve (§2.2): 101 points, then at most 6 levels of
@@ -797,7 +837,7 @@ fn adaptive(
     }
     let (ylo, yhi) = match r.windows(inverse).0 {
         Some(w) => (w.lo, w.hi),
-        None => percentiles(pts.iter()),
+        None => percentiles(pts.iter().map(|p| (p, 1.0))),
     };
     let (width, height) = (hi - lo, yhi - ylo);
     let cos_bend = 10.0_f64.to_radians().cos();

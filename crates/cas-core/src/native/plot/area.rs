@@ -36,7 +36,7 @@
 //! `gaussquad`, :6406), refused when that is no real number.
 //!
 //! The view: `gl_x` the range as given, `gl_y` the given one, else the
-//! function plots' percentiles of the curve's samples (§2.4).
+//! function plots' bulk rule on the curve's samples, weight 1 (§2.4).
 
 use super::options::{self, Options};
 use super::{
@@ -153,10 +153,10 @@ pub(in crate::native) fn plot_area(ev: &mut Eval<'_>, e: &Expr) -> Native {
         };
         curve.push(Point { x, y: Some(y) });
     }
-    let height = o
-        .gl_y
-        .as_ref()
-        .map_or_else(|| percentiles(curve.iter()), |w| (w.lo, w.hi));
+    let height = o.gl_y.as_ref().map_or_else(
+        || percentiles(curve.iter().map(|p| (p, 1.0))),
+        |w| (w.lo, w.hi),
+    );
     let attr = o.attr(0, COLOUR) | FILL;
     let mut vertices = vec![double(r.range.hi), double(r.range.lo)];
     let items = if let Some((n, method)) = r.cells {

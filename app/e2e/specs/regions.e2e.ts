@@ -79,11 +79,11 @@ describe("regions", () => {
       });
     for (const [line, state] of last) expect(`${line}:${state}`).toBe(`${line}:drawn`);
 
-    // 1: plotarea: the filled polygon named by its value, opaque fill; then f's two curves.
+    // 1: plotarea: the filled polygon named by its value, fill at 0.4 beside f (T13); then f's two curves.
     const area = (await figure("inline:1")).data;
     expect(area.length).toBe(3);
     expect(area[0]).toMatchObject({ type: "scatter", mode: "lines", fill: "toself", name: "0.375", showlegend: true });
-    expect(String(area[0]!.fillcolor)).toMatch(OPAQUE);
+    expect(String(area[0]!.fillcolor)).toMatch(FADED);
     expect(area.slice(1).every((t) => !filled(t))).toBe(true);
 
     // 2: x + y < 1 on [-1, 1]^2 at steps 1: one decided cell (lower left) opaque, three undecided at 0.4.

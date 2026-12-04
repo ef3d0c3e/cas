@@ -3,8 +3,8 @@
 // fields, merging, the 2D
 // axes from the view, line clipping, the picture rule, the window, skipped kinds
 // and the empty picture; the 3D kinds (curve3d, segment3d, vector3d, a 2D vector
-// in 3D), surface holes and palette, the scene axes and the camera. Plotly is
-// never loaded.
+// in 3D), surface holes and palette, the scene axes and the camera; T13 the
+// plotarea fill. Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
 import { camera, clipLine, figure } from "../src/figure";
@@ -301,6 +301,17 @@ describe("figure", () => {
     expect(outlined.data[0]!.fill).toBeUndefined();
     expect(outlined.data[0]!.fillcolor).toBeUndefined();
     expect(outlined.data[0]!.x).toEqual([0, 2, 2, 0, 0]);
+  });
+
+  it("fills a polygon beside a curve at 0.4 of its opacity (plotarea), a lone one at its opacity", () => {
+    const p: Item = { kind: "polygon", points: [0, 0, 1, 0, 1, 1], style: { ...STYLE, fill: true, opacity: 1 }, legend: null };
+    const c: Item = { kind: "curve", runs: [[0, 0, 1, 1]], style: { ...STYLE, color: "#0000ff" }, legend: null };
+    const area = figure([graphic([p, p, c])], "view");
+    expect(area.data).toHaveLength(2);
+    expect(area.data[0]).toMatchObject({ fill: "toself", fillcolor: "rgba(255, 0, 0, 0.4)" });
+    expect((area.data[0]!.line as { color: string }).color).toBe("#ff0000");
+    const alone = figure([graphic([p])], "view");
+    expect(alone.data[0]!.fillcolor).toBe("rgba(255, 0, 0, 1)");
   });
 
   describe("cells", () => {

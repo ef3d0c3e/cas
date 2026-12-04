@@ -177,6 +177,18 @@ fn pole_splits() {
     assert!(close(r[0][1].1, -2.0) && close(r[1][0].1, 2.0), "{r:?}");
 }
 
+/// The bulk rule (§2.4, CAS-755): adaptive `1/x` on `-2 .. 2` crowds its
+/// samples at the pole, weighted by their share of `x` they do not set the
+/// window; the prototype's ≈ `-5.5 .. 5.5`.
+#[test]
+fn pole_window_is_the_bulk() {
+    let ctx = Context::new();
+    let g = eval(&ctx, "PlotFunc[Power[x, -1], Equation[x, Range[-2, 2]]]");
+    let (_, y) = view(&g);
+    assert!(y.0 >= -50.0 && y.1 <= 50.0, "{y:?}");
+    assert!(y.0 <= -1.0 && y.1 >= 1.0, "{y:?}");
+}
+
 /// `sqrt` drops `x < 0`: giac's `0.0, 0.5, 1.0`.
 #[test]
 fn square_root_drops_negatives() {
@@ -4915,7 +4927,7 @@ fn view_range(g: &Expr, s: Symbol) -> Expr {
 
 /// s3d.cas:2: 3x3 for xstep = ystep = 1 on -1 .. 1, `z = x*y`; the ranges as
 /// given, no holes, word 56, the view `{gl_x, gl_y, gl_z}` (z by the
-/// percentile rule: -1 .. 1 widened 5%).
+/// bulk rule: -1 .. 1 widened 5%).
 #[test]
 fn surface_shape() {
     let ctx = Context::new();
@@ -5024,7 +5036,7 @@ fn surface_grids() {
     assert_eq!((u, v), (0.300_000_000_000_000_04, 0.999_999_999_999_999_9));
     assert!(close(w, u + v));
     assert_eq!(surface(&g).args()[2], read("List[List[0, 1], List[0, 1]]"));
-    // A parametric view takes x and y by the percentile rule.
+    // A parametric view takes x and y by the bulk rule.
     let x = view_range(&g, Symbol::GL_X);
     assert!(parts(&x.args()[0]).0 < 0.0 && parts(&x.args()[1]).0 > 1.0);
     // ustep = vstep = 0.5: 3x3 (giac's plotparam, s3d.cas:7).

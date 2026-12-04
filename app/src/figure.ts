@@ -4,7 +4,8 @@
 // `text`) and the 2D axes; T4 the regions (`cells`, `arc`); T6 the 3D kinds
 // (`curve3d`, `segment3d`, `vector3d`, a 2D `vector` in 3D), the surface palette,
 // the scene axes and the camera from the view's quaternion. Every other kind,
-// known or unknown, is skipped (CAS-DOC-63 §8).
+// known or unknown, is skipped (CAS-DOC-63 §8). T13: a polygon beside a curve or
+// line fills at 0.4 (an unset y / z range comes from the server's bulk rule).
 
 import type {
   ArcItem,
@@ -199,8 +200,11 @@ function infinite(item: SegmentItem, is3d: boolean, x: Pair | null, y: Pair | nu
   return { ...at(clipped.x, clipped.y, is3d), mode: "lines", line: line(item.style), meta: { line: lines }, ...legend(item) };
 }
 
-/** A polygon closed back to its first point; filled in 2D by the style. */
-function polygon(item: PolygonItem, is3d: boolean): Trace | null {
+/**
+ * A polygon closed back to its first point; filled in 2D by the style, at 0.4 of
+ * its opacity when `translucent` (its graphic also draws a curve or line: plotarea).
+ */
+function polygon(item: PolygonItem, is3d: boolean, translucent = false): Trace | null {
   const xs: number[] = [];
   const ys: number[] = [];
   for (let k = 0; k + 1 < item.points.length; k += 2) {
@@ -213,7 +217,7 @@ function polygon(item: PolygonItem, is3d: boolean): Trace | null {
   const t: Trace = { ...at(xs, ys, is3d), mode: "lines", line: line(item.style), ...legend(item) };
   if (!is3d && item.style.fill) {
     t.fill = "toself";
-    t.fillcolor = rgba(item.style.color, item.style.opacity);
+    t.fillcolor = rgba(item.style.color, (translucent ? 0.4 : 1) * item.style.opacity);
   }
   return t;
 }
@@ -533,7 +537,14 @@ function surface(item: SurfaceItem): Trace {
  * unknown (skipped); a 2D `vector` is an annotation (see `figure`), in 3D a
  * vector3d at z = 0.
  */
-function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y: Pair | null): Trace | Trace[] | null {
+function trace(
+  item: Item,
+  is3d: boolean,
+  shownames: boolean,
+  x: Pair | null,
+  y: Pair | null,
+  translucent = false,
+): Trace | Trace[] | null {
   switch (item.kind) {
     case "curve":
       return curve(item, is3d);
@@ -554,7 +565,7 @@ function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y:
     case "line":
       return infinite(item, is3d, x, y);
     case "polygon":
-      return polygon(item, is3d);
+      return polygon(item, is3d, translucent);
     case "text":
       return text(item, is3d);
     case "cells":
@@ -723,6 +734,8 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
   for (const g of shown) {
     // Merging stays inside one graphic: a list of plots keeps one trace each.
     let lastKey: string | null = null;
+    // plotarea: a filled polygon beside a curve or line fills translucent.
+    const translucent = !is3d && g.items.some((item) => item.kind === "curve" || item.kind === "line");
     for (const raw of g.items) {
       if (raw.kind === "vector" && !is3d) {
         // 2D: an annotation arrow (both modes); in 3D a vector3d (`trace`).
@@ -731,7 +744,7 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
         continue;
       }
       const item = raw.kind === "surface" ? paletted(raw, surfaces++) : raw;
-      const t = trace(item, is3d, g.view.shownames, x, y);
+      const t = trace(item, is3d, g.view.shownames, x, y, translucent);
       if (t == null || Array.isArray(t)) {
         // cells (one trace per colour) and vector3d (shaft and head): never merged.
         if (t != null) data.push(...t);

@@ -129,6 +129,10 @@ describe("surface", () => {
       expect(at.length).toBeLessThan(full);
       for (const axis of axes) expect(uncut(at, axis)).toBe(true);
     }
+    // 1/(x*y): the z range from the bulk of the values (T13), finite and bounded.
+    const zr = ((await figure("inline:1")).layout.scene as { zaxis: { range?: [number, number] } }).zaxis.range;
+    expect(zr).toBeDefined();
+    expect(zr!.every((v) => Number.isFinite(v) && Math.abs(v) < 1e3)).toBe(true);
     // ln(x)+y: a wire with holes over x < 0.
     const ln = surfaces(await figure("inline:3"));
     expect(ln.length).toBe(1);
