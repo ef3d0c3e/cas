@@ -194,3 +194,4 @@ C0190 | Which cas commands yield each 2D graphic item kind (app e2e fixtures) | 
 C0191 | Which cas commands yield cells, arc and filled polygons (app region fixtures) | app,e2e,plot,graphics,fixture,cells,arc | 2026-12-04 | 2.8/T4 | CAS-746 T4.c1
 C0192 | Debounced cas/plot re-sampling of a Plotly zoom: controller apart, echo ignored, seam zoom | app,plotly,debounce,resample,vitest,e2e,webdriver | 2026-12-04 | 2.8/T5 | CAS-747 7da75fea
 C0193 | Plotly 3D in the app: cone arrowheads, quaternion camera, live camera via seam | app,plotly,3d,cone,camera,quaternion,e2e,webdriver | 2026-12-04 | 2.8/T6 | CAS-748 0c5d702a
+C0194 | Plotly toImage: round a fractional _fullLayout size before export | plotly,export,png,app,e2e | 2026-12-04 | 2.8/T7 | CI 47326856354 IHDR 727 vs 727.21875
