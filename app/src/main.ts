@@ -1,6 +1,7 @@
 // The page (CAS-DOC-62 §3-§4): `#open`, `#save`, `#run`, `#stop`, `#reset`,
 // `#status`, the `#server-exited` banner, `#editor` on the left and, on the right,
-// `#results` (results.ts) above `#symbols` (symbols.ts). On
+// `#results` (results.ts) above `#symbols` (symbols.ts), and the graph view
+// `#graph` (graphs.ts) as a third column while open. On
 // load it starts cas-lsp, connects the editor's LSP client, checks the cas methods
 // version and opens the editor on one untitled document; Open and Save (files.ts)
 // switch it to a file.
@@ -9,6 +10,7 @@ import "./style.css";
 import { checkCapabilities, casVersion, interrupt, reset, run, symbols } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
 import { openDocument, saveDocument } from "./files";
+import { createGraphs } from "./graphs";
 import { createResults } from "./results";
 import { createSymbols } from "./symbols";
 import { IpcTransport } from "./transport";
@@ -61,10 +63,15 @@ side.append(results, symbolsPane);
 const panes = element("main", { id: "panes" });
 panes.append(editorPane, side);
 document.body.append(toolbar, exited, panes);
-const shown = createResults(results, {
-  version: () => editor?.version() ?? null,
-  select: (range) => editor?.select(range),
-});
+const graphs = createGraphs(panes);
+const shown = createResults(
+  results,
+  {
+    version: () => editor?.version() ?? null,
+    select: (range) => editor?.select(range),
+  },
+  (line, result) => graphs.inline(line, result),
+);
 const symbolsView = createSymbols(symbolsPane, {
   version: () => editor?.version() ?? null,
   select: (range) => editor?.select(range),
@@ -147,7 +154,9 @@ async function runDocument(): Promise<void> {
   const before = status.textContent;
   status.textContent = "Running…";
   try {
-    shown.show(await run(client, editor.uri()));
+    const answer = await run(client, editor.uri());
+    graphs.show(answer);
+    shown.show(answer);
     await showSymbols(editor.uri());
   } catch (error) {
     shown.failed(error instanceof Error ? error.message : String(error));
@@ -181,6 +190,7 @@ async function resetSession(): Promise<void> {
   try {
     await reset(client, editor.uri());
     shown.clear();
+    graphs.clear();
     await showSymbols(editor.uri());
   } catch (error) {
     status.textContent = `Reset failed: ${error instanceof Error ? error.message : String(error)}`;

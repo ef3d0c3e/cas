@@ -137,7 +137,13 @@ function wrap(list: HTMLElement): void {
   }
 }
 
-export function createResults(pane: HTMLElement, target: ResultsTarget): Results {
+/**
+ * `figure.graphic` for a statement whose result has graphics (graphs.ts, §15),
+ * shown in place of its value; absent (vitest), the value is shown.
+ */
+export type GraphicRow = (line: number, result: ShownResult) => HTMLElement;
+
+export function createResults(pane: HTMLElement, target: ResultsTarget, graphic?: GraphicRow): Results {
   const error = document.createElement("p");
   error.className = "run-error";
   error.setAttribute("role", "alert");
@@ -206,7 +212,10 @@ export function createResults(pane: HTMLElement, target: ResultsTarget): Results
       status.textContent = s.status;
       item.append(status);
     }
-    if (s.result != null) item.append(value(s.result));
+    if (s.result != null) {
+      const drawn = graphic != null && (s.result.graphics?.length ?? 0) > 0;
+      item.append(drawn ? graphic(s.range.start.line + 1, s.result) : value(s.result));
+    }
     for (const m of s.messages ?? []) item.append(message(m));
     clickable(item, s.range ?? null);
     return item;

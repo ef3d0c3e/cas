@@ -14,7 +14,7 @@ Layout and testing: `app/README.md`.
   so no root job or the local gate needs a GUI library.
 
 ## CI packages (apt, unpinned)
-`m4 libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev webkit2gtk-driver xvfb`. Not pinned: noble-updates
+`m4 libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev webkit2gtk-driver xvfb mesa-utils`. Not pinned: noble-updates
 keeps only the newest build. The job prints `dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver`; 2.52.6-0ubuntu0.24.04.1
 on 2026-11-30 at the plan, 2.52.6-0ubuntu0.24.04.2 on CI from T3 on (CI 46452796013). `webkit2gtk-driver` provides `/usr/bin/WebKitWebDriver`, passed to tauri-driver as `--native-driver`.
 
@@ -22,6 +22,13 @@ on 2026-11-30 at the plan, 2.52.6-0ubuntu0.24.04.2 on CI from T3 on (CI 46452796
 - `CAS_LSP_PATH`: the cas-lsp binary the app starts; unset or empty means `cas-lsp` beside the app's executable
   (the sidecar copy). CI sets it to `$GITHUB_WORKSPACE/target/debug/cas-lsp`.
 - `CAS_APP_PICK_PATH`: the path the Open/Save picker returns in tests instead of the native dialog (T5).
+
+## GL environment (graphs, CAS-DOC-62 §18)
+- Lever 1 in use: the wdio step runs `xvfb-run -a -s "-screen 0 1280x1024x24"` (a 24-bit screen; the default 8-bit
+  one has no GL visual WebKit can use). No `WEBKIT_*` or `LIBGL_*` variables (levers 2-4) are set.
+- The step "GL renderer under xvfb" (`xvfb-run -a -s "-screen 0 1280x1024x24" glxinfo -B`, apt `mesa-utils`) logs the
+  Mesa renderer before wdio.
+- Scenario graph-webgl logs `webgl renderer: <string> colours: <n>` (WebKitGTK may mask the renderer string).
 
 ## The sidecar
 tauri-build fails any cargo command in app/src-tauri when `bundle.externalBin` is missing, so the job first copies
@@ -37,7 +44,7 @@ tauri-codegen 2.8.0 panics in `generate_context!` when `frontendDist` (`../dist`
   (`cargo install --version 2.2.0 --locked`).
 - npm (package-lock.json): @tauri-apps/api and @tauri-apps/cli 2.13.0, vite 8.4.0, typescript 7.0.2, vitest 5.1.2,
   jsdom 31.0.1, webdriverio and @wdio/* 9.33.1, @types/node 24.19.4; the editor (T4, CAS-DOC-62 §11): @codemirror/lsp-client
-  6.3.1, state 6.7.6, view 6.44.2, commands 6.11.2, autocomplete 6.20.4, lint 6.9.8 (traps: C0151, C0152); katex 0.19.1 (T6, CAS-DOC-62 §6). Node 24 on setup-node (WebdriverIO needs
+  6.3.1, state 6.7.6, view 6.44.2, commands 6.11.2, autocomplete 6.20.4, lint 6.9.8 (traps: C0151, C0152); katex 0.19.1 (T6, CAS-DOC-62 §6); plotly.js-gl3d-dist-min 4.3.1 (2.8 T2, CAS-DOC-62 §13). Node 24 on setup-node (WebdriverIO needs
   `>=24.22.1 <25`).
 - Actions: checkout@v7, setup-node@v7, dtolnay/rust-toolchain@stable, Swatinem/rust-cache@v2, upload-artifact@v7.
 

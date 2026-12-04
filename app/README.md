@@ -32,15 +32,24 @@ app/
   src/semantic.ts                   our semantic-tokens extension: decodeTokens and the cas-tok-* marks;
                                     `.cm-content[data-cas-tokens]` is "fresh" once the marks come from the current
                                     doc's tokens, "pending" from creation and after each change
+  src/figure.ts                     pure: one statement's graphics as one Plotly figure, figure(graphics, mode) ->
+                                    {data, layout, config, is3d, empty, truncated} (§14); 2.8 T2 draws curve and
+                                    surface (filled mesh3d, wire-mesh scatter3d, meta {rows, cols}), skips other kinds
+  src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
+                                    figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
+                                    plot taken as a PNG, one at a time), the graph view section#graph, and the seam
+                                    window.casGraphs {figures, requests, csp, webgl, prove()} (§15, §18)
+  src/plotly.d.ts                   our types for the Plotly calls we make (no @types/plotly.js)
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
-                                    #editor, and #results above #symbols in #side
+                                    #editor, #results above #symbols in #side, and #graph while open
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
   e2e/wdio.conf.ts                  WebdriverIO through tauri-driver
   e2e/helpers.ts                    the fixture, the gallery, editorText, enter, type, token, twoFrames, shoot,
                                     mathBoxes, openFixture, openText, cursorLine, runAndWait
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
-  e2e/specs/<scenario>.e2e.ts       one file per scenario
+  e2e/specs/<scenario>.e2e.ts       one file per scenario; graph-webgl.e2e.ts (scenario 14) proves the 3D scene's
+                                    live WebGL context and read-back colours through casGraphs.prove()
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()

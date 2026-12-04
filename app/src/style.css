@@ -45,6 +45,11 @@ body {
   height: calc(100vh - 2.6rem);
 }
 
+/* With the graph view open (src/graphs.ts, §15): editor, results and symbols, graph. */
+#panes.graph-open {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 5fr);
+}
+
 #editor {
   min-width: 0;
   overflow: hidden;
@@ -162,6 +167,64 @@ body {
 #results.stale li.statement,
 #results.stale .message {
   cursor: default;
+}
+
+/* Inline graphics (src/graphs.ts, §15): the row's full width, 220 px high. */
+#results figure.graphic {
+  margin: 0.2rem 0 0;
+  cursor: pointer;
+}
+#results figure.graphic .plot {
+  width: 100%;
+  height: 220px;
+  color: #888;
+  font-style: italic;
+}
+#results figure.graphic img {
+  display: block;
+  width: 100%;
+  height: 220px;
+  object-fit: contain;
+}
+#results figure.graphic figcaption {
+  color: #888;
+}
+#results.stale figure.graphic {
+  cursor: default;
+}
+
+/* The graph view (src/graphs.ts, §15): a header over the live plot, which fills the rest. */
+#graph {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid #d0d0d0;
+}
+#graph[hidden] {
+  display: none;
+}
+#graph header {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid #eee;
+}
+#graph-list {
+  min-width: 0;
+  max-width: 60%;
+}
+#graph-note {
+  color: #555;
+  font-style: italic;
+}
+#graph-close {
+  margin-left: auto;
+}
+#graph .plot {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* Semantic tokens (src/semantic.ts): cas-lsp's legend, one colour per type. */

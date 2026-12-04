@@ -43,6 +43,145 @@ export interface ShownResult {
   truncated: boolean;
   latex: string | null;
   mathml: string | null;
+  /** The statement's graphics (CAS-DOC-63 §6); absent or null for a value. */
+  graphics?: Graphic[] | null;
+}
+
+/** A graphic (crates/cas-lsp/src/graphics.rs `json`), or cas/plot's `{id, error}` (`failed`). */
+export type Graphic = DrawnGraphic | FailedGraphic;
+
+export interface DrawnGraphic {
+  /** The kept graphic's id for cas/plot; null when not kept. */
+  id: number | null;
+  view: View;
+  items: Item[];
+  truncated: boolean;
+}
+
+export interface FailedGraphic {
+  id: number;
+  error: string;
+}
+
+export type Pair = [number, number];
+export type Triple = [number, number, number];
+
+/** An item's attributes (graphics.rs `style`). */
+export interface Style {
+  /** "#rrggbb". */
+  color: string;
+  lineWidth: number;
+  line: "solid" | "dash" | "dot" | "dashdot" | "dashdotdot";
+  cap: "flat" | "round" | "square" | null;
+  point: "cross" | "rhombus" | "plus" | "square" | "invisible" | "triangle" | "star" | "point";
+  pointWidth: number;
+  fill: boolean;
+  opacity: number;
+  /** 1 .. 4. */
+  quadrant: number;
+  hidden: boolean;
+}
+
+/** Fields every item carries besides its kind's. */
+interface ItemBase {
+  style: Style;
+  legend: string | null;
+}
+
+/** Each run a flat `x, y, x, y, …` list; a break between runs. */
+export interface CurveItem extends ItemBase {
+  kind: "curve";
+  runs: number[][];
+}
+export interface PointItem extends ItemBase {
+  kind: "point";
+  at: Pair;
+}
+export interface SegmentItem extends ItemBase {
+  kind: "segment" | "line" | "vector";
+  from: Pair;
+  to: Pair;
+}
+/** Flat `x, y, …`, closed implicitly. */
+export interface PolygonItem extends ItemBase {
+  kind: "polygon";
+  points: number[];
+}
+export interface TextItem extends ItemBase {
+  kind: "text";
+  at: Pair;
+  text: string;
+}
+/** Rectangles flat `x0, x1, y0, y1, …`; `colors[k]` for decided rectangle k. */
+export interface CellsItem extends ItemBase {
+  kind: "cells";
+  decided: number[];
+  undecided: number[];
+  colors: string[] | null;
+}
+export interface ArcItem extends ItemBase {
+  kind: "arc";
+  center: Pair;
+  radius: number;
+  angles: Pair;
+}
+/**
+ * `rows` by `cols` samples row-major, flat `x, y, z, …`, a null triple a missing
+ * sample; `ranges` `[x0, x1, y0, y1]`; `holes` flat `i, j, …` cells left out.
+ */
+export interface SurfaceItem extends ItemBase {
+  kind: "surface";
+  ranges: [number, number, number, number];
+  rows: number;
+  cols: number;
+  points: (number | null)[];
+  holes: number[];
+}
+/** Each run a flat `x, y, z, …` list. */
+export interface Curve3dItem extends ItemBase {
+  kind: "curve3d";
+  runs: number[][];
+}
+export interface Segment3dItem extends ItemBase {
+  kind: "segment3d" | "vector3d";
+  from: Triple;
+  to: Triple;
+}
+
+export type Item =
+  | CurveItem
+  | PointItem
+  | SegmentItem
+  | PolygonItem
+  | TextItem
+  | CellsItem
+  | ArcItem
+  | SurfaceItem
+  | Curve3dItem
+  | Segment3dItem;
+
+/** A graphic's window and settings (graphics.rs `view`). */
+export interface View {
+  x: Pair;
+  y: Pair;
+  axes: boolean;
+  ortho: boolean;
+  title: string | null;
+  labels: [string, string] | null;
+  xtick: number | null;
+  ytick: number | null;
+  shownames: boolean;
+  axisUnit: [number | null, number | null];
+  axisColor: [string | null, string | null];
+  axisName: [string | null, string | null];
+  z: Pair | null;
+  ztick: number | null;
+  zAxisUnit: number | null;
+  zAxisColor: string | null;
+  zAxisName: string | null;
+  quaternion: [number, number, number, number] | null;
+  texture: string | null;
+  axesMode: number | null;
 }
 
 export interface TextEdit {

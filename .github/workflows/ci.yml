@@ -148,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y m4 libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev webkit2gtk-driver xvfb
+        run: sudo apt-get update && sudo apt-get install -y m4 libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev webkit2gtk-driver xvfb mesa-utils
       - run: dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -187,9 +187,12 @@ jobs:
       - name: Build the debug app
         working-directory: app
         run: npx tauri build --debug --no-bundle
+      # The GL renderer the graph scenarios get (CAS-DOC-62 §18): a 24-bit screen, lever 1.
+      - name: GL renderer under xvfb
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" glxinfo -B
       - name: WebDriver e2e
         working-directory: app
-        run: CAS_LSP_PATH="$GITHUB_WORKSPACE/target/debug/cas-lsp" CAS_APP_PICK_PATH="$RUNNER_TEMP/cas-app/doc.cas" timeout 900 xvfb-run -a npx wdio run e2e/wdio.conf.ts
+        run: CAS_LSP_PATH="$GITHUB_WORKSPACE/target/debug/cas-lsp" CAS_APP_PICK_PATH="$RUNNER_TEMP/cas-app/doc.cas" timeout 900 xvfb-run -a -s "-screen 0 1280x1024x24" npx wdio run e2e/wdio.conf.ts
       - uses: actions/upload-artifact@v7
         if: always()
         with:
