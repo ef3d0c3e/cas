@@ -61,5 +61,6 @@ Every scenario saves `app/e2e/out/<scenario>.png` (`<scenario>-failed.png` on a 
 `gh run download <run-id> -n app-e2e -D .run/<phase>/screenshots`.
 
 ## A hanging e2e step
-Cancel the run and diff its log against the last green one (C0078). The wdio step has `timeout 900`. Job `timeout-minutes: 45` stays: warm runs take about 9 min (13 specs, about 6m40s
-of e2e, CI 46452796013); no cold run measured yet.
+Cancel the run and diff its log against the last green one (C0078). The wdio step has `timeout 1200` (was 900 until 2.8 T10): 19 specs take
+599-606 s warm (CI 47355365410, 47358180002). Job `timeout-minutes: 45` stays: warm runs take about 13 min; no cold run
+measured yet.

@@ -48,11 +48,14 @@ app/
                                     line (clipLine to the window, meta {line}), vector (layout.annotations), polygon,
                                     text, merges adjacent equal items, and the 2D axes from the view; T4 cells (one
                                     filled trace per decided colour, undecided at 0.4; outlines in 3D) and arc (filled
-                                    sector or arc, ≤ 1° a step; arc and radii in 3D); skips other kinds
+                                    sector or arc, ≤ 1° a step; arc and radii in 3D); T6 curve3d, segment3d,
+                                    vector3d (shaft and cone), 2D items at z=0, dark surfaces on Plotly's palette,
+                                    scene axes, the quaternion camera (camera(q)); skips unknown kinds
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
-                                    window.casGraphs {figures, requests, csp, webgl, prove(), relayout()} (§15, §18);
+                                    window.casGraphs {figures, requests, csp, webgl, prove(), relayout(), camera()}
+                                    (§15, §18);
                                     the graph view re-clips line traces on plotly_relayout and re-samples a 2D zoom
                                     or pan through cas/plot (§16), redrawn with Plotly.react at the user's ranges;
                                     #export-svg/#export-png export the view (§17; 3D: PNG only, SVG disabled),
@@ -216,7 +219,10 @@ externalBin file to exist. It then installs tauri-driver and runs these steps:
 - `npm ci`, both type checks, vitest, and `npm run build`
 - `cargo fmt --check`, clippy with `-D warnings`, and `cargo test`
 - `npx tauri build --debug --no-bundle`
-- the e2e run inside `xvfb-run`
+- `glxinfo -B` under a 24-bit xvfb screen (apt `mesa-utils`), logging the GL renderer
+- the e2e run inside `timeout 1200 xvfb-run -a -s "-screen 0 1280x1024x24"`, with `CAS_LSP_PATH`,
+  `CAS_APP_PICK_PATH`, `CAS_APP_PICK_SVG` and `CAS_APP_PICK_PNG` set (docs/ops/app.md); 19 scenarios take
+  about 600 s warm
 
 It uploads e2e/out/ as the artifact `app-e2e`. The vite build runs before clippy
 and test because tauri's `generate_context!` panics when `frontendDist`
