@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Results, createResults } from "../src/results";
+import { type Results, createResults, sourceText } from "../src/results";
 import type { Range, RunResult, ShownResult, Statement } from "../src/types";
 
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -38,12 +38,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Shows `a` as run on `text` (empty: null-result rows show no source). */
+const show = (a: RunResult, text = ""): void => results.show(a, text);
+
 const items = (): HTMLElement[] => [...pane.querySelectorAll<HTMLElement>("li.statement")];
 
 describe("results", () => {
   it("shows each status with its line, in the answer's order", () => {
     const statuses = ["ran", "skipped", "interrupted", "notRun"] as const;
-    results.show(answer(statuses.map((status, i) => statement(i + 4, { status }))));
+    show(answer(statuses.map((status, i) => statement(i + 4, { status }))));
     expect(items().map((li) => li.dataset.status)).toEqual([...statuses]);
     expect(items().map((li) => li.dataset.line)).toEqual(["5", "6", "7", "8"]);
   });
@@ -52,7 +55,7 @@ describe("results", () => {
     const setter = vi.spyOn(Element.prototype, "innerHTML", "set");
     const mathml =
       "<math mode='display' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mn>2</mn><mo>&it;</mo><mi>&pi;</mi></mrow></math>";
-    results.show(answer([statement(0, { result: shownResult({ mathml }) })]));
+    show(answer([statement(0, { result: shownResult({ mathml }) })]));
     const math = pane.querySelector(".math > *");
     expect(math?.localName).toBe("math");
     expect(math?.namespaceURI).toBe(MATHML_NS);
@@ -64,7 +67,7 @@ describe("results", () => {
 
   it("falls back to the input text when the MathML does not parse", () => {
     const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>x</mo></math>";
-    results.show(answer([statement(0, { result: shownResult({ mathml }) })]));
+    show(answer([statement(0, { result: shownResult({ mathml }) })]));
     expect(pane.querySelector(".math")).toBeNull();
     expect(pane.querySelector("code.input")?.textContent).toBe("x + 1");
   });
@@ -74,7 +77,7 @@ describe("results", () => {
     const fenced = wrap("<mfenced><mi>x</mi><mo>+</mo><mn>1</mn></mfenced>");
     const script = wrap("<msub><mi>x</mi><mrow>1</mrow></msub>");
     const fraction = wrap("<mfrac><mi>x</mi><mrow> <mn>2</mn> </mrow></mfrac>");
-    results.show(
+    show(
       answer([
         statement(0, { result: shownResult({ mathml: fenced, latex: "\\left(x+1\\right)" }) }),
         statement(1, { result: shownResult({ mathml: script, latex: "x_{1}" }) }),
@@ -100,7 +103,7 @@ describe("results", () => {
     vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
     vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(100);
     const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>x</mi><mo>+</mo><mn>1</mn></math>";
-    results.show(
+    show(
       answer([
         statement(0, { result: shownResult({ mathml, latex: "x+1" }) }),
         statement(1, { result: shownResult({ mathml, latex: null }) }),
@@ -118,7 +121,7 @@ describe("results", () => {
 
   it("shows the input for null mathml, (cut) when truncated, and the input for evaluator results", () => {
     const mathml = "<math xmlns='http://www.w3.org/1998/Math/MathML'><mi>r</mi></math>";
-    results.show(
+    show(
       answer([
         statement(0, { result: shownResult({ mathml: null }) }),
         statement(1, { result: shownResult({ truncated: true }) }),
@@ -138,7 +141,7 @@ describe("results", () => {
   });
 
   it("treats null result, latex, mathml and fix as absent", () => {
-    results.show(
+    show(
       answer([
         statement(0, { result: null }),
         statement(1, { result: shownResult({ latex: null, mathml: null }) }),
@@ -152,8 +155,44 @@ describe("results", () => {
     expect(failing.querySelectorAll(".message")).toHaveLength(1);
   });
 
+  it("shows a null result's own text, cut by its range from the text at Run", () => {
+    const text = "f(x) := x^2 + 1\ny := f(3);\nf(y) - 1\nz := 1 +\n";
+    const at = (line: number, start: number, endLine: number, end: number): Range => ({
+      start: { line, character: start },
+      end: { line: endLine, character: end },
+    });
+    show(
+      answer([
+        statement(0, { range: at(0, 0, 0, 15) }),
+        statement(1, { range: at(1, 0, 1, 10) }),
+        statement(2, { range: at(2, 0, 2, 8), result: shownResult({ input: "100" }) }),
+        statement(3, {
+          range: at(3, 0, 4, 0),
+          status: "skipped",
+          messages: [{ severity: 1, range: at(3, 8, 3, 8), message: "missing operand", fix: null }],
+        }),
+      ]),
+      text,
+    );
+    const [rule, quiet, valued, open] = items();
+    expect(rule.querySelector(".source")?.textContent).toBe("f(x) := x^2 + 1");
+    expect(quiet.querySelector(".source")?.textContent).toBe("y := f(3);");
+    expect(quiet.querySelector(".line")?.textContent).toBe("2");
+    expect(valued.querySelector(".source")).toBeNull();
+    // The line break inside the range is gone; status and message stay.
+    expect(open.querySelector(".source")?.textContent).toBe("z := 1 +");
+    expect(open.querySelector(".status")?.textContent).toBe("skipped");
+    expect(open.querySelectorAll(".message")).toHaveLength(1);
+  });
+
+  it("collapses whitespace runs and clamps a range past the text", () => {
+    const text = "a  :=\t1 +\n   2";
+    expect(sourceText(text, { start: { line: 0, character: 0 }, end: { line: 1, character: 4 } })).toBe("a := 1 + 2");
+    expect(sourceText(text, { start: { line: 1, character: 3 }, end: { line: 9, character: 0 } })).toBe("2");
+  });
+
   it("marks message severities", () => {
-    results.show(
+    show(
       answer([
         statement(0, {
           messages: [1, 2, 3].map((severity) => ({
@@ -175,7 +214,7 @@ describe("results", () => {
 
   it("selects a statement's or a message's range only while fresh", () => {
     const messageRange: Range = { start: { line: 1, character: 7 }, end: { line: 1, character: 8 } };
-    results.show(
+    show(
       answer([statement(1, { messages: [{ severity: 1, range: messageRange, message: "e", fix: null }] })]),
     );
     items()[0].click();
@@ -192,12 +231,12 @@ describe("results", () => {
 
   it("adds stale for another version, on arrival and after an edit, and shows the label", () => {
     version = 5;
-    results.show(answer([statement(0)], 4));
+    show(answer([statement(0)], 4));
     expect(pane.classList.contains("stale")).toBe(true);
     expect(pane.querySelector<HTMLElement>(".stale-label")?.hidden).toBe(false);
 
     results.busy(true);
-    results.show(answer([statement(0)], 5));
+    show(answer([statement(0)], 5));
     expect(pane.classList.contains("stale")).toBe(false);
     expect(pane.querySelector<HTMLElement>(".stale-label")?.hidden).toBe(true);
 
@@ -207,7 +246,7 @@ describe("results", () => {
   });
 
   it("shows a failure atop the pane and keeps the old results, stale", () => {
-    results.show(answer([statement(2)]));
+    show(answer([statement(2)]));
     results.failed("the run failed: boom");
     expect(pane.firstElementChild?.textContent).toBe("The run failed: the run failed: boom");
     expect(items()).toHaveLength(1);
@@ -215,7 +254,7 @@ describe("results", () => {
   });
 
   it("clears the pane", () => {
-    results.show(answer([statement(0)]));
+    show(answer([statement(0)]));
     results.clear();
     expect(items()).toHaveLength(0);
     expect(pane.classList.contains("stale")).toBe(false);

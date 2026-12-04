@@ -4,15 +4,19 @@
 // `#graph` (graphs.ts) as a third column while open. On
 // load it starts cas-lsp, connects the editor's LSP client, checks the cas methods
 // version and opens the editor on one untitled document; Open and Save (files.ts)
-// switch it to a file.
+// switch it to a file. `span#file` names the document and marks unsaved
+// changes; the window title follows it (title.ts).
 
 import "./style.css";
+import { Text } from "@codemirror/state";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { checkCapabilities, casVersion, interrupt, plot, reset, run, symbols } from "./cas";
 import { type Editor, createClient, createEditor } from "./editor";
 import { exportImage, openDocument, saveDocument } from "./files";
 import { createGraphs } from "./graphs";
 import { createResults } from "./results";
 import { createSymbols } from "./symbols";
+import { fileTitle } from "./title";
 import { IpcTransport } from "./transport";
 import type { InitializeResult } from "./types";
 
@@ -25,6 +29,10 @@ let editor: Editor | null = null;
 let pending = false;
 /** The version check passed: Run, Stop and Reset may be enabled. */
 let usable = false;
+/** The document's file, `null` while untitled. */
+let filePath: string | null = null;
+/** The text last opened or saved; the document is dirty when it differs. */
+let savedText: Text = Text.empty;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -37,6 +45,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const fileLabel = element("span", { id: "file" });
 const status = element("span", { id: "status", role: "status" }, "Starting cas-lsp…");
 const openButton = element("button", { id: "open", type: "button" }, "Open");
 const saveButton = element("button", { id: "save", type: "button" }, "Save");
@@ -54,7 +63,7 @@ const exited = element("div", { id: "server-exited", role: "alert" });
 exited.append(exitedText, " ", restart);
 exited.hidden = true;
 const toolbar = element("header", { id: "toolbar" });
-toolbar.append(openButton, saveButton, runButton, stopButton, resetButton, status);
+toolbar.append(openButton, saveButton, runButton, stopButton, resetButton, fileLabel, status);
 const editorPane = element("div", { id: "editor" });
 const results = element("section", { id: "results" });
 const symbolsPane = element("section", { id: "symbols" });
@@ -81,6 +90,25 @@ const symbolsView = createSymbols(symbolsPane, {
   version: () => editor?.version() ?? null,
   select: (range) => editor?.select(range),
 });
+
+/** `span#file` and the window title, from the path and whether the text differs from the saved text. */
+function updateTitle(): void {
+  const { label, title, dirty } = fileTitle(filePath, editor?.view.state.doc ?? Text.empty, savedText);
+  fileLabel.textContent = label;
+  fileLabel.title = filePath ?? label;
+  if (dirty) fileLabel.setAttribute("data-dirty", "true");
+  else fileLabel.removeAttribute("data-dirty");
+  if (document.title === title) return;
+  // WebDriver reads the page title; Tauri does not copy it to the window.
+  document.title = title;
+  try {
+    getCurrentWindow()
+      .setTitle(title)
+      .catch(() => {});
+  } catch {
+    // Outside Tauri (no window to name).
+  }
+}
 
 function updateButtons(): void {
   runButton.disabled = !usable || pending;
@@ -139,6 +167,7 @@ async function connect(): Promise<void> {
       editor.onChange(() => {
         shown.edited();
         symbolsView.edited();
+        updateTitle();
       });
     }
     openButton.disabled = false;
@@ -154,6 +183,8 @@ async function connect(): Promise<void> {
 async function runDocument(): Promise<void> {
   if (editor == null || pending) return;
   editor.flush();
+  // The text the run is asked on, for the rows with no result (CAS-714).
+  const text = editor.text();
   pending = true;
   graphs.runPending(true);
   updateButtons();
@@ -163,7 +194,7 @@ async function runDocument(): Promise<void> {
   try {
     const answer = await run(client, editor.uri());
     graphs.show(answer);
-    shown.show(answer);
+    shown.show(answer, text);
     await showSymbols(editor.uri());
   } catch (error) {
     shown.failed(error instanceof Error ? error.message : String(error));
@@ -209,11 +240,20 @@ async function resetSession(): Promise<void> {
   }
 }
 
-/** Runs Open or Save; a failure (unreadable file, dialog error) shows in `#status`. */
-async function fileAction(action: (editor: Editor) => Promise<void>, name: string): Promise<void> {
+/**
+ * Runs Open or Save; a failure (unreadable file, dialog error) shows in `#status`.
+ * A done action names the document and makes its text the saved text: Open's
+ * text after it, Save's as it was written.
+ */
+async function fileAction(action: (editor: Editor) => Promise<string | null>, name: string): Promise<void> {
   if (editor == null) return;
+  const before = editor.view.state.doc;
   try {
-    await action(editor);
+    const path = await action(editor);
+    if (path == null) return;
+    filePath = path;
+    savedText = action === saveDocument ? before : editor.view.state.doc;
+    updateTitle();
   } catch (error) {
     status.textContent = `${name} failed: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -230,4 +270,5 @@ runButton.addEventListener("click", () => void runDocument());
 stopButton.addEventListener("click", () => stopRun());
 resetButton.addEventListener("click", () => void resetSession());
 
+updateTitle();
 void connect();

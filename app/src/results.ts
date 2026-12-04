@@ -4,6 +4,8 @@
 // edit (§5). A stale or null range never moves the cursor. MathML of a kind
 // WebKitGTK draws wrong (FALLBACK_KINDS) shows the `latex` through KaTeX; a
 // result wider than the pane is re-rendered as inline KaTeX, which wraps (wrap).
+// A statement with a null result shows its own text, dimmed (`span.source`,
+// §19 CAS-714), cut from the text the run was asked on.
 
 import katex from "katex";
 import "katex/dist/katex.min.css";
@@ -21,8 +23,11 @@ export interface ResultsTarget {
 }
 
 export interface Results {
-  /** Replaces the pane with `answer`; stale on arrival if the text changed during the run. */
-  show(answer: RunResult): void;
+  /**
+   * Replaces the pane with `answer`; stale on arrival if the text changed during the run.
+   * `text` is the document as it stood at Run, the source of null-result rows.
+   */
+  show(answer: RunResult, text: string): void;
   /** "The run failed: <message>" atop the pane; the results shown stay, marked stale. */
   failed(message: string): void;
   /** Empties the pane (after a reset). */
@@ -141,6 +146,21 @@ function wrap(list: HTMLElement): void {
  * `figure.graphic` for a statement whose result has graphics (graphs.ts, §15),
  * shown in place of its value; absent (vitest), the value is shown.
  */
+/**
+ * The text of `range` in `text` (LSP positions, UTF-16), whitespace runs as one
+ * space, trimmed; a range past the text is clamped.
+ */
+export function sourceText(text: string, range: Range): string {
+  const lines = text.split("\n");
+  const offset = (p: Range["start"]): number => {
+    const line = Math.min(Math.max(p.line, 0), lines.length - 1);
+    let start = 0;
+    for (let i = 0; i < line; i++) start += lines[i]!.length + 1;
+    return start + Math.min(Math.max(p.character, 0), lines[line]!.length);
+  };
+  return text.slice(offset(range.start), offset(range.end)).replace(/\s+/g, " ").trim();
+}
+
 export type GraphicRow = (line: number, result: ShownResult) => HTMLElement;
 
 export function createResults(pane: HTMLElement, target: ResultsTarget, graphic?: GraphicRow): Results {
@@ -154,6 +174,8 @@ export function createResults(pane: HTMLElement, target: ResultsTarget, graphic?
   list.className = "statements";
 
   let shown: RunResult | null = null;
+  // The document as it stood at the shown run.
+  let source = "";
   // Set by an edit after the run started, or by a failed run: the version alone
   // misses an edit lsp-client has not synced yet (it bumps the version on sync).
   let forced = false;
@@ -215,6 +237,15 @@ export function createResults(pane: HTMLElement, target: ResultsTarget, graphic?
     if (s.result != null) {
       const drawn = graphic != null && (s.result.graphics?.length ?? 0) > 0;
       item.append(drawn ? graphic(s.range.start.line + 1, s.result) : value(s.result));
+    } else {
+      const text = sourceText(source, s.range);
+      if (text !== "") {
+        const node = document.createElement("span");
+        node.className = "source";
+        node.textContent = text;
+        item.classList.add("quiet");
+        item.append(node);
+      }
     }
     for (const m of s.messages ?? []) item.append(message(m));
     clickable(item, s.range ?? null);
@@ -222,8 +253,9 @@ export function createResults(pane: HTMLElement, target: ResultsTarget, graphic?
   }
 
   return {
-    show(answer) {
+    show(answer, text) {
       shown = answer;
+      source = text;
       error.textContent = "";
       rows = [];
       list.replaceChildren(...answer.statements.map(statement));

@@ -6,10 +6,20 @@
 import { completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { lintGutter } from "@codemirror/lint";
-import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client";
+import {
+  LSPClient,
+  findReferencesKeymap,
+  formatKeymap,
+  hoverTooltips,
+  jumpToDefinitionKeymap,
+  renameKeymap,
+  serverCompletion,
+  serverDiagnostics,
+} from "@codemirror/lsp-client";
 import { Compartment, EditorSelection } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, lineNumbers } from "@codemirror/view";
 import { semanticTokens } from "./semantic";
+import { signatureTooltip } from "./signature";
 
 /** The language ID sent in didOpen. */
 const LANGUAGE_ID = "cas";
@@ -40,7 +50,16 @@ export interface LspRange {
 /** The client; connect it, then wait for `initializing`, before making the editor. */
 export function createClient(): LSPClient {
   return new LSPClient({
-    extensions: [...languageServerExtensions(), semanticTokens()],
+    // languageServerExtensions() without its signatureHelp(), whose tooltip sits
+    // above the line; signature.ts's sits below and marks the parameter (CAS-716).
+    extensions: [
+      serverCompletion(),
+      hoverTooltips(),
+      keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
+      serverDiagnostics(),
+      semanticTokens(),
+      signatureTooltip(),
+    ],
     // lsp-client has one timeout for every request (default 3000 ms), and a cas/run
     // may take longer. 2147483647 is setTimeout's maximum; a larger value fires at once.
     timeout: 2147483647,

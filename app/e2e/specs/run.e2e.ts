@@ -1,6 +1,7 @@
 // Scenario 9, `run` (CAS-DOC-62 §4, §8): Run on the fixture; line 3's statement
 // ran and shows the math `100` at its value's left edge; line 4 carries one
-// error message, and clicking it puts the cursor on line 4.
+// error message, and clicking it puts the cursor on line 4. Lines 1-2 have no
+// result and show their own text (CAS-714).
 
 import { $, $$, browser, expect } from "@wdio/globals";
 import { WAIT, cursorLine, mathBoxes, openFixture, runAndWait, shoot } from "../helpers";
@@ -9,6 +10,16 @@ describe("run", () => {
   it("shows the fixture's results and jumps to line 4's error", async () => {
     await openFixture();
     await runAndWait();
+
+    // A definition and a quiet `;` statement show their own text (CAS-714).
+    for (const [n, text] of [
+      [1, "f(x) := x^2 + 1"],
+      [2, "y := f(3);"],
+    ] as const) {
+      const row = await $(`#results li.statement[data-line="${n}"]`);
+      expect(await row.getAttribute("data-status")).toBe("ran");
+      expect(await row.$(".source").getProperty("textContent")).toBe(text);
+    }
 
     const line3 = await $('#results li.statement[data-line="3"]');
     expect(await line3.getAttribute("data-status")).toBe("ran");

@@ -13,12 +13,20 @@ app/
   index.html
   src/types.ts                      cas-lsp's wire shapes (CAS-DOC-61 §17)
   src/transport.ts                  IpcTransport: the editor client's Transport over Tauri's IPC
-  src/files.ts                      Open and Save: fileUri, openDocument, saveDocument; graph export: imageBytes,
+  src/files.ts                      Open and Save: fileUri, openDocument, saveDocument (each returns the path, or
+                                    null when cancelled); graph export: imageBytes,
                                     exportImage (pick_path svg|png, write_bytes) (the only other IPC caller)
   src/cas.ts                        the methods-version check and the cas/* requests
   src/editor.ts                     CodeMirror 6 and its LSPClient (@codemirror/lsp-client 6.3.1) over the transport;
                                     setDocument swaps the LSP plugin in a Compartment (didClose old, didOpen new), select,
-                                    onChange (every text change)
+                                    onChange (every text change); the client's extensions are languageServerExtensions'
+                                    parts without signatureHelp(), plus semantic.ts and signature.ts
+  src/signature.ts                  the signature tooltip (CAS-716): textDocument/signatureHelp on the server's trigger
+                                    characters, asked again on each edit or cursor move while open, closed on a null
+                                    answer, Escape or blur; below the line (above: false), the active parameter in
+                                    span.cas-sig-active (signatureDom, test/signature.test.ts)
+  src/title.ts                      the document's name for span#file and the window title, ` •` / `• ` when the text
+                                    differs (Text.eq) from the last opened or saved text (CAS-715, test/title.test.ts)
   src/results.ts                    the results pane: statements, MathML (XML-parsed, entities mapped, imported) or input
                                     text, messages, clicks that select only while fresh, the stale class and label;
                                     KaTeX 0.19.1 renders `latex` instead only when the MathML holds a FALLBACK_KINDS
@@ -26,7 +34,8 @@ app/
                                     start at the pane's left edge (MathML keeps display="block", laid out inline-block);
                                     once in the page, a `.math` wider than the pane with `latex` is re-rendered as inline
                                     KaTeX (it breaks at top-level operators) and gets class `wrapped`; without `latex`
-                                    it scrolls
+                                    it scrolls; a null result shows its own text dimmed (span.source, one line,
+                                    ellipsis), cut by its range from the text at Run (sourceText; CAS-714)
   src/symbols.ts                    the symbols view: one row per cas/symbols definition in the server's order
                                     (data-name, data-kind; name, kind, text), clicks that select only while fresh,
                                     "No document" for a null answer, the stale class and label (test/symbols.test.ts)
@@ -52,7 +61,7 @@ app/
                                     latest-and-same-run-only apply, pending/fresh/stale/stopped/error, nothing while
                                     a run is pending or for 3D; requests recorded {seq, ids, window, outcome}
   src/plotly.d.ts                   our types for the Plotly calls we make (no @types/plotly.js)
-  src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
+  src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #file, #status, the #server-exited banner,
                                     #editor, #results above #symbols in #side, and #graph while open
   test/<module>.test.ts             vitest units
   e2e/tsconfig.json                 node, @wdio/globals and mocha types
@@ -143,7 +152,10 @@ root jobs and the local gate need no GUI libraries.
    and `#`, imageBytes for SVG and PNG data URLs, exportImage's pick_path kind and name, its write_bytes
    bytes as a plain array, a cancelled export writing nothing) and results (each status, MathML imported without innerHTML, bad MathML and null mathml fall back
    to input, `(cut)`, evaluator results, severities, clicks only while fresh, stale, a failed run, null fields
-   as absent, a too-wide `.math` re-rendered as inline KaTeX only when it has latex) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
+   as absent, a too-wide `.math` re-rendered as inline KaTeX only when it has latex, a null result's
+   `.source` text cut from the text at Run) and title (label and title before and after an edit and a
+   save, clean again when undone to the saved text) and signature (signatureDom marks the active
+   parameter by offsets or label string, nothing past the last parameter) and symbols (the server's order, kinds and cells, a null range, stale by version and by edit,
    an edit during the request, a null answer, no definitions) and resample (fake clock and cas/plot: the
    debounce, out-of-order answers dropped, -32801 stale until the next run, -32800 stopped, -32602's message,
    nothing while a run is pending, nothing for 3D, an old version's answer dropped); cas includes cas/plot's params. Every IPC call is mocked
@@ -166,15 +178,19 @@ root jobs and the local gate need no GUI libraries.
    it writes it to `CAS_APP_PICK_PATH` with fs and clicks `#open`. Each ends with
    two animation frames and e2e/out/<scenario>.png:
    `open-save` (four lines shown; ` + 2` typed at the end of line 3, Save, the
-   file read back equals the editor's text), `completion` (`si` offers `sin`),
+   file read back equals the editor's text; `#file` text and `data-dirty` and
+   `browser.getTitle()` after Open, after the edit (shot open-save-dirty) and
+   after Save), `completion` (`si` offers `sin`),
    `hover` (`sin` in a typed `sin(x)`: `.cm-tooltip-hover .cm-lsp-hover-tooltip`
    non-empty and containing `sin`; line 3's `f`: containing `f(x)`), `signature`
-   (`f(` shows `.cm-lsp-signature-tooltip` naming `f`, still shown after `1,`),
+   (`f(` shows `.cm-lsp-signature-tooltip` naming `f`, its top below line 5's
+   bottom, `cas-sig-active` `x`; after a typed `h(a, b) := a*b`, `h(1, ` marks `b`),
    `diagnostics` (one `.cm-lint-marker-error`, line 4 the only line with
    `.cm-lintRange-error`/`.cm-lintPoint-error`; hovering the marker shows a
    non-empty `.cm-tooltip-lint .cm-diagnosticText`) and `colouring` (line 1's `f`
    `cas-tok-function`, `2` `cas-tok-number`, different computed colours).
-   T6 adds `run` (line 3 ran with math `100`; one severity-1 message on line 4,
+   T6 adds `run` (lines 1-2 ran and show `.source` `f(x) := x^2 + 1` and
+   `y := f(3);`; line 3 ran with math `100`; one severity-1 message on line 4,
    whose click puts the cursor on line 4), `stop` (the spin statement, Run, busy
    pane, `Running…`, Stop; status `interrupted` or `notRun`; then `1 + 1` shows
    `2`), `gallery` (e2e/gallery.cas: one `math` per statement, the last input

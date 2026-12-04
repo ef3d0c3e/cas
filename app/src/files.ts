@@ -21,22 +21,30 @@ function pick(kind: "open" | "save"): Promise<string | null> {
   return invoke<string | null>("pick_path", { kind });
 }
 
-/** Opens a picked file in the editor, closing the current document without asking. */
-export async function openDocument(editor: Editor): Promise<void> {
+/**
+ * Opens a picked file in the editor, closing the current document without asking.
+ * Returns the path opened, `null` when the pick was cancelled.
+ */
+export async function openDocument(editor: Editor): Promise<string | null> {
   const path = await pick("open");
-  if (path == null) return;
+  if (path == null) return null;
   const text = await invoke<string>("read_text", { path });
   editor.setDocument(fileUri(path), text);
+  return path;
 }
 
-/** Saves to the document's path; an untitled document picks one first and becomes that file. */
-export async function saveDocument(editor: Editor): Promise<void> {
+/**
+ * Saves to the document's path; an untitled document picks one first and becomes that file.
+ * Returns the path written, `null` when the pick was cancelled.
+ */
+export async function saveDocument(editor: Editor): Promise<string | null> {
   const known = filePath(editor.uri());
   const path = known ?? (await pick("save"));
-  if (path == null) return;
+  if (path == null) return null;
   const text = editor.text();
   await invoke("write_text", { path, text });
   if (known == null) editor.setDocument(fileUri(path), text);
+  return path;
 }
 
 /** The file bytes of a Plotly.toImage data URL: svg is URI-encoded text (UTF-8), png is base64. */

@@ -47,7 +47,7 @@ describe("fileUri", () => {
 describe("openDocument", () => {
   it("does nothing when the pick is cancelled", async () => {
     const { editor, documents } = fakeEditor("untitled:Untitled-1", "");
-    await openDocument(editor);
+    expect(await openDocument(editor)).toBe(null);
     expect(calls.map((c) => c.cmd)).toEqual(["pick_path"]);
     expect(calls[0]!.payload).toEqual({ kind: "open" });
     expect(documents).toEqual([]);
@@ -56,7 +56,7 @@ describe("openDocument", () => {
   it("reads the picked file into the editor", async () => {
     picked = "/tmp/a b.cas";
     const { editor, documents } = fakeEditor("untitled:Untitled-1", "");
-    await openDocument(editor);
+    expect(await openDocument(editor)).toBe("/tmp/a b.cas");
     expect(calls[1]).toEqual({ cmd: "read_text", payload: { path: "/tmp/a b.cas" } });
     expect(documents).toEqual([["file:///tmp/a%20b.cas", "x := 1"]]);
   });
@@ -65,7 +65,7 @@ describe("openDocument", () => {
 describe("saveDocument", () => {
   it("does nothing when an untitled document's pick is cancelled", async () => {
     const { editor, documents } = fakeEditor("untitled:Untitled-1", "y := 2");
-    await saveDocument(editor);
+    expect(await saveDocument(editor)).toBe(null);
     expect(calls.map((c) => c.cmd)).toEqual(["pick_path"]);
     expect(calls[0]!.payload).toEqual({ kind: "save" });
     expect(documents).toEqual([]);
@@ -74,7 +74,7 @@ describe("saveDocument", () => {
   it("picks for an untitled document, writes its text, then switches the URI", async () => {
     picked = "/tmp/new #1.cas";
     const { editor, documents } = fakeEditor("untitled:Untitled-1", "y := 2");
-    await saveDocument(editor);
+    expect(await saveDocument(editor)).toBe("/tmp/new #1.cas");
     expect(calls.map((c) => c.cmd)).toEqual(["pick_path", "write_text"]);
     expect(calls[1]!.payload).toEqual({ path: "/tmp/new #1.cas", text: "y := 2" });
     expect(documents).toEqual([["file:///tmp/new%20%231.cas", "y := 2"]]);
@@ -82,7 +82,7 @@ describe("saveDocument", () => {
 
   it("writes a file document to its path without picking", async () => {
     const { editor, documents } = fakeEditor("file:///tmp/a%20b.cas", "z := 3");
-    await saveDocument(editor);
+    expect(await saveDocument(editor)).toBe("/tmp/a b.cas");
     expect(calls).toEqual([{ cmd: "write_text", payload: { path: "/tmp/a b.cas", text: "z := 3" } }]);
     expect(documents).toEqual([]);
   });
