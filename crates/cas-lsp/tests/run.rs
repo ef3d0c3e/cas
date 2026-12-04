@@ -136,7 +136,8 @@ fn an_open_last_statement() {
     let statements = got["result"]["statements"].as_array().unwrap();
     assert_eq!(statements.len(), 2, "{got}");
     let last = &statements[1];
-    assert_eq!(last["range"], span((1, 0), (1, 8)), "{got}");
+    // The statement's node holds its line break.
+    assert_eq!(last["range"], span((1, 0), (2, 0)), "{got}");
     assert_eq!(last["status"], "skipped", "{got}");
     assert_eq!(last["result"], Value::Null, "{got}");
     let messages = last["messages"].as_array().unwrap();
