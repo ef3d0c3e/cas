@@ -4,3 +4,4 @@ T1 | done | CAS-DOC-62 extended for graphs, the plotting library settled, the ph
 T2 | done | Plotly.js in the app: graphic types, a first graph view, WebGL proven under xvfb on CI | - | tasks/T2.md | logs/T2.md | R2.8-001
 T3 | done | 2D lines and marks drawn with axes and legends, inline and in the graph view | - | tasks/T3.md | logs/T3.md | R2.8-001
 T4 | done | 2D regions: polygons, cells, arcs and the statistics plots | - | tasks/T4.md | logs/T4.md | R2.8-003,R2.8-006
+T5 | done | pan and zoom re-sample through cas/plot, debounced, stale answers dropped | - | tasks/T5.md | logs/T5.md | R2.8-001
