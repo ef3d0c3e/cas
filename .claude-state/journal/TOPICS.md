@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-04T17:44:02.049Z
+# filed through: 2026-12-04T18:48:11.826Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -285,5 +285,8 @@ R281 | 2026-12-04 | open | superseded by R282 | Phase 2.8 Desktop app II: graphs
 R282 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | T11's review is closed on the developer's word. | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
 R283 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | The remaining remarks are filed by T13 in Lific's Desktop app module: CAS-756 (c, clipped field arr… | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
 R284 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | Fix b uses rule A. | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
-R285 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | Fix a's range rule applies only when the view gives no y range (2D) or z range (3D). | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
+R285 | 2026-12-04 | decision | superseded by R287 | Phase 2.8 Desktop app II: graphs | Fix a's range rule applies only when the view gives no y range (2D) or z range (3D). | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
 R286 | 2026-12-04 | finding | in force | Phase 2.8 Desktop app II: graphs | plotarea's polygon word is 1_073_741_880, the fill bit plus colour 56 (FL_BLACK), with opacity bits… | .claude-state/journal/2026-12-04/185939-430r-claude-record.md
+R287 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | The automatic window rule lives in cas-core's shared `percentiles` helper and applies only when no… | .claude-state/journal/2026-12-04/200336-433r-claude-record.md
+R288 | 2026-12-04 | finding | in force | Phase 2.8 Desktop app II: graphs | T13 is done under CAS-755: CI 47391999659 (8 jobs, 19 e2e specs) and Fuzz 47391999747 (59 jobs) are… | .claude-state/journal/2026-12-04/200336-433r-claude-record.md
+R289 | 2026-12-04 | open | in force | Phase 2.8 Desktop app II: graphs | Phase 2.8's close question waits on the developer -> Claude recommends closing. | .claude-state/journal/2026-12-04/200336-433r-claude-record.md
