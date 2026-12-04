@@ -510,16 +510,16 @@ fn exact_measures_far_balls_first() {
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }
 
-/// A ball power whose binary exponent would pass `Limits::number_bits` is
-/// left unevaluated, as an exact one is: the fuzz traces' `66^1E9^1E9` and
-/// `2E1150^5^5^5` computed powers of about `3·10^10` and `10^2185` bits
-/// (CAS-719).
+/// A ball power whose binary exponent has more bits than
+/// `Limits::number_bits` is left unevaluated: the fuzz trace's `66^1E9^1E9`
+/// reduced `exp`'s argument at about `3·10^10` bits (CAS-719). `1E9^1E9`
+/// itself, of a 35-bit exponent, is a ball.
 #[test]
 fn ball_powers_past_the_number_bits_stay() {
     let start = Instant::now();
     for input in [
         "Power[66, Power[Decimal[1, 9], Decimal[1, 9]]]",
-        "Power[Decimal[2, 1150], Power[5, Power[5, 5]]]",
+        "Power[Decimal[2, 1150], Power[Decimal[1, 9], Decimal[1, 9]]]",
     ] {
         let found = format!("{:?}", eval(input));
         assert!(found.starts_with("Power["), "{input}: {found}");

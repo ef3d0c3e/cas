@@ -168,8 +168,10 @@ jobs:
           # seed (CAS-DOC-61 §12); bump its generation by hand to merge again.
           # lang_session: m3 re-merges because INITED neared 300 s again (2.5
           # T8 measured ~518 s; R211); was m2 (2.4 T13, CAS-690), m1 before.
+          # m4 (2.9 T1, CAS-719): re-merge after the ball power guard, INITED
+          # ~309 s on the m3 corpus; was m3.
           case '${{ matrix.target }}' in
-            lang_session) gen=m3 ;;
+            lang_session) gen=m4 ;;
             *) gen=m1 ;;
           esac
           echo "corpus=corpus-${{ matrix.target }}${seed:+-$gen}" >> "$GITHUB_OUTPUT"
