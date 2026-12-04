@@ -7,3 +7,4 @@ T4 | done | 2D regions: polygons, cells, arcs and the statistics plots | - | tas
 T5 | done | pan and zoom re-sample through cas/plot, debounced, stale answers dropped | - | tasks/T5.md | logs/T5.md | R2.8-001
 T6 | done | 3D: surfaces with holes, space curves, 3D segments and vectors, rotation | - | tasks/T6.md | logs/T6.md | R2.8-003
 T7 | done | export of the graph view to SVG and PNG | - | tasks/T7.md | logs/T7.md | R2.8-004,R2.8-007
+T8 | done | `z := 1 +` as one statement with its error, and a ball's radius in cas/run's results (CAS-718, CAS-717) | - | tasks/T8.md | logs/T8.md | R2.8-002
