@@ -1,0 +1,18 @@
+plotfunc(1/x, x = -2 .. 2)
+plotparam([cos(t), sin(t)], t = 0 .. pi, tstep = pi/2)
+plotpolar(t, t = 0 .. 3, tstep = 1)
+plotseq(cos(x), x, 0, 3)
+plotlist([1, 4, 9])
+bezier(1, 1+i, 2+i, 3-i, plot)
+plotfield(x*y, [x = -1 .. 1, y = -1 .. 1], xstep = 1, ystep = 1)
+plotode(y, [x, y], [0, 1], x = 0 .. 1, tstep = 0.5)
+plotfunc(x^2, x = -1 .. 1, xstep = 0.5, display = red+line_width_3+dash_line, legend = "f")
+plotfunc(x^2, x = -1 .. 1, axes = 0)
+frame_2d()
+[plotfunc(x, x = 0 .. 1, xstep = 1), plotfunc(x^2, x = 0 .. 1, xstep = 1)]
+plotproba([[1/2, 1/2], [1, 0]], gl_shownames = true)
+[legend(1+i, "q1", quadrant1), legend(1+i, "q2", quadrant2), legend(1+i, "q3", quadrant3), legend(1+i, "q4", quadrant4)]
+LineHorz(1, display = red+dash_line)
+Line(-1, -2, 1, 2, display = blue+dashdotdot_line+line_width_2)
+plotfunc(x^2, x = -1 .. 1, xstep = 1, title = "T", labels = ["a", "b"], gl_ortho = true)
+plotparam([t, t^2], t = -1 .. 1, tstep = 1, gl_x_axis_color = red, gl_y_axis_name = "v", gl_x_axis_unit = 2)

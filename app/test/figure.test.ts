@@ -1,8 +1,10 @@
-// figure.ts (CAS-DOC-62 §14, §18 layer 2): curve and surface traces, the picture
-// rule, the window, skipped kinds and the empty picture. Plotly is never loaded.
+// figure.ts (CAS-DOC-62 §14, §18 layer 2): curve and surface traces, the 2D marks
+// (point, segment, line, vector, polygon, text), style fields, merging, the 2D
+// axes from the view, line clipping, the picture rule, the window, skipped kinds
+// and the empty picture. Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
-import { figure } from "../src/figure";
+import { clipLine, figure } from "../src/figure";
 import type { DrawnGraphic, Item, Style, View } from "../src/types";
 
 const STYLE: Style = {
@@ -163,9 +165,9 @@ describe("figure", () => {
 
   it("skips unknown kinds and kinds not drawn yet", () => {
     const unknown = { kind: "hyperbola", foo: 1, style: STYLE, legend: null } as unknown as Item;
-    const point: Item = { kind: "point", at: [1, 1], style: STYLE, legend: "A" };
+    const arc: Item = { kind: "arc", center: [0, 0], radius: 1, angles: [0, 1], style: STYLE, legend: null };
     const curve: Item = { kind: "curve", runs: [[0, 0, 1, 1]], style: STYLE, legend: null };
-    const fig = figure([graphic([unknown, point, curve])], "view");
+    const fig = figure([graphic([unknown, arc, curve])], "view");
     expect(fig.data).toHaveLength(1);
     expect(fig.data[0]!.type).toBe("scatter");
     expect(fig.empty).toBe(false);
@@ -175,5 +177,239 @@ describe("figure", () => {
     const unknown = { kind: "hyperbola", style: STYLE, legend: null } as unknown as Item;
     expect(figure([graphic([])], "inline").empty).toBe(true);
     expect(figure([graphic([unknown]), { id: 3, error: "gone" }], "inline").empty).toBe(true);
+  });
+
+  it("draws a point as a marker, its legend a label only with shownames", () => {
+    const style: Style = { ...STYLE, point: "rhombus", pointWidth: 2, quadrant: 3 };
+    const p: Item = { kind: "point", at: [1, 2], style, legend: "A" };
+    const plain = figure([graphic([p])], "view").data[0]!;
+    expect(plain).toMatchObject({ type: "scatter", mode: "markers", x: [1], y: [2], showlegend: false });
+    expect(plain.marker).toEqual({ symbol: "diamond", size: 9, color: "#ff0000" });
+    expect(plain.text).toBeUndefined();
+    const named = figure([graphic([p], { shownames: true })], "view");
+    expect(named.data[0]).toMatchObject({ mode: "markers+text", text: ["A"], textposition: "bottom left" });
+    expect(named.layout.showlegend).toBe(false);
+    const hidden = figure([graphic([{ ...p, style: { ...style, hidden: true } }], { shownames: true })], "view");
+    expect(hidden.data[0]).toMatchObject({ mode: "markers" });
+    const invisible = figure([graphic([{ ...p, style: { ...style, point: "invisible" } }], { shownames: true })], "view");
+    expect(invisible.data[0]).toMatchObject({ mode: "text", text: ["A"] });
+    expect(invisible.data[0]!.marker).toBeUndefined();
+  });
+
+  it("maps every point symbol", () => {
+    const symbols: [Style["point"], string][] = [
+      ["cross", "x"],
+      ["rhombus", "diamond"],
+      ["plus", "cross"],
+      ["square", "square"],
+      ["triangle", "triangle-up"],
+      ["star", "star"],
+      ["point", "circle"],
+    ];
+    for (const [point, symbol] of symbols) {
+      const p: Item = { kind: "point", at: [0, 0], style: { ...STYLE, point }, legend: null };
+      expect((figure([graphic([p])], "view").data[0]!.marker as { symbol: string }).symbol).toBe(symbol);
+    }
+  });
+
+  it("maps every dash style and the width", () => {
+    const dashes: [Style["line"], string][] = [
+      ["solid", "solid"],
+      ["dash", "dash"],
+      ["dot", "dot"],
+      ["dashdot", "dashdot"],
+      ["dashdotdot", "6px,3px,2px,3px,2px,3px"],
+    ];
+    for (const [line, dash] of dashes) {
+      const s: Item = { kind: "segment", from: [0, 0], to: [1, 1], style: { ...STYLE, line, lineWidth: 4 }, legend: null };
+      expect(figure([graphic([s])], "view").data[0]!.line).toEqual({ color: "#ff0000", width: 4, dash });
+    }
+  });
+
+  it("draws a segment with its legend in the box, hidden when the style hides it", () => {
+    const s: Item = { kind: "segment", from: [0, 1], to: [2, 3], style: STYLE, legend: "s" };
+    const fig = figure([graphic([s])], "view");
+    expect(fig.data[0]).toMatchObject({ type: "scatter", mode: "lines", x: [0, 2], y: [1, 3], name: "s", showlegend: true });
+    expect(fig.layout.showlegend).toBe(true);
+    const hidden = figure([graphic([{ ...s, style: { ...STYLE, hidden: true } }])], "view");
+    expect(hidden.data[0]!.showlegend).toBe(false);
+    expect(hidden.data[0]!.name).toBeUndefined();
+    expect(hidden.layout.showlegend).toBe(false);
+  });
+
+  it("clips a line to the window and keeps its points in meta", () => {
+    const l: Item = { kind: "line", from: [0, 0], to: [1, 1], style: STYLE, legend: null };
+    const t = figure([graphic([l], { x: [-2, 2], y: [-1, 4] })], "inline").data[0]!;
+    expect(t).toMatchObject({ type: "scatter", mode: "lines", x: [-1, 2], y: [-1, 2] });
+    expect(t.meta).toEqual({ line: [0, 0, 1, 1] });
+  });
+
+  it("clipLine: diagonal, horizontal, vertical, a miss and a degenerate line", () => {
+    expect(clipLine([0, 0], [1, 1], [-2, 2], [-1, 4])).toEqual([-1, -1, 2, 2]);
+    expect(clipLine([5, 1], [6, 1], [-2, 2], [-1, 4])).toEqual([-2, 1, 2, 1]);
+    expect(clipLine([1, -1], [1, 0], [-2, 2], [-1, 4])).toEqual([1, -1, 1, 4]);
+    expect(clipLine([0, 9], [1, 9], [-2, 2], [-1, 4])).toBeNull();
+    expect(clipLine([0, 10], [1, 11], [-2, 2], [-1, 4])).toBeNull();
+    expect(clipLine([1, 1], [1, 1], [-2, 2], [-1, 4])).toBeNull();
+    // Direction reversed: the same chord, from the far end.
+    expect(clipLine([1, 1], [0, 0], [-2, 2], [-1, 4])).toEqual([2, 2, -1, -1]);
+  });
+
+  it("draws a vector as an annotation arrow, in both modes, and not as a trace", () => {
+    const v: Item = { kind: "vector", from: [0, 0], to: [1, 2], style: { ...STYLE, lineWidth: 3 }, legend: null };
+    for (const mode of ["inline", "view"] as const) {
+      const fig = figure([graphic([v])], mode);
+      expect(fig.data).toHaveLength(0);
+      expect(fig.empty).toBe(false);
+      expect(fig.layout.annotations).toEqual([
+        {
+          x: 1,
+          y: 2,
+          ax: 0,
+          ay: 0,
+          xref: "x",
+          yref: "y",
+          axref: "x",
+          ayref: "y",
+          showarrow: true,
+          text: "",
+          arrowhead: 2,
+          arrowcolor: "#ff0000",
+          arrowwidth: 3,
+        },
+      ]);
+    }
+  });
+
+  it("closes a polygon and fills it at the style's opacity, the outline opaque", () => {
+    const p: Item = { kind: "polygon", points: [0, 0, 1, 0, 0, 1], style: { ...STYLE, fill: true, opacity: 0.5 }, legend: null };
+    const t = figure([graphic([p])], "view").data[0]!;
+    expect(t).toMatchObject({ type: "scatter", mode: "lines", x: [0, 1, 0, 0], y: [0, 0, 1, 0], fill: "toself" });
+    expect(t.fillcolor).toBe("rgba(255, 0, 0, 0.5)");
+    expect((t.line as { color: string }).color).toBe("#ff0000");
+    const open = figure([graphic([{ ...p, style: STYLE }])], "view").data[0]!;
+    expect(open.fill).toBeUndefined();
+  });
+
+  it("places text by quadrant, coloured by the style", () => {
+    const positions = ["top right", "top left", "bottom left", "bottom right"];
+    for (let q = 1; q <= 4; q++) {
+      const t: Item = { kind: "text", at: [1, 1], text: `q${q}`, style: { ...STYLE, quadrant: q }, legend: null };
+      expect(figure([graphic([t])], "view").data[0]).toMatchObject({
+        type: "scatter",
+        mode: "text",
+        x: [1],
+        y: [1],
+        text: [`q${q}`],
+        textposition: positions[q - 1],
+        textfont: { color: "#ff0000" },
+      });
+    }
+  });
+
+  it("merges adjacent same-kind, same-style, null-legend items with null separators", () => {
+    const a: Item = { kind: "segment", from: [0, 0], to: [1, 1], style: STYLE, legend: null };
+    const b: Item = { kind: "segment", from: [2, 2], to: [3, 3], style: STYLE, legend: null };
+    const fig = figure([graphic([a, b])], "view");
+    expect(fig.data).toHaveLength(1);
+    expect(fig.data[0]).toMatchObject({ x: [0, 1, null, 2, 3], y: [0, 1, null, 2, 3] });
+    // A different style, a legend, or another kind between breaks the run.
+    const c: Item = { ...b, style: { ...STYLE, color: "#00ff00" } };
+    const d: Item = { ...b, legend: "d" };
+    const e: Item = { kind: "point", at: [0, 0], style: STYLE, legend: null };
+    expect(figure([graphic([a, c])], "view").data).toHaveLength(2);
+    expect(figure([graphic([a, d])], "view").data).toHaveLength(2);
+    expect(figure([graphic([a, e, b])], "view").data).toHaveLength(3);
+    // Points and texts merge too, texts kept in order.
+    const t1: Item = { kind: "text", at: [0, 0], text: "u", style: STYLE, legend: null };
+    const t2: Item = { kind: "text", at: [1, 1], text: "v", style: STYLE, legend: null };
+    expect(figure([graphic([t1, t2])], "view").data[0]).toMatchObject({ x: [0, null, 1], text: ["u", "", "v"] });
+    // Lines keep every line's points for re-clipping.
+    const l1: Item = { kind: "line", from: [0, 0], to: [1, 0], style: STYLE, legend: null };
+    const l2: Item = { kind: "line", from: [0, 0], to: [0, 1], style: STYLE, legend: null };
+    const lines = figure([graphic([l1, l2])], "view").data;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.meta).toEqual({ line: [0, 0, 1, 0, 0, 0, 0, 1] });
+    expect(lines[0]).toMatchObject({ x: [-2, 2, null, 0, 0], y: [0, 0, null, -1, 4] });
+    // Two graphics never merge: a list of plots keeps one trace each.
+    expect(figure([graphic([a]), graphic([b])], "view").data).toHaveLength(2);
+  });
+
+  it("draws 2D marks at z = 0 in 3D and skips vectors there", () => {
+    const items: Item[] = [
+      { kind: "point", at: [1, 2], style: STYLE, legend: null },
+      { kind: "segment", from: [0, 0], to: [1, 1], style: STYLE, legend: null },
+      { kind: "line", from: [0, 0], to: [1, 1], style: STYLE, legend: null },
+      { kind: "text", at: [1, 1], text: "t", style: STYLE, legend: null },
+      { kind: "vector", from: [0, 0], to: [1, 1], style: STYLE, legend: null },
+    ];
+    const fig = figure([graphic(items, { z: [-1, 1] })], "view");
+    expect(fig.data).toHaveLength(4);
+    for (const t of fig.data) {
+      expect(t.type).toBe("scatter3d");
+      expect((t.z as (number | null)[]).every((z) => z === 0)).toBe(true);
+    }
+    expect(fig.data[0]).toMatchObject({ mode: "markers" });
+    expect(fig.data[2]).toMatchObject({ x: [-1, 2], y: [-1, 2] });
+    expect(fig.data[3]).toMatchObject({ mode: "text" });
+    expect(fig.layout.annotations).toBeUndefined();
+  });
+
+  describe("2D axes from the view", () => {
+    const curve: Item = { kind: "curve", runs: [[0, 0, 1, 1]], style: STYLE, legend: null };
+    const axes = (fields: Partial<View>) => {
+      const fig = figure([graphic([curve], fields)], "view");
+      return { x: fig.layout.xaxis as Record<string, unknown>, y: fig.layout.yaxis as Record<string, unknown>, fig };
+    };
+
+    it("axes 1: ticks, grid and zero lines; axes 0: hidden", () => {
+      const on = axes({});
+      expect(on.x).toMatchObject({ visible: true, zeroline: true, showgrid: true });
+      expect(on.y).toMatchObject({ visible: true, zeroline: true, showgrid: true });
+      const off = axes({ axes: false });
+      expect(off.x.visible).toBe(false);
+      expect(off.y.visible).toBe(false);
+      expect(axes({ axesMode: 7 }).x).toMatchObject({ zeroline: true, showgrid: true });
+    });
+
+    it("axesMode 2: the y axis only", () => {
+      const { x, y } = axes({ axesMode: 2 });
+      expect(x).toMatchObject({ showline: false, ticks: "", showticklabels: false, zeroline: false });
+      expect(y).toMatchObject({ showline: true, ticks: "outside", zeroline: false });
+    });
+
+    it("axesMode 3: a frame with ticks, no zero lines; 4 without the y ticks", () => {
+      const three = axes({ axesMode: 3 });
+      for (const a of [three.x, three.y]) expect(a).toMatchObject({ showline: true, mirror: true, ticks: "outside", zeroline: false });
+      const four = axes({ axesMode: 4 });
+      expect(four.x).toMatchObject({ showline: true, mirror: true, ticks: "outside", zeroline: false });
+      expect(four.y).toMatchObject({ showline: true, mirror: true, ticks: "", showticklabels: false, zeroline: false });
+    });
+
+    it("ortho, ticks, units, names, labels, colours and title", () => {
+      expect(axes({ ortho: true }).y).toMatchObject({ scaleanchor: "x", scaleratio: 1 });
+      expect(axes({}).y.scaleanchor).toBeUndefined();
+      const ticks = axes({ xtick: 0.5, ytick: 2 });
+      expect(ticks.x).toMatchObject({ tick0: 0, dtick: 0.5 });
+      expect(ticks.y).toMatchObject({ tick0: 0, dtick: 2 });
+      expect(axes({}).x.dtick).toBeUndefined();
+      const units = axes({ axisUnit: [3, null] });
+      expect(units.x).toMatchObject({ tick0: 0, dtick: 3 });
+      expect(units.y.dtick).toBeUndefined();
+      expect(axes({ xtick: 1, axisUnit: [3, null] }).x.dtick).toBe(1);
+      const names = axes({ axisName: ["time", null], labels: ["a", "b"] });
+      expect(names.x.title).toEqual({ text: "time" });
+      expect(names.y.title).toEqual({ text: "b" });
+      expect(axes({}).x.title).toBeUndefined();
+      const colours = axes({ axisColor: ["#00ff00", null], axisName: ["u", "v"] });
+      expect(colours.x).toMatchObject({
+        linecolor: "#00ff00",
+        tickcolor: "#00ff00",
+        tickfont: { color: "#00ff00" },
+        title: { text: "u", font: { color: "#00ff00" } },
+      });
+      expect(colours.y.linecolor).toBeUndefined();
+      expect(axes({ title: "T" }).fig.layout.title).toEqual({ text: "T" });
+    });
   });
 });

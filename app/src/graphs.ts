@@ -7,7 +7,7 @@
 // besides the graph view's.
 
 import type { PlotlyStatic } from "plotly.js-gl3d-dist-min";
-import { type Figure, figure } from "./figure";
+import { clipLines, type Figure, figure } from "./figure";
 import type { Graphic, RunResult, ShownResult } from "./types";
 
 const INLINE_HEIGHT = 220;
@@ -170,8 +170,9 @@ export function createGraphs(panes: HTMLElement): Graphs {
         if (seq !== drawSeq) return;
         p.purge(plot);
         seam.figures.view = { data: fig.data, layout: fig.layout };
-        await p.newPlot(plot, fig.data, fig.layout, fig.config);
+        const gd = await p.newPlot(plot, fig.data, fig.layout, fig.config);
         if (seq !== drawSeq) return;
+        if (!fig.is3d) gd.on("plotly_relayout", () => void reclip(p, gd, seq, fig));
         section.setAttribute("data-state", fig.empty ? "empty" : "drawn");
       } catch (error) {
         if (seq !== drawSeq) return;
@@ -179,6 +180,37 @@ export function createGraphs(panes: HTMLElement): Graphs {
         section.setAttribute("data-state", "failed");
       }
     })();
+  }
+
+  /**
+   * Re-clips the view's `line` traces (those with `meta.line`) to the window after
+   * a zoom or pan (§14 `line`, §16), and refreshes `seam.figures.view`.
+   */
+  async function reclip(p: PlotlyStatic, gd: HTMLElement, seq: number, fig: Figure): Promise<void> {
+    if (seq !== drawSeq) return;
+    const full = (gd as unknown as { _fullLayout?: { xaxis?: { range?: number[] }; yaxis?: { range?: number[] } } })
+      ._fullLayout;
+    const xr = full?.xaxis?.range;
+    const yr = full?.yaxis?.range;
+    if (xr == null || yr == null) return;
+    const x: [number, number] = [Number(xr[0]), Number(xr[1])];
+    const y: [number, number] = [Number(yr[0]), Number(yr[1])];
+    const traces: number[] = [];
+    const xs: unknown[] = [];
+    const ys: unknown[] = [];
+    fig.data.forEach((t, k) => {
+      const lines = (t.meta as { line?: number[] } | undefined)?.line;
+      if (lines == null) return;
+      const c = clipLines(lines, x, y);
+      traces.push(k);
+      xs.push(c.x);
+      ys.push(c.y);
+    });
+    if (traces.length === 0) return;
+    await p.restyle(gd, { x: xs, y: ys }, traces);
+    if (seq !== drawSeq) return;
+    const data = (gd as unknown as { data?: unknown }).data ?? fig.data;
+    seam.figures.view = { data, layout: (gd as unknown as { layout?: unknown }).layout ?? fig.layout };
   }
 
   /** Draws one inline figure into `box`; the row's state follows. */

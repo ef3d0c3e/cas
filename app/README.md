@@ -34,11 +34,14 @@ app/
                                     doc's tokens, "pending" from creation and after each change
   src/figure.ts                     pure: one statement's graphics as one Plotly figure, figure(graphics, mode) ->
                                     {data, layout, config, is3d, empty, truncated} (§14); 2.8 T2 draws curve and
-                                    surface (filled mesh3d, wire-mesh scatter3d, meta {rows, cols}), skips other kinds
+                                    surface (filled mesh3d, wire-mesh scatter3d, meta {rows, cols}); T3 point, segment,
+                                    line (clipLine to the window, meta {line}), vector (layout.annotations), polygon,
+                                    text, merges adjacent equal items, and the 2D axes from the view; skips other kinds
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
-                                    window.casGraphs {figures, requests, csp, webgl, prove()} (§15, §18)
+                                    window.casGraphs {figures, requests, csp, webgl, prove()} (§15, §18); the graph
+                                    view re-clips line traces on plotly_relayout
   src/plotly.d.ts                   our types for the Plotly calls we make (no @types/plotly.js)
   src/main.ts, src/style.css        the page: #open, #save, #run, #stop, #reset, #status, the #server-exited banner,
                                     #editor, #results above #symbols in #side, and #graph while open
@@ -48,8 +51,11 @@ app/
   e2e/helpers.ts                    the fixture, the gallery, editorText, enter, type, token, twoFrames, shoot,
                                     mathBoxes, openFixture, openText, cursorLine, runAndWait
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
+  e2e/graphs2d.cas                  the 2D graphics gallery (scenario 15): one plot command or mark per line
   e2e/specs/<scenario>.e2e.ts       one file per scenario; graph-webgl.e2e.ts (scenario 14) proves the 3D scene's
-                                    live WebGL context and read-back colours through casGraphs.prove()
+                                    live WebGL context and read-back colours through casGraphs.prove();
+                                    graphs-2d.e2e.ts (scenario 15) checks e2e/graphs2d.cas's handed traces, arrows,
+                                    labels and axes, then a click opens the graph view
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()

@@ -17,6 +17,8 @@ declare module "plotly.js-gl3d-dist-min" {
     newPlot(root: HTMLElement, data: PlotData[], layout?: PlotLayout, config?: PlotConfig): Promise<PlotlyHTMLElement>;
     react(root: HTMLElement, data: PlotData[], layout?: PlotLayout, config?: PlotConfig): Promise<PlotlyHTMLElement>;
     relayout(root: HTMLElement, update: PlotLayout): Promise<PlotlyHTMLElement>;
+    /** `update`'s keys hold one value per trace in `traces`. */
+    restyle(root: HTMLElement, update: Record<string, unknown[]>, traces: number[]): Promise<PlotlyHTMLElement>;
     purge(root: HTMLElement): void;
     /** A data URL of the figure. */
     toImage(

@@ -1,9 +1,23 @@
 // One statement's graphics as one Plotly figure (CAS-DOC-62 §14): pure, no
 // Plotly import, so vitest covers it whole (§18). 2.8 T2 draws `curve` and
-// `surface`; every other kind, known or unknown, is skipped (CAS-DOC-63 §8)
-// until T3-T6 add it.
+// `surface`; T3 the 2D marks (`point`, `segment`, `line`, `vector`, `polygon`,
+// `text`) and the 2D axes; every other kind, known or unknown, is skipped
+// (CAS-DOC-63 §8) until T4-T6 add it.
 
-import type { CurveItem, DrawnGraphic, Graphic, Item, Pair, Style, SurfaceItem, View } from "./types";
+import type {
+  CurveItem,
+  DrawnGraphic,
+  Graphic,
+  Item,
+  Pair,
+  PointItem,
+  PolygonItem,
+  SegmentItem,
+  Style,
+  SurfaceItem,
+  TextItem,
+  View,
+} from "./types";
 
 export type Mode = "inline" | "view";
 export type Trace = Record<string, unknown>;
@@ -64,6 +78,167 @@ function legend(item: Item): Trace {
 
 function line(style: Style): Trace {
   return { color: style.color, width: style.lineWidth, dash: DASH[style.line] ?? "solid" };
+}
+
+const SYMBOL: Record<Style["point"], string | null> = {
+  cross: "x",
+  rhombus: "diamond",
+  plus: "cross",
+  square: "square",
+  invisible: null,
+  triangle: "triangle-up",
+  star: "star",
+  point: "circle",
+};
+
+/** giac's quadrants, counter-clockwise from the upper right (§14). */
+const QUADRANT: Record<number, string> = { 1: "top right", 2: "top left", 3: "bottom left", 4: "bottom right" };
+
+function textposition(style: Style): string {
+  return QUADRANT[style.quadrant] ?? "top right";
+}
+
+/** "#rrggbb" at `opacity` as rgba(). */
+function rgba(color: string, opacity: number): string {
+  const n = Number.parseInt(color.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`;
+}
+
+/**
+ * The part of the infinite line through `from` and `to` inside the window `x` by
+ * `y`, as `[x0, y0, x1, y1]`; null when it misses the window or `from` = `to`.
+ */
+export function clipLine(from: Pair, to: Pair, x: Pair, y: Pair): [number, number, number, number] | null {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  if (dx === 0 && dy === 0) return null;
+  let lo = -Infinity;
+  let hi = Infinity;
+  // Liang-Barsky on an unbounded parameter: each axis bounds t from both sides.
+  for (const [p, d, a, b] of [
+    [from[0], dx, x[0], x[1]],
+    [from[1], dy, y[0], y[1]],
+  ] as const) {
+    if (d === 0) {
+      if (p < Math.min(a, b) || p > Math.max(a, b)) return null;
+      continue;
+    }
+    const t0 = (a - p) / d;
+    const t1 = (b - p) / d;
+    lo = Math.max(lo, Math.min(t0, t1));
+    hi = Math.min(hi, Math.max(t0, t1));
+  }
+  if (lo > hi) return null;
+  return [from[0] + lo * dx, from[1] + lo * dy, from[0] + hi * dx, from[1] + hi * dy];
+}
+
+/**
+ * `lines` (flat `x0, y0, x1, y1, …`, two points per line, a trace's `meta.line`)
+ * clipped to the window, joined by nulls: a line trace's `x` and `y`.
+ */
+export function clipLines(lines: number[], x: Pair, y: Pair): { x: (number | null)[]; y: (number | null)[] } {
+  const xs: (number | null)[] = [];
+  const ys: (number | null)[] = [];
+  for (let k = 0; k + 3 < lines.length; k += 4) {
+    const c = clipLine([lines[k], lines[k + 1]], [lines[k + 2], lines[k + 3]], x, y);
+    if (c == null) continue;
+    if (xs.length > 0) {
+      xs.push(null);
+      ys.push(null);
+    }
+    xs.push(c[0], c[2]);
+    ys.push(c[1], c[3]);
+  }
+  return { x: xs, y: ys };
+}
+
+/** x and y as a 2D scatter or, in 3D, a scatter3d at z = 0. */
+function at(xs: (number | null)[], ys: (number | null)[], is3d: boolean): Trace {
+  if (!is3d) return { type: "scatter", x: xs, y: ys };
+  return { type: "scatter3d", x: xs, y: ys, z: xs.map((v) => (v == null ? null : 0)) };
+}
+
+/** A point: a marker (none when `invisible`), with its legend as a label when `shownames` (§14 Legends). */
+function point(item: PointItem, is3d: boolean, shownames: boolean): Trace | null {
+  const symbol = SYMBOL[item.style.point];
+  const label = shownames && item.legend != null && !item.style.hidden ? item.legend : null;
+  if (symbol == null && label == null) return null;
+  const mode = symbol == null ? "text" : label == null ? "markers" : "markers+text";
+  const t: Trace = { ...at([item.at[0]], [item.at[1]], is3d), mode, showlegend: false };
+  if (symbol != null) {
+    t.marker = { symbol, size: 3 + 3 * item.style.pointWidth, color: item.style.color };
+  }
+  if (label != null) {
+    t.text = [label];
+    t.textposition = textposition(item.style);
+    t.textfont = { color: item.style.color };
+  }
+  return t;
+}
+
+function segment(item: SegmentItem, is3d: boolean): Trace {
+  return {
+    ...at([item.from[0], item.to[0]], [item.from[1], item.to[1]], is3d),
+    mode: "lines",
+    line: line(item.style),
+    ...legend(item),
+  };
+}
+
+/** A line clipped to the window; `meta.line` keeps `from` and `to` for re-clipping (graphs.ts). */
+function infinite(item: SegmentItem, is3d: boolean, x: Pair | null, y: Pair | null): Trace {
+  const lines = [item.from[0], item.from[1], item.to[0], item.to[1]];
+  const clipped = x != null && y != null ? clipLines(lines, x, y) : { x: [item.from[0], item.to[0]], y: [item.from[1], item.to[1]] };
+  return { ...at(clipped.x, clipped.y, is3d), mode: "lines", line: line(item.style), meta: { line: lines }, ...legend(item) };
+}
+
+/** A polygon closed back to its first point; filled in 2D by the style. */
+function polygon(item: PolygonItem, is3d: boolean): Trace | null {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let k = 0; k + 1 < item.points.length; k += 2) {
+    xs.push(item.points[k]);
+    ys.push(item.points[k + 1]);
+  }
+  if (xs.length === 0) return null;
+  xs.push(xs[0]);
+  ys.push(ys[0]);
+  const t: Trace = { ...at(xs, ys, is3d), mode: "lines", line: line(item.style), ...legend(item) };
+  if (!is3d && item.style.fill) {
+    t.fill = "toself";
+    t.fillcolor = rgba(item.style.color, item.style.opacity);
+  }
+  return t;
+}
+
+function text(item: TextItem, is3d: boolean): Trace {
+  return {
+    ...at([item.at[0]], [item.at[1]], is3d),
+    mode: "text",
+    text: [item.text],
+    textposition: textposition(item.style),
+    textfont: { color: item.style.color },
+    ...legend(item),
+  };
+}
+
+/** A vector as a layout annotation (2D only): an arrow from `from` to `to`. */
+function arrow(item: SegmentItem): Trace {
+  return {
+    x: item.to[0],
+    y: item.to[1],
+    ax: item.from[0],
+    ay: item.from[1],
+    xref: "x",
+    yref: "y",
+    axref: "x",
+    ayref: "y",
+    showarrow: true,
+    text: "",
+    arrowhead: 2,
+    arrowcolor: item.style.color,
+    arrowwidth: item.style.lineWidth,
+  };
 }
 
 /** A curve's runs joined by a null pair (a gap, never a segment); in 3D at z = 0. */
@@ -197,16 +372,88 @@ function surface(item: SurfaceItem): Trace {
   };
 }
 
-/** The item's trace, or null for a kind not drawn yet or unknown (skipped). */
-function trace(item: Item, is3d: boolean): Trace | null {
+/** The item's trace, or null for a kind not drawn yet or unknown (skipped); `vector` is an annotation (see `figure`). */
+function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y: Pair | null): Trace | null {
   switch (item.kind) {
     case "curve":
       return curve(item, is3d);
     case "surface":
       return surface(item);
+    case "point":
+      return point(item, is3d, shownames);
+    case "segment":
+      return segment(item, is3d);
+    case "line":
+      return infinite(item, is3d, x, y);
+    case "polygon":
+      return polygon(item, is3d);
+    case "text":
+      return text(item, is3d);
     default:
       return null;
   }
+}
+
+const MERGED = new Set(["curve", "point", "segment", "line", "polygon", "text"]);
+
+/** The merge key of an item (§14: same kind, same style, null legend), or null when it never merges. */
+function mergeKey(item: Item): string | null {
+  return item.legend == null && MERGED.has(item.kind) ? `${item.kind} ${JSON.stringify(item.style)}` : null;
+}
+
+/** Appends `t`'s points to `into` after a null separator (a gap); texts and `meta.line` follow. */
+function merge(into: Trace, t: Trace): void {
+  for (const key of ["x", "y", "z"]) {
+    const a = into[key] as unknown[] | undefined;
+    const b = t[key] as unknown[] | undefined;
+    if (a != null && b != null) a.push(null, ...b);
+  }
+  const ta = into.text as string[] | undefined;
+  const tb = t.text as string[] | undefined;
+  if (ta != null && tb != null) ta.push("", ...tb);
+  const ma = (into.meta as { line?: number[] } | undefined)?.line;
+  const mb = (t.meta as { line?: number[] } | undefined)?.line;
+  if (ma != null && mb != null) ma.push(...mb);
+  if (into.mode === "lines") into.connectgaps = false;
+}
+
+/** The first graphic's non-null `f(view)` (§14 Window: each other view setting). */
+function firstOf<T>(graphics: DrawnGraphic[], f: (v: View) => T | null): T | null {
+  for (const g of graphics) {
+    const v = f(g.view);
+    if (v != null) return v;
+  }
+  return null;
+}
+
+/** One 2D axis (`i` 0 for x, 1 for y) from the view (§14 Axes from the view (2D)). */
+function axis2d(i: 0 | 1, r: Pair | null, shown: DrawnGraphic[], axes: boolean): Trace {
+  const out: Trace = { ...range(r) };
+  if (!axes) return { ...out, visible: false };
+  out.visible = true;
+  const mode = firstOf(shown, (v) => v.axesMode);
+  if (mode === 2) {
+    // bar_plot: the y axis only, with ticks.
+    Object.assign(
+      out,
+      i === 0
+        ? { showline: false, ticks: "", showticklabels: false, zeroline: false, showgrid: false }
+        : { showline: true, ticks: "outside", zeroline: false, showgrid: true },
+    );
+  } else if (mode === 3 || mode === 4) {
+    // histogram (3) and horizontal boxwhisker (4): a frame, no zero lines.
+    Object.assign(out, { showline: true, mirror: true, ticks: "outside", zeroline: false, showgrid: true });
+    if (mode === 4 && i === 1) Object.assign(out, { ticks: "", showticklabels: false });
+  } else {
+    Object.assign(out, { zeroline: true, showgrid: true });
+  }
+  const tick = firstOf(shown, (v) => (i === 0 ? v.xtick : v.ytick)) ?? firstOf(shown, (v) => v.axisUnit[i]);
+  if (tick != null) Object.assign(out, { tick0: 0, dtick: tick });
+  const name = firstOf(shown, (v) => v.axisName[i]) ?? firstOf(shown, (v) => v.labels?.[i] ?? null);
+  const color = firstOf(shown, (v) => v.axisColor[i]);
+  if (color != null) Object.assign(out, { linecolor: color, tickcolor: color, tickfont: { color } });
+  if (name != null) out.title = color != null ? { text: name, font: { color } } : { text: name };
+  return out;
 }
 
 function range(r: Pair | null): Trace {
@@ -217,16 +464,32 @@ function range(r: Pair | null): Trace {
 export function figure(graphics: Graphic[], mode: Mode): Figure {
   const shown = drawn(graphics);
   const is3d = is3dPicture(shown);
-  const data: Trace[] = [];
-  for (const g of shown) {
-    for (const item of g.items) {
-      const t = trace(item, is3d);
-      if (t != null) data.push(t);
-    }
-  }
   const x = union(shown.map((g) => g.view.x));
   const y = union(shown.map((g) => g.view.y));
   const z = union(shown.map((g) => g.view.z));
+  const data: Trace[] = [];
+  const annotations: Trace[] = [];
+  for (const g of shown) {
+    // Merging stays inside one graphic: a list of plots keeps one trace each.
+    let lastKey: string | null = null;
+    for (const item of g.items) {
+      if (item.kind === "vector") {
+        // 2D: an annotation arrow (both modes); 3D vectors are drawn by T6.
+        if (!is3d) annotations.push(arrow(item));
+        lastKey = null;
+        continue;
+      }
+      const t = trace(item, is3d, g.view.shownames, x, y);
+      if (t == null) {
+        lastKey = null;
+        continue;
+      }
+      const key = mergeKey(item);
+      if (key != null && key === lastKey) merge(data[data.length - 1], t);
+      else data.push(t);
+      lastKey = key;
+    }
+  }
   const axes = shown[0]?.view.axes ?? true;
   const ortho = shown[0]?.view.ortho ?? false;
   const title = first(shown, "title");
@@ -245,8 +508,9 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
       aspectmode: ortho ? "data" : "cube",
     };
   } else {
-    layout.xaxis = { ...range(x), visible: axes, zeroline: true };
-    layout.yaxis = { ...range(y), visible: axes, zeroline: true, ...(ortho ? { scaleanchor: "x", scaleratio: 1 } : {}) };
+    layout.xaxis = axis2d(0, x, shown, axes);
+    layout.yaxis = { ...axis2d(1, y, shown, axes), ...(ortho ? { scaleanchor: "x", scaleratio: 1 } : {}) };
+    if (annotations.length > 0) layout.annotations = annotations;
   }
   if (!inline) layout.autosize = true;
 
@@ -265,7 +529,7 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
     layout,
     config,
     is3d,
-    empty: data.length === 0,
+    empty: data.length === 0 && annotations.length === 0,
     truncated: shown.some((g) => g.truncated),
   };
 }
