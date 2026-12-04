@@ -121,6 +121,36 @@ fn parse_errors_carry_their_fixes() {
     );
 }
 
+/// A statement left open at the end of the text is one skipped output with
+/// its error, not a second stray one (CAS-718).
+#[test]
+fn an_open_last_statement_keeps_its_error() {
+    for text in [
+        "z := 1 +",
+        "z := 1 +\n",
+        "a +",
+        "x := ",
+        "1\nz := 1 +  \n\n",
+    ] {
+        let mut session = Session::new();
+        let outputs = session.run(text);
+        let last = outputs.last().unwrap();
+        assert_eq!(
+            outputs.len(),
+            text.lines().filter(|l| !l.trim().is_empty()).count(),
+            "{text:?}"
+        );
+        assert_eq!(
+            text[last.range.clone()].trim_end(),
+            text.trim().lines().last().unwrap().trim_end(),
+            "{text:?}"
+        );
+        assert_eq!(last.progress, Progress::Skipped, "{text:?}");
+        assert_eq!(last.messages.len(), 1, "{text:?}");
+        assert_eq!(last.messages[0].level, Level::Error, "{text:?}");
+    }
+}
+
 /// What a statement defines or assumes stays for the next `run`.
 #[test]
 fn the_context_keeps_what_statements_did() {

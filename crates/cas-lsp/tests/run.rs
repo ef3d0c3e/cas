@@ -126,6 +126,24 @@ fn runs() {
     golden.finish();
 }
 
+/// A statement left open at the end, `z := 1 +`, is one skipped statement
+/// carrying its error, not a second stray one (CAS-718).
+#[test]
+fn an_open_last_statement() {
+    let mut server = init_inline(None);
+    open(&mut server, URI, "x := 2\nz := 1 +\n");
+    let got = run(&mut server, "cas/run", params(None));
+    let statements = got["result"]["statements"].as_array().unwrap();
+    assert_eq!(statements.len(), 2, "{got}");
+    let last = &statements[1];
+    assert_eq!(last["range"], span((1, 0), (1, 8)), "{got}");
+    assert_eq!(last["status"], "skipped", "{got}");
+    assert_eq!(last["result"], Value::Null, "{got}");
+    let messages = last["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{got}");
+    assert_eq!(messages[0]["severity"], 1, "{got}");
+}
+
 /// A cancel and an interrupt of a queued run: nothing runs; the cancel's
 /// error carries the result.
 #[test]

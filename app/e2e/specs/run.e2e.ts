@@ -21,7 +21,10 @@ describe("run", () => {
     expect(box?.left).not.toBeNull();
     expect(Math.abs(box!.left! - box!.valueLeft)).toBeLessThanOrEqual(4);
 
-    // The server may answer more than one statement on line 4 (`z := 1 +`); one error among them.
+    // `z := 1 +` is one skipped statement carrying its error (CAS-718).
+    const line4 = await $$('#results li.statement[data-line="4"]').getElements();
+    expect(line4.length).toBe(1);
+    expect(await line4[0]!.getAttribute("data-status")).toBe("skipped");
     const errors = await $$('#results li.statement[data-line="4"] .message[data-severity="1"]').getElements();
     expect(errors.length).toBe(1);
     await errors[0]!.click();

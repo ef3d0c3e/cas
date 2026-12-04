@@ -78,6 +78,7 @@ use cas_core::{
     Symbol, View,
 };
 use cas_num::ball::{Ball, Float};
+use rowan::NodeOrToken;
 
 use crate::hook::Hook;
 use crate::literal::decimal_balls;
@@ -85,6 +86,7 @@ use crate::lower::{Severity, Statement, lower};
 use crate::names::{Names, Target, unescape_name};
 use crate::parser::{Fix, parse};
 use crate::print::{Balls, PrintError, power_order, print_capped, print_with};
+use crate::syntax::SyntaxKind;
 
 /// Messages write out an expression of at most this many parts, as
 /// cas-core's do: a larger one could take long, sharing parts that its text
@@ -473,7 +475,21 @@ impl Session {
             while let Some(d) = diagnostics.next_if(|d| d.range.start < range.start) {
                 outputs.push(stray(d));
             }
-            while let Some(d) = diagnostics.next_if(|d| d.range.start < range.end) {
+            // So is one past its text before the next significant token, or at
+            // the end of the text: `z := 1 +` at the end is one statement with
+            // its error (CAS-718).
+            let mut gap = range.end;
+            let mut next = node.next_sibling_or_token();
+            while let Some(NodeOrToken::Token(t)) = &next
+                && (t.kind().is_trivia() || t.kind() == SyntaxKind::Newline)
+            {
+                gap = usize::from(t.text_range().end());
+                next = t.next_sibling_or_token();
+            }
+            let last = next.is_none();
+            while let Some(d) =
+                diagnostics.next_if(|d| d.range.start < gap || last && d.range.start == gap)
+            {
                 output.messages.push(d);
             }
             if let Some(statement) = statements.next_if(|s| {
