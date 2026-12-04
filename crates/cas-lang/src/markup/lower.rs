@@ -15,7 +15,8 @@
 //! - `x^(1/2)` is `sqrt(x)`, `x^(-1/2)` `sqrt(x)^-1`; `E^x` and `Exp[x]`
 //!   are `exp(x)`, `E` `exp(1)`.
 //! - Complex numbers are `_CPLX`; balls and decimals giac's doubles, with
-//!   giac's text of the decimal they show (12 significant digits).
+//!   giac's text of the decimal they show (12 significant digits); a shown
+//!   ball its radius cuts is `pm(c, r)` (ours, not giac's: `c ± r`).
 //! - Lists are vectors (equal-length lists of lists print as matrices),
 //!   `Range` is `interval`, the relations giac's (`=` `equal`, `==`
 //!   `same`), `D` `derive`, `Derivative[n][f][x]` at a symbol
@@ -26,8 +27,8 @@
 //! - Other builtins are giac's operator of that name (a table where ours
 //!   differs, else the name's spelling), user functions `of(f, args)`.
 
-use cas_core::{Expr, Integer, Rational, Symbol, View, ball_decimal};
-use cas_num::ball::Ball;
+use cas_core::{Expr, Integer, Rational, Symbol, View, ball_decimal, shown_digits};
+use cas_num::ball::{Ball, DecimalStyle};
 
 use super::tree::{Gen, Sub};
 use crate::names::{Names, Target, unescape_name};
@@ -200,6 +201,18 @@ fn double_text(digits: &str, exponent: i64) -> String {
     }
 }
 
+/// A ball's radius as a double: to nearest at 2 significant digits, giac's
+/// text (`0.01`, not `0.011`: the binary radius of `0.01` sits just above
+/// it). `None` for a radius not finite or beyond `i64` exponents.
+fn radius(b: &Ball) -> Option<Gen> {
+    let r = Ball::exact(b.rad().to_float()?).to_decimal(2, DecimalStyle::Digits);
+    let (digits, exponent) = parse_decimal(&r)?;
+    Some(Gen::Dbl {
+        text: double_text(&digits, exponent),
+        neg: false,
+    })
+}
+
 impl Lowering<'_> {
     /// `e` as giac's tree.
     pub(super) fn tree(&self, e: &Expr) -> Result<Gen, PrintError> {
@@ -215,8 +228,8 @@ impl Lowering<'_> {
             View::Complex(z) => Gen::Cplx(Box::new(rational(z.re())), Box::new(rational(z.im()))),
             View::Ball(b) => self.ball(b).ok_or_else(ball_error)?,
             View::ComplexBall(z) => Gen::Cplx(
-                Box::new(self.ball(z.re()).ok_or_else(ball_error)?),
-                Box::new(self.ball(z.im()).ok_or_else(ball_error)?),
+                Box::new(self.double(z.re()).ok_or_else(ball_error)?),
+                Box::new(self.double(z.im()).ok_or_else(ball_error)?),
             ),
             View::String(s) => Gen::Str(s.to_owned()),
             View::Apply { head, args } => self.apply(head, args)?,
@@ -267,10 +280,27 @@ impl Lowering<'_> {
         }
     }
 
+    /// A real ball: its [`double`](Self::double), or shown, when its
+    /// radius, not the precision, cuts its digits, `pm(c, r)`, `c ± r`
+    /// (CAS-717), `r` the radius to nearest at 2 digits: `ball(0.1, 0.01)`
+    /// is `0.1 ± 0.01`. The parts of a complex ball stay doubles.
+    fn ball(&self, b: &Ball) -> Option<Gen> {
+        let c = self.double(b)?;
+        if let Balls::Shown { working_precision } = self.balls
+            && !b.is_exact()
+            && shown_digits(u64::try_from(b.rel_accuracy_bits()).unwrap_or(0))
+                < shown_digits(working_precision)
+            && let Some(r) = radius(b)
+        {
+            return Some(Gen::symb_n("pm", vec![c, r]));
+        }
+        Some(c)
+    }
+
     /// A ball as a double: giac's text of the decimal it shows, and its
     /// sign. A ball that shows no digit is `0.0`. `None` for a decimal
     /// beyond `i64` exponents.
-    fn ball(&self, b: &Ball) -> Option<Gen> {
+    fn double(&self, b: &Ball) -> Option<Gen> {
         let neg = b.mid().is_negative();
         let magnitude = if neg { b.neg() } else { b.clone() };
         let shown = match self.balls {

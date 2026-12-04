@@ -47,6 +47,9 @@ describe("gallery", () => {
         expect([lines[i], katex, math, input]).toEqual([lines[i], 0, 1, 0]);
       }
     }
+    // The ball shows its radius, `0.1 ± 0.01` (CAS-717).
+    const ball = statements[lines.indexOf("ball(0.1, 0.01)")]!;
+    expect(await ball.$(".value").getText()).toContain("±");
 
     for (const box of await mathBoxes()) {
       const line = lines[box.line - 1]!;

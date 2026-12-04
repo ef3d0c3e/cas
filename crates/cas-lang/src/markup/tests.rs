@@ -940,6 +940,64 @@ fn mathml_departures() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A ball whose radius, not the precision, cuts its digits shows `c ± r`
+/// (CAS-717), binding like a sum; others as the decimal they show. The
+/// texts of the prototypes (`proto/{latex,mathml}/proto/markup.py`) on
+/// `pm(c, r)`, giac has no such node.
+#[test]
+fn a_ball_its_radius_cuts_shows_plus_minus() {
+    let context = context();
+    let rows: &[(&str, &str, &str, &str)] = &[
+        (
+            "ball(0.1, 0.01)",
+            r"0.1\pm 0.01",
+            r"<mrow><mn>0.1</mn><mo>±</mo><mn>0.01</mn></mrow>",
+            r"<apply id='id3'><ci>±</ci><cn id='id1' type='double'>0.1</cn><cn id='id2' type='double'>0.01</cn></apply>",
+        ),
+        (
+            "ball(-0.1, 0.01)",
+            r"-0.1\pm 0.01",
+            r"<mrow><mrow><mo>&minus;</mo><mn>0.1</mn></mrow><mo>±</mo><mn>0.01</mn></mrow>",
+            r"<apply id='id3'><ci>±</ci><apply id='id1'><minus/><cn type='double'>0.1</cn></apply><cn id='id2' type='double'>0.01</cn></apply>",
+        ),
+        (
+            "x*ball(0.1, 0.01)",
+            r"\left(0.1\pm 0.01\right) x",
+            r"<mrow><mfenced><mrow><mn>0.1</mn><mo>±</mo><mn>0.01</mn></mrow></mfenced><mo>&it;</mo><mi>x</mi></mrow>",
+            r"<apply id='id5'><times/><apply id='id3'><ci>±</ci><cn id='id1' type='double'>0.1</cn><cn id='id2' type='double'>0.01</cn></apply><ci id='id4'>x</ci></apply>",
+        ),
+        (
+            "0.1+0.2",
+            "0.3",
+            "<mn>0.3</mn>",
+            "<cn id='id1' type='double'>0.3</cn>",
+        ),
+        (
+            "1/3.0",
+            "0.333333333333",
+            "<mn>0.333333333333</mn>",
+            "<cn id='id1' type='double'>0.333333333333</cn>",
+        ),
+    ];
+    let math = |body: &str| {
+        format!("<math mode='display' xmlns='http://www.w3.org/1998/Math/MathML'>{body}</math>")
+    };
+    let mut failures = Vec::new();
+    for (text, latex, display, content) in rows {
+        for (form, want) in [
+            (Form::Latex, (*latex).to_owned()),
+            (Form::MathmlDisplay, math(display)),
+            (Form::MathmlContent, math(content)),
+        ] {
+            let (got, _) = printed(&context, text, form);
+            if got != want {
+                failures.push(format!("{form:?} {text}: {got:?}, expected {want:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 // ---- limits ---------------------------------------------------------------
 
 #[test]

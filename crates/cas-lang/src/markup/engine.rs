@@ -935,6 +935,14 @@ impl Engine {
                 }
                 return Ok(ml);
             }
+            // Ours, not giac's: a ball `c ± r` (CAS-717), binding like a
+            // sum, its content as `pointminus`'s.
+            "pm" if isbinary => {
+                ml.priority = priority::ADD;
+                let (left, right) = self.leftright(args, Some(ml.priority), flags)?;
+                self.infix(&mut ml, flags, &left, &right, "<ci>±</ci>", "±", "\\pm ");
+                return Ok(ml);
+            }
             // :1869-2032.
             "prod" | "ampersand_times" if vectarg => return self.prod(g, flags, ml),
             // :2033.

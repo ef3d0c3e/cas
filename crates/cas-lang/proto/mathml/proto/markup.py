@@ -857,6 +857,10 @@ def symb2markup(g, flags, isfactor, ml, idc):  # :1774-3611
         if tex:
             ml.latex = left.latex + ("\\oplus " if right.neg else "\\ominus ") + right.latex
         return ml
+    if op == "pm" and isbinary:  # ours, not giac's: a ball c ± r (CAS-717), binding like a sum
+        ml.priority = P_ADD
+        left, right = get_leftright(g.arg.items, ml, flags, idc)
+        return binop(ml, flags, idc, left, right, "<ci>±</ci>", "±", "\\pm ")
     if op in ("prod", "ampersand_times") and vectarg:  # :1869-2032
         return prod2markup(g, flags, ml, idc)
     if op == "pointprod" and vectarg:  # :2033

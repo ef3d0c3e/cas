@@ -733,3 +733,24 @@ fn a_z_window_on_a_2d_graphic() {
     );
     golden.finish();
 }
+
+/// A ball its radius cuts (CAS-717): input form the decimal it shows, its
+/// markup `c ± r`, the texts of cas-lang's prototypes
+/// (`proto/{latex,mathml}/proto/markup.py`) on `pm(0.1, 0.01)`.
+#[test]
+fn a_ball_shows_its_radius() {
+    let mut golden = Golden::default();
+    let mut server = init_inline(None);
+    open(&mut server, URI, "ball(0.1, 0.01)");
+    let got = first_result(&run(&mut server, "cas/run", params(None)));
+    golden.check(
+        "ball",
+        &got,
+        &shown(
+            "0.1",
+            "0.1\\pm 0.01",
+            "<mrow><mn>0.1</mn><mo>±</mo><mn>0.01</mn></mrow>",
+        ),
+    );
+    golden.finish();
+}
