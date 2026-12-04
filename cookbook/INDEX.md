@@ -200,3 +200,4 @@ C0196 | A binding construct in a rule's head leaves Mode::Parameters (lambda, bl
 C0197 | Polynomial power: a size bound is no time bound; bound the last squaring's work | fuzz,timeout,limits,polynomial,power,karatsuba,cas-core | 2026-12-04 | 2.8/T10 | Fuzz 47360715108 rewrite, T10.c2 9ee57804 CAS-753
 C0198 | Inverse iteration: start from the shifted inverse's largest column, not a fixed vector | eigenvectors,inverse-iteration,schur,balls,krawczyk,fuzz,cas-core | 2026-12-04 | 2.8/T10 | Fuzz 47360715108 decompositions_three, T10.c1 226a6316 CAS-752
 C0199 | Plot window: weight adaptive samples by interval share before taking percentiles | plot,window,percentile,pole,adaptive,range | 2026-12-04 | 2.8/T13 | T13.c2 ac40e625 CAS-755
+C0200 | Ball power: refuse by the bound on the result's binary exponent | fuzz,ball,power,limits,guard,cas-core,timeout | 2026-12-04 | 2.9/T1 | T1.c1 1ffb1ac8 CAS-719
