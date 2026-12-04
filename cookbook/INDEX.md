@@ -191,3 +191,4 @@ C0187 | Non-finite numbers in fuzzed JSON requests arrive as null: refuse 'not f
 C0188 | Tauri 2 CSP: allow ipc: in connect-src or IPC silently falls back to postMessage | tauri,csp,ipc,app | 2026-12-04 | 2.8/T2 | CAS-744 a0b3ae4c
 C0189 | WebGL in WebKitGTK under xvfb on CI: 24-bit screen suffices; renderer string masked | webgl,webkit,xvfb,tauri,ci,plotly,e2e | 2026-12-04 | 2.8/T2 | CAS-744 2db71fe8
 C0190 | Which cas commands yield each 2D graphic item kind (app e2e fixtures) | app,e2e,plot,graphics,fixture,plotly | 2026-12-04 | 2.8/T3 | CAS-745 663dfe10
+C0191 | Which cas commands yield cells, arc and filled polygons (app region fixtures) | app,e2e,plot,graphics,fixture,cells,arc | 2026-12-04 | 2.8/T4 | CAS-746 T4.c1

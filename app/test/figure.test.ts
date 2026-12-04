@@ -1,5 +1,6 @@
 // figure.ts (CAS-DOC-62 §14, §18 layer 2): curve and surface traces, the 2D marks
-// (point, segment, line, vector, polygon, text), style fields, merging, the 2D
+// (point, segment, line, vector, polygon, text), the regions (cells, arc), style
+// fields, merging, the 2D
 // axes from the view, line clipping, the picture rule, the window, skipped kinds
 // and the empty picture. Plotly is never loaded.
 
@@ -163,11 +164,10 @@ describe("figure", () => {
     expect(fig.layout.xaxis).toBeUndefined();
   });
 
-  it("skips unknown kinds and kinds not drawn yet", () => {
+  it("skips unknown kinds", () => {
     const unknown = { kind: "hyperbola", foo: 1, style: STYLE, legend: null } as unknown as Item;
-    const arc: Item = { kind: "arc", center: [0, 0], radius: 1, angles: [0, 1], style: STYLE, legend: null };
     const curve: Item = { kind: "curve", runs: [[0, 0, 1, 1]], style: STYLE, legend: null };
-    const fig = figure([graphic([unknown, arc, curve])], "view");
+    const fig = figure([graphic([unknown, curve])], "view");
     expect(fig.data).toHaveLength(1);
     expect(fig.data[0]!.type).toBe("scatter");
     expect(fig.empty).toBe(false);
@@ -289,6 +289,143 @@ describe("figure", () => {
     expect((t.line as { color: string }).color).toBe("#ff0000");
     const open = figure([graphic([{ ...p, style: STYLE }])], "view").data[0]!;
     expect(open.fill).toBeUndefined();
+  });
+
+  it("outlines an unfilled polygon without a fill, filled at its opacity otherwise", () => {
+    const pts = [0, 0, 2, 0, 2, 2, 0, 2];
+    const filled = figure([graphic([{ kind: "polygon", points: pts, style: { ...STYLE, fill: true, opacity: 0.3 }, legend: null }])], "view");
+    expect(filled.data[0]).toMatchObject({ fill: "toself", fillcolor: "rgba(255, 0, 0, 0.3)" });
+    const outlined = figure([graphic([{ kind: "polygon", points: pts, style: STYLE, legend: null }])], "view");
+    expect(outlined.data[0]!.fill).toBeUndefined();
+    expect(outlined.data[0]!.fillcolor).toBeUndefined();
+    expect(outlined.data[0]!.x).toEqual([0, 2, 2, 0, 0]);
+  });
+
+  describe("cells", () => {
+    const cell = (fields: Partial<Extract<Item, { kind: "cells" }>>): Item => ({
+      kind: "cells",
+      decided: [],
+      undecided: [],
+      colors: null,
+      style: STYLE,
+      legend: null,
+      ...fields,
+    });
+
+    it("fills the decided rectangles one trace per colour, opaque and unoutlined", () => {
+      const item = cell({ decided: [0, 1, 0, 1, 1, 2, 0, 1, 2, 3, 0, 1], colors: ["#00ff00", "#0000ff", "#00ff00"] });
+      const fig = figure([graphic([item])], "view");
+      expect(fig.data).toHaveLength(2);
+      const [green, blue] = fig.data;
+      expect(green).toMatchObject({ type: "scatter", mode: "lines", fill: "toself", fillcolor: "#00ff00", line: { color: "#00ff00", width: 0 } });
+      expect(green!.x).toEqual([0, 1, 1, 0, 0, null, 2, 3, 3, 2, 2]);
+      expect(green!.y).toEqual([0, 0, 1, 1, 0, null, 0, 0, 1, 1, 0]);
+      expect(blue).toMatchObject({ fillcolor: "#0000ff", x: [1, 2, 2, 1, 1], y: [0, 0, 1, 1, 0] });
+    });
+
+    it("draws the undecided rectangles in the style's colour at 0.4", () => {
+      const fig = figure([graphic([cell({ decided: [0, 1, 0, 1], undecided: [1, 2, 0, 1, 2, 3, 0, 1] })])], "view");
+      expect(fig.data).toHaveLength(2);
+      expect(fig.data[0]).toMatchObject({ fillcolor: "#ff0000", x: [0, 1, 1, 0, 0] });
+      expect(fig.data[1]).toMatchObject({ fill: "toself", fillcolor: "rgba(255, 0, 0, 0.4)", line: { width: 0 } });
+      expect(fig.data[1]!.x).toEqual([1, 2, 2, 1, 1, null, 2, 3, 3, 2, 2]);
+    });
+
+    it("falls back to the style's colour without colors; empty lists draw nothing", () => {
+      const fig = figure([graphic([cell({ decided: [0, 1, 0, 1, 1, 2, 0, 1] })])], "view");
+      expect(fig.data).toHaveLength(1);
+      expect(fig.data[0]!.fillcolor).toBe("#ff0000");
+      const empty = figure([graphic([cell({})])], "view");
+      expect(empty.data).toHaveLength(0);
+      expect(empty.empty).toBe(true);
+      expect(figure([graphic([cell({ undecided: [0, 1, 0, 1] })])], "view").data).toHaveLength(1);
+    });
+
+    it("never merges adjacent cells items", () => {
+      const item = cell({ decided: [0, 1, 0, 1] });
+      expect(figure([graphic([item, item])], "view").data).toHaveLength(2);
+    });
+
+    it("outlines the rectangles at z = 0 in 3D, no fill", () => {
+      const item = cell({ decided: [0, 1, 0, 1], undecided: [1, 2, 0, 1] });
+      const fig = figure([graphic([item], { z: [-1, 1] })], "view");
+      expect(fig.is3d).toBe(true);
+      expect(fig.data).toHaveLength(2);
+      expect(fig.data[0]).toMatchObject({ type: "scatter3d", mode: "lines", z: [0, 0, 0, 0, 0], line: { color: "#ff0000", width: 2 } });
+      expect(fig.data[0]!.fill).toBeUndefined();
+      expect(fig.data[1]).toMatchObject({ type: "scatter3d", opacity: 0.4 });
+    });
+  });
+
+  describe("arc", () => {
+    const arcItem = (angles: [number, number], fill: boolean, opacity = 1): Item => ({
+      kind: "arc",
+      center: [1, 2],
+      radius: 2,
+      angles,
+      style: { ...STYLE, fill, opacity },
+      legend: null,
+    });
+    const close = (a: unknown, b: number): void => expect(a as number).toBeCloseTo(b, 9);
+
+    it("draws an unfilled arc alone, one point per degree at most", () => {
+      const t = figure([graphic([arcItem([0, Math.PI / 2], false)])], "view").data[0]!;
+      expect(t).toMatchObject({ type: "scatter", mode: "lines" });
+      expect(t.fill).toBeUndefined();
+      const x = t.x as number[];
+      const y = t.y as number[];
+      expect(x).toHaveLength(91);
+      close(x[0], 3);
+      close(y[0], 2);
+      close(x[90], 1);
+      close(y[90], 4);
+    });
+
+    it("draws a filled arc as the sector through the center, at the style's opacity", () => {
+      const t = figure([graphic([arcItem([0, Math.PI], true, 0.6)])], "view").data[0]!;
+      expect(t).toMatchObject({ fill: "toself", fillcolor: "rgba(255, 0, 0, 0.6)", line: { color: "#ff0000" } });
+      const x = t.x as number[];
+      const y = t.y as number[];
+      expect(x).toHaveLength(181 + 2);
+      expect([x[0], y[0]]).toEqual([1, 2]);
+      expect([x[x.length - 1], y[y.length - 1]]).toEqual([1, 2]);
+      close(x[1], 3);
+      close(x[181], -1);
+    });
+
+    it("keeps at least 8 points on a short arc", () => {
+      const t = figure([graphic([arcItem([0, 0.01], false)])], "view").data[0]!;
+      expect(t.x).toHaveLength(8);
+    });
+
+    it("wraps counter-clockwise when the end angle is below the start", () => {
+      const t = figure([graphic([arcItem([(3 * Math.PI) / 2, 0], false)])], "view").data[0]!;
+      const x = t.x as number[];
+      const y = t.y as number[];
+      expect(x).toHaveLength(91);
+      close(x[0], 1);
+      close(y[0], 0);
+      // Through the fourth quadrant (x > center), not the long way round.
+      expect(x[45]! > 1).toBe(true);
+      close(x[90], 3);
+      close(y[90], 2);
+    });
+
+    it("merges adjacent equal arcs with a null gap", () => {
+      const a = arcItem([0, Math.PI / 2], true);
+      const fig = figure([graphic([a, a])], "view");
+      expect(fig.data).toHaveLength(1);
+      expect(fig.data[0]!.x).toHaveLength(2 * 93 + 1);
+    });
+
+    it("draws the arc and its two radii at z = 0 in 3D, no fill", () => {
+      const t = figure([graphic([arcItem([0, Math.PI / 2], true)], { z: [-1, 1] })], "view").data[0]!;
+      expect(t.type).toBe("scatter3d");
+      expect(t.fill).toBeUndefined();
+      expect(t.x).toHaveLength(93);
+      expect((t.z as number[]).every((v) => v === 0)).toBe(true);
+      expect([(t.x as number[])[0], (t.x as number[])[92]]).toEqual([1, 1]);
+    });
   });
 
   it("places text by quadrant, coloured by the style", () => {

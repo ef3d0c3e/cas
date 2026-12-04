@@ -36,7 +36,9 @@ app/
                                     {data, layout, config, is3d, empty, truncated} (§14); 2.8 T2 draws curve and
                                     surface (filled mesh3d, wire-mesh scatter3d, meta {rows, cols}); T3 point, segment,
                                     line (clipLine to the window, meta {line}), vector (layout.annotations), polygon,
-                                    text, merges adjacent equal items, and the 2D axes from the view; skips other kinds
+                                    text, merges adjacent equal items, and the 2D axes from the view; T4 cells (one
+                                    filled trace per decided colour, undecided at 0.4; outlines in 3D) and arc (filled
+                                    sector or arc, ≤ 1° a step; arc and radii in 3D); skips other kinds
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
@@ -52,10 +54,16 @@ app/
                                     mathBoxes, openFixture, openText, cursorLine, runAndWait
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
   e2e/graphs2d.cas                  the 2D graphics gallery (scenario 15): one plot command or mark per line
+  e2e/regions.cas                   the regions and statistics gallery (scenario 16): plotarea, plotinequation,
+                                    plotimplicit, plotcontour, plotdensity, histogram, bar_plot, pie, boxwhisker,
+                                    scatterplot, linear_regression_plot, one per line
   e2e/specs/<scenario>.e2e.ts       one file per scenario; graph-webgl.e2e.ts (scenario 14) proves the 3D scene's
                                     live WebGL context and read-back colours through casGraphs.prove();
                                     graphs-2d.e2e.ts (scenario 15) checks e2e/graphs2d.cas's handed traces, arrows,
-                                    labels and axes, then a click opens the graph view
+                                    labels and axes, then a click opens the graph view; regions.e2e.ts (scenario
+                                    16) checks e2e/regions.cas's fills and opacities, cell traces (decided, undecided
+                                    at 0.4), pie sectors and labels, axesMode 2/3/4, shoots e2e/out/regions*.png and
+                                    the graph view of the inequation (graph-view-regions.png)
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()

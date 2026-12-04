@@ -1,10 +1,12 @@
 // One statement's graphics as one Plotly figure (CAS-DOC-62 §14): pure, no
 // Plotly import, so vitest covers it whole (§18). 2.8 T2 draws `curve` and
 // `surface`; T3 the 2D marks (`point`, `segment`, `line`, `vector`, `polygon`,
-// `text`) and the 2D axes; every other kind, known or unknown, is skipped
-// (CAS-DOC-63 §8) until T4-T6 add it.
+// `text`) and the 2D axes; T4 the regions (`cells`, `arc`); every other kind,
+// known or unknown, is skipped (CAS-DOC-63 §8) until T5-T6 add it.
 
 import type {
+  ArcItem,
+  CellsItem,
   CurveItem,
   DrawnGraphic,
   Graphic,
@@ -211,6 +213,81 @@ function polygon(item: PolygonItem, is3d: boolean): Trace | null {
   return t;
 }
 
+/**
+ * Cells: the decided rectangles one filled trace per colour (`colors[k]`, else the
+ * style's, opaque, no outline), the undecided one trace in the style's colour at
+ * 0.4. Rectangles are closed and null-separated; in 3D their outlines at z = 0.
+ */
+function cells(item: CellsItem, is3d: boolean): Trace[] {
+  const groups = new Map<string, number[]>();
+  for (let k = 0; k + 3 < item.decided.length; k += 4) {
+    const color = item.colors?.[k / 4] ?? item.style.color;
+    const rects = groups.get(color) ?? [];
+    rects.push(...item.decided.slice(k, k + 4));
+    groups.set(color, rects);
+  }
+  const out: Trace[] = [];
+  const draw = (rects: number[], color: string, opacity: number): void => {
+    if (rects.length < 4) return;
+    const xs: (number | null)[] = [];
+    const ys: (number | null)[] = [];
+    for (let k = 0; k + 3 < rects.length; k += 4) {
+      const [x0, x1, y0, y1] = rects.slice(k, k + 4);
+      if (xs.length > 0) {
+        xs.push(null);
+        ys.push(null);
+      }
+      xs.push(x0, x1, x1, x0, x0);
+      ys.push(y0, y0, y1, y1, y0);
+    }
+    const t: Trace = { ...at(xs, ys, is3d), mode: "lines", connectgaps: false, ...legend(item) };
+    if (is3d) {
+      t.line = { color, width: item.style.lineWidth };
+      if (opacity < 1) t.opacity = opacity;
+    } else {
+      t.line = { color, width: 0 };
+      t.fill = "toself";
+      t.fillcolor = opacity < 1 ? rgba(color, opacity) : color;
+    }
+    out.push(t);
+  };
+  for (const [color, rects] of groups) draw(rects, color, 1);
+  draw(item.undecided, item.style.color, 0.4);
+  return out;
+}
+
+/**
+ * An arc: center + radius (cos t, sin t), t from `angles[0]` to `angles[1]`
+ * counter-clockwise, at most 1° a step and at least 8 points. Filled, the sector
+ * (center, arc, center) with the style's fill; in 3D its outline at z = 0.
+ */
+function arc(item: ArcItem, is3d: boolean): Trace {
+  const [a0, a1] = item.angles;
+  let span = a1 - a0;
+  if (span < 0) span = (span % (2 * Math.PI)) + 2 * Math.PI;
+  // 1e-9: a whole number of degrees must not gain a step from rounding.
+  const steps = Math.max(7, Math.ceil((span * 180) / Math.PI - 1e-9));
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let s = 0; s <= steps; s++) {
+    const t = a0 + (span * s) / steps;
+    xs.push(item.center[0] + item.radius * Math.cos(t));
+    ys.push(item.center[1] + item.radius * Math.sin(t));
+  }
+  if (item.style.fill) {
+    xs.unshift(item.center[0]);
+    ys.unshift(item.center[1]);
+    xs.push(item.center[0]);
+    ys.push(item.center[1]);
+  }
+  const t: Trace = { ...at(xs, ys, is3d), mode: "lines", line: line(item.style), ...legend(item) };
+  if (!is3d && item.style.fill) {
+    t.fill = "toself";
+    t.fillcolor = rgba(item.style.color, item.style.opacity);
+  }
+  return t;
+}
+
 function text(item: TextItem, is3d: boolean): Trace {
   return {
     ...at([item.at[0]], [item.at[1]], is3d),
@@ -372,8 +449,11 @@ function surface(item: SurfaceItem): Trace {
   };
 }
 
-/** The item's trace, or null for a kind not drawn yet or unknown (skipped); `vector` is an annotation (see `figure`). */
-function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y: Pair | null): Trace | null {
+/**
+ * The item's trace (`cells`: its traces), or null for a kind not drawn yet or
+ * unknown (skipped); `vector` is an annotation (see `figure`).
+ */
+function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y: Pair | null): Trace | Trace[] | null {
   switch (item.kind) {
     case "curve":
       return curve(item, is3d);
@@ -389,12 +469,16 @@ function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y:
       return polygon(item, is3d);
     case "text":
       return text(item, is3d);
+    case "cells":
+      return cells(item, is3d);
+    case "arc":
+      return arc(item, is3d);
     default:
       return null;
   }
 }
 
-const MERGED = new Set(["curve", "point", "segment", "line", "polygon", "text"]);
+const MERGED = new Set(["curve", "point", "segment", "line", "polygon", "text", "arc"]);
 
 /** The merge key of an item (§14: same kind, same style, null legend), or null when it never merges. */
 function mergeKey(item: Item): string | null {
@@ -480,7 +564,9 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
         continue;
       }
       const t = trace(item, is3d, g.view.shownames, x, y);
-      if (t == null) {
+      if (t == null || Array.isArray(t)) {
+        // cells: one trace per colour, never merged.
+        if (t != null) data.push(...t);
         lastKey = null;
         continue;
       }
