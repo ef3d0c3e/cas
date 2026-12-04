@@ -66,8 +66,12 @@ const DRAWS: usize = 32;
 /// The bits a power of numbers may have at a point, at most: a larger one
 /// stays unevaluated, where computing it could take seconds
 /// (`Limits::number_bits`), and is approximated by balls (CAS-175). Also
-/// the most bits of those balls.
+/// the most bits of those balls' precision.
 const NUMBER_BITS: u64 = 1 << 12;
+
+/// The binary exponent a ball power may reach when a point's value is
+/// approximated (`Limits::number_bits` there; CAS-175, CAS-719).
+const BALL_BITS: u64 = 1 << 24;
 
 /// The heads whose value depends on the form of their arguments, not only
 /// on their values, so that substituting a point does not commute with
@@ -420,7 +424,11 @@ fn approximate(ctx: &Context, v: Value) -> Value {
         return v;
     };
     let bits = ctx.working_precision().saturating_add(32).min(NUMBER_BITS);
-    match value(approximation(ctx, &e, bits)) {
+    let mut ctx = ctx.clone();
+    let mut limits = ctx.limits();
+    limits.number_bits = BALL_BITS;
+    ctx.set_limits(limits);
+    match value(approximation(&ctx, &e, bits)) {
         v @ (Value::Exact(_) | Value::Approximate(_)) => v,
         _ => Value::Nothing,
     }
