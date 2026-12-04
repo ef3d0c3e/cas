@@ -998,6 +998,39 @@ fn a_ball_its_radius_cuts_shows_plus_minus() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The same balls in giac's `mathml` document (`crate::mathml`): `c ± r`,
+/// bracketed in a product like a sum (CAS-717). The texts of the
+/// prototype (`proto/mathml/doc/mathml_proto.py`) on `pm(c, r)`.
+#[test]
+fn a_ball_its_radius_cuts_shows_plus_minus_in_a_mathml_document() {
+    let context = context();
+    let rows: &[(&str, &str)] = &[
+        (
+            "ball(0.1, 0.01)",
+            r"<mrow><mn>0.1</mn></mrow><mo>±</mo><mrow><mn>0.01</mn></mrow>",
+        ),
+        (
+            "x*ball(0.1, 0.01)",
+            r" <mo>(</mo><mrow><mn>0.1</mn></mrow><mo>±</mo><mrow><mn>0.01</mn></mrow> <mo>)</mo><mi>x</mi>",
+        ),
+    ];
+    let page = |body: &str| {
+        format!(
+            r#"<?xml version="1.0" encoding="iso-8859-1"?> | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN" | "http://www.w3.org/TR/MathML2/dtd/xhtml-math11-f.dtd" [ | <!ENTITY mathml "http://www.w3.org/1998/Math/MathML"> | ]> | <html xmlns="http://www.w3.org/1999/xhtml"> | <body> |  | <math mode="display" xmlns="http://www.w3.org/1998/Math/MathML"> |  | {body} |  | </math><br/> |  | </body> | </html> | "#
+        )
+    };
+    let mut failures = Vec::new();
+    for (text, body) in rows {
+        let want = page(body);
+        let (got, _) = printed(&context, text, Form::MathmlDocument);
+        let got = got.replace('\n', " | ");
+        if got != want {
+            failures.push(format!("{text}: {got:?}, expected {want:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 // ---- limits ---------------------------------------------------------------
 
 #[test]

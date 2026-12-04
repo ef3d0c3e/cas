@@ -651,7 +651,7 @@ def prod_vect2mathml(v):  # :274
     s = ""
     prec_int = False
     for k, it in enumerate(v):
-        if isinstance(it, Symb) and it.op in ("plus", "neg"):
+        if isinstance(it, Symb) and it.op in ("plus", "neg", "pm"):  # pm: ours (CAS-717)
             s += " <mo>(</mo>" + gen2mathml(it) + " <mo>)</mo>"
         elif isinstance(it, Cplx):
             if not is_zero(it.re) and not is_zero(it.im):
@@ -678,7 +678,7 @@ def prod_vect2mathml_no_bra(v):  # :321
     s = ""
     prec_int = False
     for k, it in enumerate(v):
-        if isinstance(it, Symb) and it.op in ("plus", "neg"):
+        if isinstance(it, Symb) and it.op in ("plus", "neg", "pm"):  # pm: ours (CAS-717)
             s += " <mo>(</mo>" + gen2mathml(it) + " <mo>)</mo>"
         elif isinstance(it, Cplx):
             if not is_zero(it.re) and not is_zero(it.im):
@@ -708,7 +708,8 @@ def printsommetasoperator_mml(f, sop):  # :369
     eq = sop in ("<mo>=</mo>", "<mo>≈</mo>")
     if isinstance(a, Frac):
         s = gen2mathml(a)
-    elif not need_parenthesis(a) or (isinstance(a, Symb) and a.op == "of") or eq:
+    elif not (need_parenthesis(a) or (isinstance(a, Symb) and a.op == "pm")) or (
+            isinstance(a, Symb) and a.op == "of") or eq:
         s = gen2mathml(a)
     else:
         s = "<mo>(</mo>" + gen2mathml(a) + "<mo>)</mo>"
@@ -979,7 +980,7 @@ def symbolic2mathml(g):  # :1571
         s = ""
         for i, x in enumerate(v):
             if isinstance(x, Symb) and x.op == "neg":
-                if isinstance(x.arg, Symb) and x.arg.op == "plus":
+                if isinstance(x.arg, Symb) and x.arg.op in ("plus", "pm"):
                     s += "<mo>-</mo><mrow><mo>(</mo>" + gen2mathml(x.arg) + "<mo>)</mo></mrow>"
                 else:
                     s += "<mo>-</mo><mrow>" + gen2mathml(x.arg) + "</mrow>"
@@ -1031,6 +1032,8 @@ def symbolic2mathml(g):  # :1571
         if is_int(base):
             return s_no_bra if is_positive(base) else s_bra
         return s_no_bra
+    if op == "pm" and len(v) == 2:  # ours, not giac's: a ball c ± r (CAS-717)
+        return "<mrow>" + gen2mathml(v[0]) + "</mrow><mo>±</mo><mrow>" + gen2mathml(v[1]) + "</mrow>"
     if opstring == "/":
         return "<mfrac><mrow>" + gen2mathml(v[0]) + "</mrow><mrow>" + gen2mathml(v[1]) + "</mrow></mfrac>"
     return "<mi>" + opstring + "</mi><mrow><mo>(</mo>" + ",".join(gen2mathml(x) for x in v) + "<mo>)</mo></mrow>"

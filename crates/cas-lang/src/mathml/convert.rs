@@ -213,7 +213,8 @@ impl Writer {
         let mut prec_int = false;
         for (k, it) in v.iter().enumerate() {
             match it {
-                Gen::Symb(op, _) if op == "plus" || op == "neg" => {
+                // Ours: a ball `c ± r` (CAS-717) bracketed like a sum.
+                Gen::Symb(op, _) if op == "plus" || op == "neg" || op == "pm" => {
                     s.push_str(" <mo>(</mo>");
                     s.push_str(&self.node(it)?);
                     s.push_str(" <mo>)</mo>");
@@ -253,8 +254,8 @@ impl Writer {
             return Ok(String::new());
         };
         let eq = sop == "<mo>=</mo>" || sop == "<mo>≈</mo>";
-        let mut s = if matches!(a, Gen::Frac(..)) || !need_parenthesis(a) || a.is_sym(&["of"]) || eq
-        {
+        let par = need_parenthesis(a) || a.is_sym(&["pm"]);
+        let mut s = if matches!(a, Gen::Frac(..)) || !par || a.is_sym(&["of"]) || eq {
             self.node(a)?
         } else {
             format!("<mo>(</mo>{}<mo>)</mo>", self.node(a)?)
@@ -579,6 +580,12 @@ impl Writer {
             "plus" => self.plus(v),
             "prod" => self.prod(v),
             "pow" => self.pow(v),
+            // Ours, not giac's: a ball `c ± r` (CAS-717).
+            "pm" if v.len() == 2 => Ok(format!(
+                "<mrow>{}</mrow><mo>±</mo><mrow>{}</mrow>",
+                self.node(&v[0])?,
+                self.node(&v[1])?
+            )),
             // :1761-1764.
             "division" if v.len() >= 2 => Ok(format!(
                 "<mfrac><mrow>{}</mrow><mrow>{}</mrow></mfrac>",
@@ -653,7 +660,7 @@ impl Writer {
         for (i, x) in v.iter().enumerate() {
             match x {
                 Gen::Symb(op, a) if op == "neg" => {
-                    if a.is_sym(&["plus"]) {
+                    if a.is_sym(&["plus", "pm"]) {
                         s.push_str("<mo>-</mo><mrow><mo>(</mo>");
                         s.push_str(&self.node(a)?);
                         s.push_str("<mo>)</mo></mrow>");
