@@ -100,6 +100,17 @@ export function createGraphs(panes: HTMLElement): Graphs {
   let drawSeq = 0;
   /** Inline 2D plots to purge when the run is replaced. */
   let inlinePlots: HTMLElement[] = [];
+  // An inline 2D plot has a fixed pixel width; it follows its row when the panes change (the graph view opening).
+  const resized = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.target as HTMLElement;
+      const width = Math.max(Math.round(entry.contentRect.width), 200);
+      if (inlinePlots.includes(box) && box.dataset.width !== String(width)) {
+        box.dataset.width = String(width);
+        void loadPlotly().then((p) => p.relayout(box, { width }));
+      }
+    }
+  });
   /** One inline drawing at a time. */
   let queue: Promise<void> = Promise.resolve();
 
@@ -183,6 +194,8 @@ export function createGraphs(panes: HTMLElement): Graphs {
         box.replaceChildren();
         await p.newPlot(box, fig.data, layout, fig.config);
         inlinePlots.push(box);
+        box.dataset.width = String(width);
+        resized.observe(box);
       } else {
         // Off-screen at the inline size, taken as a PNG, purged (frees its WebGL context).
         const scratch = document.createElement("div");
@@ -245,7 +258,10 @@ export function createGraphs(panes: HTMLElement): Graphs {
 
   return {
     show(answer) {
-      for (const box of inlinePlots) void loadPlotly().then((p) => p.purge(box));
+      for (const box of inlinePlots) {
+        resized.unobserve(box);
+        void loadPlotly().then((p) => p.purge(box));
+      }
       inlinePlots = [];
       for (const key of Object.keys(seam.figures)) if (key.startsWith("inline:")) delete seam.figures[key];
       entries = answer.statements.flatMap((s) =>
@@ -292,7 +308,10 @@ export function createGraphs(panes: HTMLElement): Graphs {
       return node;
     },
     clear() {
-      for (const box of inlinePlots) void loadPlotly().then((p) => p.purge(box));
+      for (const box of inlinePlots) {
+        resized.unobserve(box);
+        void loadPlotly().then((p) => p.purge(box));
+      }
       inlinePlots = [];
       seam.figures = {};
       entries = [];
