@@ -76,7 +76,7 @@ describe("export", () => {
     const png = await exported("png", pngFile);
     isPng(png);
     const size: unknown = await browser.execute(
-      'const f = document.querySelector("#graph .plot")._fullLayout; return [f.width, f.height];',
+      'const f = document.querySelector("#graph .plot")._fullLayout; return [Math.round(f.width), Math.round(f.height)];',
     );
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(size as [number, number]);
 

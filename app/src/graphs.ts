@@ -488,7 +488,9 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     try {
       const p = await loadPlotly();
       const full = (plot as unknown as { _fullLayout?: { width?: number; height?: number } })._fullLayout;
-      const url = await p.toImage(plot, { format, width: full?.width, height: full?.height });
+      // Whole pixels: the view's height can be fractional (727.21875 on CI), a PNG's cannot.
+      const px = (n: number | undefined): number | undefined => (n == null ? undefined : Math.round(n));
+      const url = await p.toImage(plot, { format, width: px(full?.width), height: px(full?.height) });
       const saved = await deps.exportImage(url, format, line);
       section.setAttribute("data-export", `${saved ? format : "cancelled"} ${++exports}`);
     } catch (error) {
