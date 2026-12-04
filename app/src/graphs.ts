@@ -26,6 +26,11 @@ export interface CasGraphs {
   prove(): Promise<void>;
   /** `Plotly.relayout` of the graph view (WebDriver cannot reach Plotly): a zoom without the mouse. */
   relayout(update: Record<string, unknown>): Promise<void>;
+  /**
+   * The graph view's live 3D camera: `layout.scene.camera`, each field missing
+   * there read from `_fullLayout.scene.camera`; null when neither has one (2D, closed).
+   */
+  camera(): { eye: unknown; up: unknown; center: unknown } | null;
 }
 
 declare global {
@@ -114,6 +119,21 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     async relayout(update) {
       const p = await loadPlotly();
       await p.relayout(plot, update);
+    },
+    camera() {
+      type Camera = { eye?: unknown; up?: unknown; center?: unknown };
+      const gd = plot as unknown as {
+        layout?: { scene?: { camera?: Camera } };
+        _fullLayout?: { scene?: { camera?: Camera } };
+      };
+      const own = gd.layout?.scene?.camera;
+      const full = gd._fullLayout?.scene?.camera;
+      if (own == null && full == null) return null;
+      return {
+        eye: own?.eye ?? full?.eye ?? null,
+        up: own?.up ?? full?.up ?? null,
+        center: own?.center ?? full?.center ?? null,
+      };
     },
   };
   window.casGraphs = seam;

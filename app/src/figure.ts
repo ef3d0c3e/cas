@@ -1,12 +1,15 @@
 // One statement's graphics as one Plotly figure (CAS-DOC-62 §14): pure, no
 // Plotly import, so vitest covers it whole (§18). 2.8 T2 draws `curve` and
 // `surface`; T3 the 2D marks (`point`, `segment`, `line`, `vector`, `polygon`,
-// `text`) and the 2D axes; T4 the regions (`cells`, `arc`); every other kind,
-// known or unknown, is skipped (CAS-DOC-63 §8) until T5-T6 add it.
+// `text`) and the 2D axes; T4 the regions (`cells`, `arc`); T6 the 3D kinds
+// (`curve3d`, `segment3d`, `vector3d`, a 2D `vector` in 3D), the surface palette,
+// the scene axes and the camera from the view's quaternion. Every other kind,
+// known or unknown, is skipped (CAS-DOC-63 §8).
 
 import type {
   ArcItem,
   CellsItem,
+  Curve3dItem,
   CurveItem,
   DrawnGraphic,
   Graphic,
@@ -14,10 +17,12 @@ import type {
   Pair,
   PointItem,
   PolygonItem,
+  Segment3dItem,
   SegmentItem,
   Style,
   SurfaceItem,
   TextItem,
+  Triple,
   View,
 } from "./types";
 
@@ -337,6 +342,80 @@ function curve(item: CurveItem, is3d: boolean): Trace {
   return { type: "scatter3d", ...common, z: x.map((v) => (v == null ? null : 0)) };
 }
 
+/** A space curve's runs joined by a null triple (a gap, never a segment). */
+function curve3d(item: Curve3dItem): Trace {
+  const x: (number | null)[] = [];
+  const y: (number | null)[] = [];
+  const z: (number | null)[] = [];
+  item.runs.forEach((run, r) => {
+    if (r > 0) {
+      x.push(null);
+      y.push(null);
+      z.push(null);
+    }
+    for (let k = 0; k + 2 < run.length; k += 3) {
+      x.push(run[k]);
+      y.push(run[k + 1]);
+      z.push(run[k + 2]);
+    }
+  });
+  return { type: "scatter3d", mode: "lines", x, y, z, connectgaps: false, line: line(item.style), ...legend(item) };
+}
+
+function segment3d(item: Segment3dItem): Trace {
+  const { from, to } = item;
+  return {
+    type: "scatter3d",
+    mode: "lines",
+    x: [from[0], to[0]],
+    y: [from[1], to[1]],
+    z: [from[2], to[2]],
+    line: line(item.style),
+    ...legend(item),
+  };
+}
+
+/** A 3D vector's head: its length as a fraction of the vector. */
+const HEAD = 0.12;
+
+/**
+ * A 3D vector: its shaft (a segment3d) and a one-colour `cone` head with its tip
+ * at `to`, `HEAD` of the vector long (absolute sizemode: the cone of the largest
+ * vector, here the only one, is `sizeref` long). A null vector is its shaft only.
+ */
+function vector3d(item: Segment3dItem): Trace[] {
+  const shaft = segment3d(item);
+  const d = [item.to[0] - item.from[0], item.to[1] - item.from[1], item.to[2] - item.from[2]];
+  const norm = Math.hypot(d[0], d[1], d[2]);
+  if (!(norm > 0)) return [shaft];
+  const color = item.style.color;
+  const head: Trace = {
+    type: "cone",
+    x: [item.to[0]],
+    y: [item.to[1]],
+    z: [item.to[2]],
+    u: [d[0] * HEAD],
+    v: [d[1] * HEAD],
+    w: [d[2] * HEAD],
+    anchor: "tip",
+    sizemode: "absolute",
+    sizeref: norm * HEAD,
+    colorscale: [
+      [0, color],
+      [1, color],
+    ],
+    showscale: false,
+    hoverinfo: "skip",
+    showlegend: false,
+  };
+  return [shaft, head];
+}
+
+/** A 2D point lifted to z = 0. */
+function lift(p: Pair): Triple {
+  return [p[0], p[1], 0];
+}
+
 /**
  * A surface: vertices are the non-null samples, renumbered; cell (i, j) is drawn
  * when its four corners are non-null and it is not a hole. Filled, a mesh3d of
@@ -451,7 +530,8 @@ function surface(item: SurfaceItem): Trace {
 
 /**
  * The item's trace (`cells`: its traces), or null for a kind not drawn yet or
- * unknown (skipped); `vector` is an annotation (see `figure`).
+ * unknown (skipped); a 2D `vector` is an annotation (see `figure`), in 3D a
+ * vector3d at z = 0.
  */
 function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y: Pair | null): Trace | Trace[] | null {
   switch (item.kind) {
@@ -459,6 +539,14 @@ function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y:
       return curve(item, is3d);
     case "surface":
       return surface(item);
+    case "curve3d":
+      return curve3d(item);
+    case "segment3d":
+      return segment3d(item);
+    case "vector3d":
+      return vector3d(item);
+    case "vector":
+      return is3d ? vector3d({ ...item, kind: "vector3d", from: lift(item.from), to: lift(item.to) }) : null;
     case "point":
       return point(item, is3d, shownames);
     case "segment":
@@ -478,7 +566,7 @@ function trace(item: Item, is3d: boolean, shownames: boolean, x: Pair | null, y:
   }
 }
 
-const MERGED = new Set(["curve", "point", "segment", "line", "polygon", "text", "arc"]);
+const MERGED = new Set(["curve", "point", "segment", "line", "polygon", "text", "arc", "curve3d", "segment3d"]);
 
 /** The merge key of an item (§14: same kind, same style, null legend), or null when it never merges. */
 function mergeKey(item: Item): string | null {
@@ -531,13 +619,91 @@ function axis2d(i: 0 | 1, r: Pair | null, shown: DrawnGraphic[], axes: boolean):
   } else {
     Object.assign(out, { zeroline: true, showgrid: true });
   }
-  const tick = firstOf(shown, (v) => (i === 0 ? v.xtick : v.ytick)) ?? firstOf(shown, (v) => v.axisUnit[i]);
+  return decorate(out, i, shown);
+}
+
+/** An axis's ticks, title and colour from the view (`i` 0 x, 1 y, 2 z), as in 2D (§14). */
+function decorate(out: Trace, i: 0 | 1 | 2, shown: DrawnGraphic[]): Trace {
+  const tick =
+    i === 2
+      ? (firstOf(shown, (v) => v.ztick) ?? firstOf(shown, (v) => v.zAxisUnit))
+      : (firstOf(shown, (v) => (i === 0 ? v.xtick : v.ytick)) ?? firstOf(shown, (v) => v.axisUnit[i]));
   if (tick != null) Object.assign(out, { tick0: 0, dtick: tick });
-  const name = firstOf(shown, (v) => v.axisName[i]) ?? firstOf(shown, (v) => v.labels?.[i] ?? null);
-  const color = firstOf(shown, (v) => v.axisColor[i]);
+  const name =
+    i === 2
+      ? firstOf(shown, (v) => v.zAxisName)
+      : (firstOf(shown, (v) => v.axisName[i]) ?? firstOf(shown, (v) => v.labels?.[i] ?? null));
+  const color = i === 2 ? firstOf(shown, (v) => v.zAxisColor) : firstOf(shown, (v) => v.axisColor[i]);
   if (color != null) Object.assign(out, { linecolor: color, tickcolor: color, tickfont: { color } });
   if (name != null) out.title = color != null ? { text: name, font: { color } } : { text: name };
   return out;
+}
+
+/** One scene axis (§14 Axes and camera from the view (3D)); `axesMode` does not apply in 3D. */
+function axis3d(i: 0 | 1 | 2, r: Pair | null, shown: DrawnGraphic[], axes: boolean): Trace {
+  const out: Trace = { ...range(r) };
+  if (!axes) return { ...out, visible: false };
+  return decorate({ ...out, visible: true }, i, shown);
+}
+
+type Vec = { x: number; y: number; z: number };
+
+/**
+ * The scene camera for giac's quaternion `[x, y, z, w]` (normalised): eye
+ * R^-1·(0, 0, 2), up R^-1·(0, 1, 0), centre 0; the identity looks down z with y
+ * up. Null for a null or zero quaternion (Plotly's default camera).
+ */
+export function camera(q: [number, number, number, number] | null): { eye: Vec; up: Vec; center: Vec } | null {
+  if (q == null) return null;
+  const n = Math.hypot(q[0], q[1], q[2], q[3]);
+  if (!(n > 0)) return null;
+  // R^-1 is the rotation by the conjugate (-x, -y, -z, w): v + w t + q × t, t = 2 q × v.
+  const [qx, qy, qz, w] = [-q[0] / n, -q[1] / n, -q[2] / n, q[3] / n];
+  const rotate = (vx: number, vy: number, vz: number): Vec => {
+    const tx = 2 * (qy * vz - qz * vy);
+    const ty = 2 * (qz * vx - qx * vz);
+    const tz = 2 * (qx * vy - qy * vx);
+    return {
+      x: vx + w * tx + (qy * tz - qz * ty),
+      y: vy + w * ty + (qz * tx - qx * tz),
+      z: vz + w * tz + (qx * ty - qy * tx),
+    };
+  };
+  return { eye: rotate(0, 0, 2), up: rotate(0, 1, 0), center: { x: 0, y: 0, z: 0 } };
+}
+
+/** Plotly's default colour cycle: a dark surface takes PALETTE[k % 10] (§14). */
+const PALETTE = [
+  "#1f77b4",
+  "#ff7f0e",
+  "#2ca02c",
+  "#d62728",
+  "#9467bd",
+  "#8c564b",
+  "#e377c2",
+  "#7f7f7f",
+  "#bcbd22",
+  "#17becf",
+];
+
+/** The relative luminance of "#rrggbb" (sRGB, WCAG). */
+function luminance(color: string): number {
+  const n = Number.parseInt(color.slice(1, 7), 16);
+  const linear = (c: number): number => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear((n >> 16) & 255) + 0.7152 * linear((n >> 8) & 255) + 0.0722 * linear(n & 255);
+}
+
+/**
+ * The `k`-th surface of the figure with its colour: giac's dark defaults (56, 57,
+ * 58: luminance < 0.05) take PALETTE[k % n], so each surface of a list differs and
+ * a filled one shows its shading; any other colour is kept.
+ */
+function paletted(item: SurfaceItem, k: number): SurfaceItem {
+  if (!(luminance(item.style.color) < 0.05)) return item;
+  return { ...item, style: { ...item.style, color: PALETTE[k % PALETTE.length]! } };
 }
 
 function range(r: Pair | null): Trace {
@@ -553,19 +719,21 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
   const z = union(shown.map((g) => g.view.z));
   const data: Trace[] = [];
   const annotations: Trace[] = [];
+  let surfaces = 0;
   for (const g of shown) {
     // Merging stays inside one graphic: a list of plots keeps one trace each.
     let lastKey: string | null = null;
-    for (const item of g.items) {
-      if (item.kind === "vector") {
-        // 2D: an annotation arrow (both modes); 3D vectors are drawn by T6.
-        if (!is3d) annotations.push(arrow(item));
+    for (const raw of g.items) {
+      if (raw.kind === "vector" && !is3d) {
+        // 2D: an annotation arrow (both modes); in 3D a vector3d (`trace`).
+        annotations.push(arrow(raw));
         lastKey = null;
         continue;
       }
+      const item = raw.kind === "surface" ? paletted(raw, surfaces++) : raw;
       const t = trace(item, is3d, g.view.shownames, x, y);
       if (t == null || Array.isArray(t)) {
-        // cells: one trace per colour, never merged.
+        // cells (one trace per colour) and vector3d (shaft and head): never merged.
         if (t != null) data.push(...t);
         lastKey = null;
         continue;
@@ -587,12 +755,15 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
   };
   if (title != null) layout.title = { text: title };
   if (is3d) {
-    layout.scene = {
-      xaxis: { ...range(x), visible: axes },
-      yaxis: { ...range(y), visible: axes },
-      zaxis: { ...range(z), visible: axes },
+    const scene: Record<string, unknown> = {
+      xaxis: axis3d(0, x, shown, axes),
+      yaxis: axis3d(1, y, shown, axes),
+      zaxis: axis3d(2, z, shown, axes),
       aspectmode: ortho ? "data" : "cube",
     };
+    const cam = camera(firstOf(shown, (v) => v.quaternion));
+    if (cam != null) scene.camera = cam;
+    layout.scene = scene;
   } else {
     layout.xaxis = axis2d(0, x, shown, axes);
     layout.yaxis = { ...axis2d(1, y, shown, axes), ...(ortho ? { scaleanchor: "x", scaleratio: 1 } : {}) };

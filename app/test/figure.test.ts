@@ -2,10 +2,12 @@
 // (point, segment, line, vector, polygon, text), the regions (cells, arc), style
 // fields, merging, the 2D
 // axes from the view, line clipping, the picture rule, the window, skipped kinds
-// and the empty picture. Plotly is never loaded.
+// and the empty picture; the 3D kinds (curve3d, segment3d, vector3d, a 2D vector
+// in 3D), surface holes and palette, the scene axes and the camera. Plotly is
+// never loaded.
 
 import { describe, expect, it } from "vitest";
-import { clipLine, figure } from "../src/figure";
+import { camera, clipLine, figure } from "../src/figure";
 import type { DrawnGraphic, Item, Style, View } from "../src/types";
 
 const STYLE: Style = {
@@ -472,7 +474,7 @@ describe("figure", () => {
     expect(figure([graphic([a]), graphic([b])], "view").data).toHaveLength(2);
   });
 
-  it("draws 2D marks at z = 0 in 3D and skips vectors there", () => {
+  it("draws 2D marks at z = 0 in 3D, a vector as a vector3d", () => {
     const items: Item[] = [
       { kind: "point", at: [1, 2], style: STYLE, legend: null },
       { kind: "segment", from: [0, 0], to: [1, 1], style: STYLE, legend: null },
@@ -481,15 +483,155 @@ describe("figure", () => {
       { kind: "vector", from: [0, 0], to: [1, 1], style: STYLE, legend: null },
     ];
     const fig = figure([graphic(items, { z: [-1, 1] })], "view");
-    expect(fig.data).toHaveLength(4);
+    // Four marks, then the vector's shaft and cone head.
+    expect(fig.data).toHaveLength(6);
     for (const t of fig.data) {
-      expect(t.type).toBe("scatter3d");
       expect((t.z as (number | null)[]).every((z) => z === 0)).toBe(true);
     }
+    for (const t of fig.data.slice(0, 5)) expect(t.type).toBe("scatter3d");
     expect(fig.data[0]).toMatchObject({ mode: "markers" });
     expect(fig.data[2]).toMatchObject({ x: [-1, 2], y: [-1, 2] });
     expect(fig.data[3]).toMatchObject({ mode: "text" });
+    expect(fig.data[4]).toMatchObject({ mode: "lines", x: [0, 1], y: [0, 1], z: [0, 0] });
+    expect(fig.data[5]).toMatchObject({ type: "cone", x: [1], y: [1], z: [0], anchor: "tip" });
     expect(fig.layout.annotations).toBeUndefined();
+  });
+
+  describe("3D kinds", () => {
+    const close = (a: unknown, b: number): void => expect(a as number).toBeCloseTo(b, 9);
+
+    it("leaves hole cells and null corners out, filled and wire", () => {
+      // 3 by 4: six cells; (0,0) loses its corner (0,0), (1,2) is a hole: four drawn.
+      const filled = figure([graphic([surface(3, 4, true, [[0, 0]], [1, 2])])], "view").data[0]!;
+      expect(filled.i).toHaveLength(8);
+      const xs = filled.x as number[];
+      const ys = filled.y as number[];
+      const tri = (filled.i as number[]).map((a, n) => [a, (filled.j as number[])[n]!, (filled.k as number[])[n]!]);
+      // No triangle lies in the hole cell: none has a corner (2,3), the hole's far corner, with (1,2).
+      for (const t of tri) {
+        const at = t.map((v) => `${xs[v]},${ys[v]}`);
+        expect(at.includes("1,2") && at.includes("2,3")).toBe(false);
+      }
+      const wire = figure([graphic([surface(3, 4, false, [[0, 0]], [1, 2])])], "view").data[0]!;
+      const edges = segments(wire);
+      // Four cells, 16 edges less 3 shared; the hole's own edges (1,3)-(2,3) and (2,2)-(2,3) are not drawn.
+      expect(edges).toHaveLength(13);
+      expect(new Set(edges).size).toBe(13);
+      expect(edges).not.toContain("1,3-2,3");
+      expect(edges).not.toContain("2,2-2,3");
+      expect(edges.some((e) => e.startsWith("0,0") || e.includes("-0,0"))).toBe(false);
+    });
+
+    it("splits a curve3d's runs with null triples", () => {
+      const c: Item = { kind: "curve3d", runs: [[0, 0, 0, 1, 1, 1], [2, 2, 2, 3, 3, 3], [4, 4, 4, 5, 5, 5]], style: STYLE, legend: null };
+      const fig = figure([graphic([c], { z: [0, 5] })], "view");
+      expect(fig.is3d).toBe(true);
+      const t = fig.data[0]!;
+      expect(t).toMatchObject({ type: "scatter3d", mode: "lines", connectgaps: false });
+      expect(t.x).toEqual([0, 1, null, 2, 3, null, 4, 5]);
+      expect(t.z).toEqual([0, 1, null, 2, 3, null, 4, 5]);
+      expect((t.x as unknown[]).filter((v) => v == null)).toHaveLength(2);
+      // Adjacent equal curve3d items merge.
+      expect(figure([graphic([c, c])], "view").data).toHaveLength(1);
+    });
+
+    it("draws a segment3d as a two-point line", () => {
+      const s: Item = { kind: "segment3d", from: [0, 1, 2], to: [3, 4, 5], style: STYLE, legend: null };
+      const fig = figure([graphic([s, s])], "view");
+      expect(fig.data).toHaveLength(1);
+      expect(fig.data[0]).toMatchObject({ type: "scatter3d", mode: "lines", x: [0, 3, null, 0, 3], z: [2, 5, null, 2, 5] });
+    });
+
+    it("draws a vector3d as a shaft and a cone at `to`, never merged", () => {
+      const v: Item = { kind: "vector3d", from: [1, 1, 1], to: [1, 1, 3], style: STYLE, legend: null };
+      const fig = figure([graphic([v, v])], "view");
+      expect(fig.data).toHaveLength(4);
+      const [shaft, head] = fig.data;
+      expect(shaft).toMatchObject({ type: "scatter3d", mode: "lines", x: [1, 1], y: [1, 1], z: [1, 3] });
+      expect(head).toMatchObject({
+        type: "cone",
+        x: [1],
+        y: [1],
+        z: [3],
+        anchor: "tip",
+        sizemode: "absolute",
+        showscale: false,
+        colorscale: [
+          [0, "#ff0000"],
+          [1, "#ff0000"],
+        ],
+      });
+      // Along the vector, 12% of it.
+      close((head!.u as number[])[0], 0);
+      close((head!.v as number[])[0], 0);
+      close((head!.w as number[])[0], 0.24);
+      close(head!.sizeref, 0.24);
+    });
+
+    it("gives dark surfaces Plotly's palette by ordinal and keeps other colours", () => {
+      const dark = (color: string, fill: boolean): Item => {
+        const s = surface(2, 2, fill, [], []);
+        return { ...s, style: { ...s.style, color } } as Item;
+      };
+      // giac's 56 and 57 (#000000, #002400), then an explicit red, then 58 (#004800).
+      const fig = figure(
+        [graphic([dark("#000000", true)]), graphic([dark("#002400", false)]), graphic([dark("#ff0000", true)]), graphic([dark("#004800", true)])],
+        "view",
+      );
+      expect(fig.data[0]!.color).toBe("#1f77b4");
+      expect((fig.data[1]!.line as { color: string }).color).toBe("#ff7f0e");
+      expect(fig.data[2]!.color).toBe("#ff0000");
+      expect(fig.data[3]!.color).toBe("#d62728");
+    });
+
+    it("scene axes: ticks, units, names and colours, z included; axes false hides all three", () => {
+      const s = surface(2, 2, true, [], []);
+      const scene = (fields: Partial<View>) =>
+        figure([graphic([s], fields)], "view").layout.scene as Record<string, Record<string, unknown>>;
+      const on = scene({ xtick: 0.5, axisUnit: [3, 2], zAxisUnit: 4, axisName: ["u", null], labels: ["a", "b"], zAxisName: "h" });
+      expect(on.xaxis).toMatchObject({ visible: true, tick0: 0, dtick: 0.5, title: { text: "u" } });
+      expect(on.yaxis).toMatchObject({ tick0: 0, dtick: 2, title: { text: "b" } });
+      expect(on.zaxis).toMatchObject({ tick0: 0, dtick: 4, title: { text: "h" } });
+      expect(scene({ ztick: 1, zAxisUnit: 4 }).zaxis!.dtick).toBe(1);
+      const colours = scene({ axisColor: [null, "#00ff00"], zAxisColor: "#0000ff", zAxisName: "h" });
+      expect(colours.yaxis).toMatchObject({ linecolor: "#00ff00", tickcolor: "#00ff00", tickfont: { color: "#00ff00" } });
+      expect(colours.zaxis).toMatchObject({ linecolor: "#0000ff", title: { text: "h", font: { color: "#0000ff" } } });
+      expect(colours.xaxis!.linecolor).toBeUndefined();
+      // axesMode does not apply in 3D.
+      expect(scene({ axesMode: 2 }).xaxis).toMatchObject({ visible: true });
+      expect(scene({ axesMode: 2 }).xaxis!.showline).toBeUndefined();
+      const off = scene({ axes: false, xtick: 1 });
+      for (const a of [off.xaxis, off.yaxis, off.zaxis]) expect(a!.visible).toBe(false);
+      expect(off.xaxis!.dtick).toBeUndefined();
+    });
+
+    it("sets the camera from the view's quaternion; none for a null quaternion", () => {
+      const id = camera([0, 0, 0, 1])!;
+      for (const [v, e] of [
+        [id.eye, [0, 0, 2]],
+        [id.up, [0, 1, 0]],
+        [id.center, [0, 0, 0]],
+      ] as const) {
+        close(v.x, e[0]);
+        close(v.y, e[1]);
+        close(v.z, e[2]);
+      }
+      // 90° about x (unnormalised on purpose): R^-1 turns z to y and y to -z.
+      const turn = camera([1, 0, 0, 1])!;
+      close(turn.eye.x, 0);
+      close(turn.eye.y, 2);
+      close(turn.eye.z, 0);
+      close(turn.up.x, 0);
+      close(turn.up.y, 0);
+      close(turn.up.z, -1);
+      expect(camera(null)).toBeNull();
+      expect(camera([0, 0, 0, 0])).toBeNull();
+      const s = surface(2, 2, true, [], []);
+      const scene = (q: View["quaternion"]) =>
+        figure([graphic([s], { quaternion: q })], "view").layout.scene as Record<string, unknown>;
+      expect(scene([0, 0, 0, 1]).camera).toMatchObject({ center: { x: 0, y: 0, z: 0 } });
+      expect(scene(null).camera).toBeUndefined();
+    });
   });
 
   describe("2D axes from the view", () => {

@@ -59,6 +59,8 @@ app/
   e2e/gallery.cas                   one statement per MathML construct (§6); the last has no MathML (over the cap)
   e2e/graphs2d.cas                  the 2D graphics gallery (scenario 15): one plot command or mark per line
   e2e/resample.cas                  scenario 17: plotfunc(1/x, x = -2 .. 2) and a plotparam arc
+  e2e/surface.cas                   scenario 18: surfaces with poles and holes, a parametric surface, two space
+                                    curves, frame_3d and a gl_quaternion camera, one per line
   e2e/regions.cas                   the regions and statistics gallery (scenario 16): plotarea, plotinequation,
                                     plotimplicit, plotcontour, plotdensity, histogram, bar_plot, pie, boxwhisker,
                                     scatterplot, linear_regression_plot, one per line
@@ -72,7 +74,11 @@ app/
                                     (scenario 17) zooms the graph view through casGraphs.relayout(), waits on
                                     #graph[data-state="fresh"][data-seq], checks the one cas/plot per window, the
                                     denser samples inside it, the pole gap, the debounce, a plotparam pan (data
-                                    unchanged) and that Reset closes the view (resample-before.png, resample.png)
+                                    unchanged) and that Reset closes the view (resample-before.png, resample.png);
+                                    surface.e2e.ts (scenario 18) checks e2e/surface.cas's inline PNGs, pole and
+                                    hole cuts, space-curve runs, frame_3d's cones and the quaternion camera, turns
+                                    the graph view through casGraphs.relayout() and reads casGraphs.camera() back
+                                    with no cas/plot (surface-inline.png, surface.png, surface-frame.png)
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()
