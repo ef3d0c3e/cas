@@ -196,3 +196,6 @@ C0192 | Debounced cas/plot re-sampling of a Plotly zoom: controller apart, echo 
 C0193 | Plotly 3D in the app: cone arrowheads, quaternion camera, live camera via seam | app,plotly,3d,cone,camera,quaternion,e2e,webdriver | 2026-12-04 | 2.8/T6 | CAS-748 0c5d702a
 C0194 | Plotly toImage: round a fractional _fullLayout size before export | plotly,export,png,app,e2e | 2026-12-04 | 2.8/T7 | CI 47326856354 IHDR 727 vs 727.21875
 C0195 | A new head in markup's giac tree reaches three printers: engine and mathml/convert | markup,mathml,latex,printer,lowering,cas-lang | 2026-12-04 | 2.8/T8 | T8.c1 CAS-717
+C0196 | A binding construct in a rule's head leaves Mode::Parameters (lambda, block) | cas-lang,lowering,rules,proptest,symbols | 2026-12-04 | 2.8/T10 | CI 47355365410 props.rs, CAS-751
+C0197 | Polynomial power: a size bound is no time bound; bound the last squaring's work | fuzz,timeout,limits,polynomial,power,karatsuba,cas-core | 2026-12-04 | 2.8/T10 | Fuzz 47360715108 rewrite, T10.c2 9ee57804 CAS-753
+C0198 | Inverse iteration: start from the shifted inverse's largest column, not a fixed vector | eigenvectors,inverse-iteration,schur,balls,krawczyk,fuzz,cas-core | 2026-12-04 | 2.8/T10 | Fuzz 47360715108 decompositions_three, T10.c1 226a6316 CAS-752
