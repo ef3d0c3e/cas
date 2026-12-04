@@ -2,3 +2,4 @@
 # id | status | title | tags | summary | log | research
 T1 | done | CAS-DOC-62 extended for graphs, the plotting library settled, the phase's tickets | - | tasks/T1.md | logs/T1.md | R2.8-008,R2.8-009,R2.8-010,R2.8-001,R0-005
 T2 | done | Plotly.js in the app: graphic types, a first graph view, WebGL proven under xvfb on CI | - | tasks/T2.md | logs/T2.md | R2.8-001
+T3 | done | 2D lines and marks drawn with axes and legends, inline and in the graph view | - | tasks/T3.md | logs/T3.md | R2.8-001
