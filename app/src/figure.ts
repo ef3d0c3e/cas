@@ -863,7 +863,7 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
 
   const margin = is3d
     ? inline
-      ? { l: 0, r: 0, t: 0, b: 0 }
+      ? { l: 0, r: 0, t: title == null ? 0 : 28, b: 0 }
       : { l: 24, r: 24, t: title == null ? 32 : 48, b: 24 }
     : inline
       ? { l: 32, r: 8, t: title == null ? 8 : 28, b: 24 }
