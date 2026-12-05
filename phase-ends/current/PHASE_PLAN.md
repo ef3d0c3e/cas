@@ -84,6 +84,7 @@ Approved: 2026-12-04   Planner: claude-opus-5-5/medium   Plan-hash: 8aec22034242
   No new research. A red job is fixed here; a hanging job is cancelled and diffed (C0078); every coder brief restates R74. Cookbook: C0004, C0078.
 - T11 | next | title: the developer reviews the app's screenshots | review: yes | deps: T10 | reads: tasks/T6.md, tasks/T7.md, tasks/T8.md, tasks/T10.md | done-when: the shots of T10's green head (artifact app-e2e) are downloaded to .run/2.9/screenshots/ and handed to Claude with one line per shot on what it shows (the corpus runs, the CAS-756 to 759 fixes, inline 3D items 4-8, the exported files); each remark the developer wants fixed in 2.9 is fixed under its ticket with CI green and fresh shots shown; the rest are filed in the backlog; closed on the developer's word (R134)
   No new research. Cookbook: C0004, C0149.
+- T13 | queued | pa-expert | coder: opus55 | effort: medium | title: the 3D view and its exported PNG fit the whole scene; T11's other remarks filed in the backlog | files: — | done-when: a new Desktop app ticket for remark d; the large 3D view and the exported 3D PNG show the whole surface with no side cut, under a vitest test and an e2e check that the scene fits; T11's remarks a and e filed as Plotting backlog tickets and b, c, f, g as Desktop app backlog tickets; only app/, editors/, docs or tests change, so T9's campaign on 36aac187 still holds (otherwise rerun it); CI and Fuzz green on the pushed head; fresh shots graph-webgl, export and export-png-3d shown to the developer | verify: — | reads: tasks/T7.md,tasks/T8.md,tasks/T11.md | deps: T11 | est-ctx: — | review: no | wait-for: —
 - T12 | title: phase cleanup | deps: T11 | coder: none | done-when: what the project still needs from .run/2.9/ is in its proper place in the repo
   .run/2.9/ will hold the review's screenshots (CI artifacts, they go) and whatever the tasks add (probe outputs belong in crates/cas-core/proto/plot/, findings on their tickets). No research needed.
 
@@ -107,3 +108,4 @@ Approved: 2026-12-04   Planner: claude-opus-5-5/medium   Plan-hash: 8aec22034242
 - 2026-12-05 router: T8 next -> done
 - 2026-12-05 router: T9 next -> done
 - 2026-12-05 router: T10 next -> done
+- 2026-12-05 claude: added T13 — the 3D view and its exported PNG fit the whole scene; T11's other remarks filed in the backlog
