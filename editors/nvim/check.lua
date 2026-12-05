@@ -472,6 +472,10 @@ if corpus then
     if err or type(result) ~= 'table' or type(result.statements) ~= 'table' then
       fail('corpus', file .. ': cas/run ' .. vim.inspect({ err = err, result = result }))
     end
+    local result_statements = result.statements
+    if #result.statements == 0 then
+      fail('corpus', file .. ': cas/run gave no statements')
+    end
     local seen, got, bad = {}, {}, not null(result.stopped)
     for _, statement in ipairs(result.statements) do
       local at = statement.range.start.line
@@ -507,6 +511,15 @@ if corpus then
     if not fine then
       fail('corpus', file .. ': cas/symbols ' .. vim.inspect({ err = err, result = result }))
     end
+    -- The log's evidence that the file ran: its counts (the script is otherwise silent).
+    io.stdout:write(
+      ('corpus %s: %d statements, %d not ran, %d definitions\n'):format(
+        file,
+        #result_statements,
+        #got,
+        #definitions
+      )
+    )
   end
   if #wrong > 0 then
     fail('corpus', 'statuses differ from expected.txt:\n' .. table.concat(wrong, '\n'))
