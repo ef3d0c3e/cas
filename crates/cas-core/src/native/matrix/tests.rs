@@ -1,6 +1,9 @@
 //! Tests of the matrix basics (CAS-218): giac 1.9's `tran`, `idn`,
 //! `trace`, `dot` and `cross`, and what stays.
 
+use cas_num::Integer;
+use cas_num::ball::{ComplexBall, Mag};
+
 use crate::trace::EvalOptions;
 use crate::{Context, EvalError, Expr, Warning};
 
@@ -419,6 +422,109 @@ fn eigenvalues() {
         };
         assert!(zero, "{found:?}: {det:?}");
     }
+}
+
+/// `λ³ − 8`'s matrix, its eigenvalues 2, 2ω, 2ω² (CAS-733, CAS-763).
+const CUBE: &str = "List[List[0, 4, -2], List[-2, 0, -2], List[-2, -2, 0]]";
+
+/// CAS-763: `N[A, 30]` of `λ³ − 8`'s matrix has its eigenvalues certified
+/// by [`super::eigen::numeric_eigenvalues`] itself, not the closed-form
+/// fallback (which also gives balls): three disjoint narrow balls, each
+/// holding a root of `λ³ − 8`.
+#[test]
+fn certified_cube_roots() {
+    let ctx = Context::new();
+    let m = ctx.eval(&read(&format!("N[{CUBE}, 30]"))).unwrap();
+    let e = Expr::call(crate::symbol::Symbol::EIGENVALUES, [m.clone()]);
+    let mut ev = crate::eval::Eval::new(&ctx, ctx.limits().recursion);
+    let found = super::eigen::numeric_eigenvalues(&mut ev, &e, &m, 3)
+        .unwrap()
+        .unwrap_or_else(|| panic!("not certified: {m:?}"));
+    let balls: Vec<ComplexBall> = found
+        .args()
+        .iter()
+        .map(|v| match v.view() {
+            crate::View::Ball(b) => ComplexBall::from_real(b.clone()),
+            crate::View::ComplexBall(z) => z.clone(),
+            _ => panic!("{found:?}"),
+        })
+        .collect();
+    assert_eq!(balls.len(), 3, "{found:?}");
+    for (i, a) in balls.iter().enumerate() {
+        for b in &balls[i + 1..] {
+            assert!(!a.overlaps(b), "{found:?}");
+        }
+    }
+    let limit = Mag::power_of_two(&Integer::from(-60));
+    let c = read("List[1, 0, 0, -8]");
+    for lambda in found.args() {
+        let det = c
+            .args()
+            .iter()
+            .fold(Expr::from(0), |acc, ci| acc * lambda.clone() + ci.clone());
+        let det = ctx.eval(&det).unwrap();
+        let zero = match det.view() {
+            crate::View::Ball(b) => b.contains_rational(&cas_num::Rational::ZERO),
+            crate::View::ComplexBall(z) => z.may_be_zero(),
+            _ => false,
+        };
+        assert!(zero, "{found:?}: {det:?}");
+    }
+    for z in &balls {
+        assert!(*z.re().rad() < limit && *z.im().rad() < limit, "{found:?}");
+    }
+}
+
+// TEMP CAS-763: `verified::attempt` near each guess for `N[A, 30]` of
+// `λ³ − 8`'s matrix, from the current start (the shifted inverse's largest
+// column) and the old all-ones one; the report is the panic message.
+#[test]
+fn cas_763_attempt_starts() {
+    use std::fmt::Write as _;
+
+    use super::verified::{ONES_START, attempt};
+    let ctx = Context::new();
+    let m = ctx.eval(&read(&format!("N[{CUBE}, 30]"))).unwrap();
+    let e = Expr::call(crate::symbol::Symbol::EIGENVALUES, [m.clone()]);
+    let mut ev = crate::eval::Eval::new(&ctx, ctx.limits().recursion);
+    let prec = ctx.working_precision();
+    let mut report = String::new();
+    writeln!(report, "DIAG matrix {m:?}").unwrap();
+    writeln!(report, "DIAG prec {prec}").unwrap();
+    let values = super::eigen::guesses(&mut ev, &m).unwrap();
+    writeln!(report, "DIAG guesses {values:?}").unwrap();
+    let mut a = Vec::new();
+    for row in m.args() {
+        let mut entries = Vec::new();
+        for x in row.args() {
+            let z = super::eigen::complex_ball(&mut ev, x, prec).unwrap();
+            entries.push(z.unwrap_or_else(|| panic!("{report}DIAG entry {x:?}: no ball")));
+        }
+        a.push(entries);
+    }
+    for value in values.args() {
+        let Some(guess) = super::eigen::complex_ball(&mut ev, value, prec).unwrap() else {
+            writeln!(report, "DIAG guess {value:?}: no ball").unwrap();
+            continue;
+        };
+        for (start, ones) in [("column", false), ("ones", true)] {
+            ONES_START.with(|c| c.set(ones));
+            let line = match attempt(&a, &guess, prec) {
+                Ok((lambda, _)) => format!("Ok({lambda:?})"),
+                Err(msg) => format!("Err({msg})"),
+            };
+            writeln!(report, "DIAG {start} {guess:?} -> {line}").unwrap();
+        }
+        ONES_START.with(|c| c.set(false));
+    }
+    let found = super::eigen::numeric_eigenvalues(&mut ev, &e, &m, 3);
+    let some = match &found {
+        Ok(Some(_)) => "Some",
+        Ok(None) => "None",
+        Err(_) => "Err",
+    };
+    writeln!(report, "DIAG numeric_eigenvalues {some} {found:?}").unwrap();
+    panic!("{report}");
 }
 
 /// Eigenvectors (CAS-222): columns in the order of the eigenvalues, 1 or

@@ -224,12 +224,20 @@ pub(super) fn eigenpair(
     attempt(a, approximate, prec).ok()
 }
 
+#[cfg(test)]
+thread_local! {
+    // TEMP CAS-763: `true` starts inverse iteration from all ones (the
+    // start before CAS-752), for the diagnostic in `super::tests`.
+    pub(super) static ONES_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// [`eigenpair`], or the stage where it failed and what it had then.
 #[allow(
     clippy::too_many_lines,
     reason = "the three stages in order, each with its failure"
 )]
-fn attempt(
+// TEMP CAS-763: `pub(super)` for the diagnostic in `super::tests`; was private.
+pub(super) fn attempt(
     a: &[Vec<ComplexBall>],
     approximate: &ComplexBall,
     prec: u64,
@@ -273,6 +281,13 @@ fn attempt(
         .max_by(|&i, &j| largest(i).cmp(&largest(j)))
         .ok_or("empty matrix")?;
     let mut x: Vec<ComplexBall> = inverse.iter().map(|row| row[start].clone()).collect();
+    // TEMP CAS-763: the old all-ones start, when the diagnostic asks.
+    #[cfg(test)]
+    {
+        if ONES_START.with(std::cell::Cell::get) {
+            x = vec![one(); n];
+        }
+    }
     for _ in 0..3 {
         x = arith
             .solve(&shifted, &x)
