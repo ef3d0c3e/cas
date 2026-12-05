@@ -1,5 +1,5 @@
 # Journal records -- rebuilt by tools/records.py index; one line per outcome
-# filed through: 2026-12-04T20:59:13.619Z
+# filed through: 2026-12-05T04:24:13.126Z
 # id | date | kind | status | topic | first sentence | entry
 R1 | 2026-11-22 | decision | in force | Generation 1 start | Gen 1 starts by fixing master's red CI (oracle boundary_values from CAS-520 BVPSolve; fuzz eval div… | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
 R2 | 2026-11-22 | decision | in force | Generation 1 start | External coders stay off; all coding on Claude. | .claude-state/journal/2026-11-22.md#084638-013r-claude-record
@@ -268,7 +268,7 @@ R264 | 2026-12-03 | open | superseded by R267 | Phase 2.7 Plotting II: statistic
 R265 | 2026-12-03 | finding | in force | Phase 2.7 Plotting II: statistics plots and 3D | Phase 2.7's final gate is green on fa4a2548: CI 47126629159 (8 jobs) and Fuzz 47126629158 (59 jobs). | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
 R266 | 2026-12-03 | finding | in force | Phase 2.7 Plotting II: statistics plots and 3D | What 2.7 built, on CAS-DOC-63 (a Lific draft), with 32 of its 35 entries built: - T2-T4: the statis… | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
 R267 | 2026-12-03 | finding | in force | Phase 2.7 Plotting II: statistics plots and 3D | R264's gap is closed: T8 serialises the `arc` kind, so a pie run through cas/run carries its slices. | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
-R268 | 2026-12-03 | finding | in force | Phase 2.7 Plotting II: statistics plots and 3D | lang_session INITED is about 667 s at T9 (was about 435 s), and Done equals INITED, so the target d… | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
+R268 | 2026-12-03 | finding | retired by .claude-state/journal/2026-12-05/054000-452r-claude-record.md (T1's fix brought lang_session's INITED down to about 221 s, and the target fuzzes again (Done 5.1x INITED)) | Phase 2.7 Plotting II: statistics plots and 3D | lang_session INITED is about 667 s at T9 (was about 435 s), and Done equals INITED, so the target d… | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
 R269 | 2026-12-03 | open | superseded by R291 | Phase 2.7 Plotting II: statistics plots and 3D | CAS-719 (lang_session's replay cost) -> recommended for 2.9 Validation instead of the backlog; brie… | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
 R270 | 2026-12-03 | open | superseded by R271 | Phase 2.7 Plotting II: statistics plots and 3D | Phase 2.7's close question is asked ("Yes, close the phase (recommended)") and waits on the develop… | .claude-state/journal/2026-12-03.md#164006-394r-claude-record
 R271 | 2026-12-03 | decision | in force | Phase 2.7 Plotting II: statistics plots and 3D | Phase 2.7 is closed, green on fa4a2548: CI 47126629159 (8 jobs) and Fuzz 47126629158 (59 jobs). | .claude-state/journal/2026-12-03.md#210301-403r-claude-record
@@ -293,3 +293,7 @@ R289 | 2026-12-04 | open | superseded by R290 | Phase 2.8 Desktop app II: graphs
 R290 | 2026-12-04 | decision | in force | Phase 2.8 Desktop app II: graphs | Phase 2.8 is closed, green on ac40e625: CI 47391999659 (8 jobs, app job with 19 e2e scenarios) and… | .claude-state/journal/2026-12-04/221437-444r-claude-record.md
 R291 | 2026-12-04 | decision | in force | Phase 2.9 Validation | Phase 2.9's plan is installed and runs as one phase of 12 tasks: - T1: CAS-719 (lang_session's repl… | .claude-state/journal/2026-12-04/221437-444r-claude-record.md
 R292 | 2026-12-04 | finding | in force | Phase 2.9 Validation | GENERATION_PLAN.md:20's pointer to crates/cas-giac/README.md:1213 is stale: the gen 2 note is at :1… | .claude-state/journal/2026-12-04/221437-444r-claude-record.md
+R293 | 2026-12-05 | finding | in force | Phase 2.9 Validation | T1 is done under CAS-719 and CAS-762. | .claude-state/journal/2026-12-05/054000-452r-claude-record.md
+R294 | 2026-12-05 | finding | in force | Phase 2.9 Validation | T2 is done under R255 and CAS-763. | .claude-state/journal/2026-12-05/054000-452r-claude-record.md
+R295 | 2026-12-05 | finding | in force | Phase 2.9 Validation | T3 is done under CAS-764. | .claude-state/journal/2026-12-05/054000-452r-claude-record.md
+R296 | 2026-12-05 | finding | in force | Phase 2.9 Validation | T4 is done under CAS-765. | .claude-state/journal/2026-12-05/054000-452r-claude-record.md
