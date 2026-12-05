@@ -1,7 +1,8 @@
 // Scenario 16, `regions` (CAS-DOC-62 §14, §15, §18): the region and statistics
 // gallery e2e/regions.cas, one statement per line, drawn inline. Asserts what was
 // handed to Plotly through `window.casGraphs`: filled shapes and their fill
-// opacity, cell traces by kind (decided opaque, undecided at 0.4), pie sectors and
+// opacity, cell traces by kind (decided opaque, undecided at 0.4, at 0.15 beside a
+// curve and out of the legend), the contour named once, bar names under the top, pie sectors and
 // labels, merged marks, and the axesMode mappings; then the graph view of the
 // inequation. Expected values follow crates/cas-core plot/tests.rs (area_shape,
 // inequation_shape, implicit_shape, contour_shape, density_shape, histogram_data,
@@ -44,6 +45,8 @@ function axis(f: Figure, name: "xaxis" | "yaxis"): Record<string, unknown> {
 
 const OPAQUE = /^rgba\(\d+, \d+, \d+, 1\)$/;
 const FADED = /^rgba\(\d+, \d+, \d+, 0\.4\)$/;
+/** Undecided cells beside a curve (2.9 T6, CAS-757). */
+const FAINT = /^rgba\(\d+, \d+, \d+, 0\.15\)$/;
 
 /** A filled trace (fill toself). */
 const filled = (t: Trace): boolean => t.fill === "toself";
@@ -51,6 +54,8 @@ const filled = (t: Trace): boolean => t.fill === "toself";
 const cell = (t: Trace): boolean => filled(t) && (t.line as { width?: number } | undefined)?.width === 0;
 /** An undecided cells trace (style colour at 0.4). */
 const undecided = (t: Trace): boolean => cell(t) && FADED.test(String(t.fillcolor));
+/** Undecided cells beside a curve: style colour at 0.15, out of the legend. */
+const faint = (t: Trace): boolean => cell(t) && FAINT.test(String(t.fillcolor)) && t.showlegend === false;
 /** Rectangles in a cells trace: 5 points each, null-separated. */
 const rects = (t: Trace): number => ((t.x as unknown[]).length + 1) / 6;
 
@@ -96,21 +101,22 @@ describe("regions", () => {
     expect(ineq[1]!.fillcolor).toBe(rgba(String(ineq[0]!.fillcolor), 0.4));
     expect(rects(ineq[1]!)).toBe(3);
 
-    // 3: plotimplicit: the curve, then its undecided cells (no decided ones).
+    // 3: plotimplicit: the curve, then its undecided cells (no decided ones), faint and out of the legend.
     const implicit = (await figure("inline:3")).data;
     expect(implicit.length).toBe(2);
     expect(implicit[0]).toMatchObject({ type: "scatter", mode: "lines" });
     expect(filled(implicit[0]!)).toBe(false);
-    expect(undecided(implicit[1]!)).toBe(true);
+    expect(faint(implicit[1]!)).toBe(true);
     expect(rects(implicit[1]!)).toBeGreaterThan(0);
 
-    // 4: plotcontour at level 1/2: its curve and its undecided cells, both named "1/2".
+    // 4: plotcontour at level 1/2: its curve and its faint undecided cells, both named "1/2", in the legend once.
     const contour = (await figure("inline:4")).data;
     expect(contour.length).toBe(2);
     expect(contour[0]).toMatchObject({ mode: "lines", name: "1/2" });
     expect(filled(contour[0]!)).toBe(false);
-    expect(undecided(contour[1]!)).toBe(true);
+    expect(faint(contour[1]!)).toBe(true);
     expect(contour[1]!.name).toBe("1/2");
+    expect(contour.filter((t) => t.showlegend === true && t.name === "1/2").length).toBe(1);
 
     // 5: plotdensity x + y on [0, 1]^2: four decided cells in bands 0, 52, 52, 104: three colours, opaque.
     const density = (await figure("inline:5")).data;
@@ -141,6 +147,11 @@ describe("regions", () => {
     ]);
     expect(axis(bar, "xaxis")).toMatchObject({ showline: false, showticklabels: false, zeroline: false });
     expect(axis(bar, "yaxis")).toMatchObject({ showline: true, ticks: "outside" });
+    // The names' glyphs fit under the top (2.9 T6, CAS-756).
+    const [by0, by1] = axis(bar, "yaxis").range as [number, number];
+    const textYs = bar.data.filter((t) => t.mode === "text").flatMap((t) => (t.y as (number | null)[]).filter((v): v is number => v != null));
+    const topText = Math.max(...textYs);
+    expect(by1 - topText).toBeGreaterThanOrEqual(0.08 * (by1 - by0));
 
     // 8: pie: three filled sectors from the centre (the first 93.9°: 94 steps + the centre twice), labels; axes 0.
     const pie = await figure("inline:8");

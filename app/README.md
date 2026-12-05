@@ -50,7 +50,9 @@ app/
                                     filled trace per decided colour, undecided at 0.4; outlines in 3D) and arc (filled
                                     sector or arc, ≤ 1° a step; arc and radii in 3D); T6 curve3d, segment3d,
                                     vector3d (shaft and cone), 2D items at z=0, dark surfaces on Plotly's palette,
-                                    scene axes, the quaternion camera (camera(q)); skips unknown kinds
+                                    scene axes, the quaternion camera (camera(q)); skips unknown kinds; 2.9 T6 grows
+                                    the 2D window to hold vectors and texts (markWindow), undecided cells beside a
+                                    curve at 0.15 out of the legend, a legend name once (legendgroup)
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
@@ -84,7 +86,8 @@ app/
                                     graphs-2d.e2e.ts (scenario 15) checks e2e/graphs2d.cas's handed traces, arrows,
                                     labels and axes, then a click opens the graph view; regions.e2e.ts (scenario
                                     16) checks e2e/regions.cas's fills and opacities, cell traces (decided, undecided
-                                    at 0.4), pie sectors and labels, axesMode 2/3/4, shoots e2e/out/regions*.png and
+                                    at 0.4, at 0.15 beside a curve), the contour named once, bar names under the
+                                    top, pie sectors and labels, axesMode 2/3/4, shoots e2e/out/regions*.png and
                                     the graph view of the inequation (graph-view-regions.png); resample.e2e.ts
                                     (scenario 17) zooms the graph view through casGraphs.relayout(), waits on
                                     #graph[data-state="fresh"][data-seq], checks the one cas/plot per window, the

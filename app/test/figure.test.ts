@@ -4,10 +4,11 @@
 // axes from the view, line clipping, the picture rule, the window, skipped kinds
 // and the empty picture; the 3D kinds (curve3d, segment3d, vector3d, a 2D vector
 // in 3D), surface holes and palette, the scene axes and the camera; T13 the
-// plotarea fill. Plotly is never loaded.
+// plotarea fill; 2.9 T6 marks inside the window, faint
+// undecided cells beside a curve, legend once. Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
-import { camera, clipLine, figure } from "../src/figure";
+import { camera, clipLine, figure, markWindow } from "../src/figure";
 import type { DrawnGraphic, Item, Style, View } from "../src/types";
 
 const STYLE: Style = {
@@ -700,6 +701,74 @@ describe("figure", () => {
       });
       expect(colours.y.linecolor).toBeUndefined();
       expect(axes({ title: "T" }).fig.layout.title).toEqual({ text: "T" });
+    });
+  });
+
+  // 2.9 T6 (CAS-756, CAS-757): marks inside the window, faint undecided cells beside a curve, legend once.
+  describe("marks, faint cells, legend once", () => {
+    const xr = (fig: ReturnType<typeof figure>): number[] => (fig.layout.xaxis as { range: number[] }).range;
+    const yr = (fig: ReturnType<typeof figure>): number[] => (fig.layout.yaxis as { range: number[] }).range;
+    const vec = (from: [number, number], to: [number, number]): Item => ({ kind: "vector", from, to, style: STYLE, legend: null });
+    const txt = (at: [number, number], s: string, quadrant: number): Item => ({ kind: "text", at, text: s, style: { ...STYLE, quadrant }, legend: null });
+    const curveItem = (legend: string | null = null): Item => ({ kind: "curve", runs: [[0, 0, 1, 1]], style: STYLE, legend });
+    const undecidedCells = (legend: string | null = null): Item => ({
+      kind: "cells",
+      decided: [],
+      undecided: [0, 1, 0, 1],
+      colors: null,
+      style: STYLE,
+      legend,
+    });
+
+    it("grows x past a vector tip by 5% of the span", () => {
+      const fig = figure([graphic([vec([0, 0], [3, 1])])], "view");
+      expect(xr(fig)[0]).toBe(-2);
+      expect(xr(fig)[1]).toBeCloseTo(3.2, 12);
+      expect(yr(fig)).toEqual([-1, 4]);
+    });
+
+    it("grows y above a quadrant 1 text at the top by 0.1 of span(y)", () => {
+      const fig = figure([graphic([txt([0, 4], "t", 1)])], "view");
+      expect(yr(fig)[0]).toBe(-1);
+      expect(yr(fig)[1]).toBeCloseTo(4.5, 12);
+      expect(xr(fig)).toEqual([-2, 2]);
+    });
+
+    it("grows left and below for a quadrant 3 text at the lower left corner", () => {
+      const fig = figure([graphic([txt([-2, -1], "abc", 3)])], "view");
+      expect(xr(fig)[0]).toBeCloseTo(-2 - 0.045 * 4, 12);
+      expect(xr(fig)[1]).toBe(2);
+      expect(yr(fig)[0]).toBeCloseTo(-1.5, 12);
+      expect(yr(fig)[1]).toBe(4);
+    });
+
+    it("never shrinks the window, and keeps a null axis null", () => {
+      const fig = figure([graphic([vec([0, 0], [1, 1]), txt([0, 1], "t", 1)])], "view");
+      expect(xr(fig)).toEqual([-2, 2]);
+      expect(yr(fig)).toEqual([-1, 4]);
+      const g = graphic([vec([0, 0], [5, 5])]);
+      const [x, y] = markWindow([g], null, [0, 1]);
+      expect(x).toBeNull();
+      expect(y![0]).toBe(0);
+      expect(y![1]).toBeCloseTo(5.05, 12);
+    });
+
+    it("draws undecided cells at 0.15 out of the legend beside a curve, at 0.4 alone", () => {
+      const beside = figure([graphic([curveItem(), undecidedCells("c")])], "view");
+      expect(beside.data[1]).toMatchObject({ fillcolor: "rgba(255, 0, 0, 0.15)", showlegend: false });
+      const alone = figure([graphic([undecidedCells("c")])], "view");
+      expect(alone.data[0]).toMatchObject({ fillcolor: "rgba(255, 0, 0, 0.4)", name: "c", showlegend: true });
+      const in3d = figure([graphic([curveItem(), undecidedCells()], { z: [-1, 1] })], "view");
+      expect(in3d.data[1]).toMatchObject({ type: "scatter3d", opacity: 0.15, showlegend: false });
+    });
+
+    it("names a contour-like curve and its cells once in the legend", () => {
+      const fig = figure([graphic([curveItem("1/2"), curveItem("1/2"), undecidedCells("1/2")])], "view");
+      const shown = fig.data.filter((t) => t.showlegend === true);
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toMatchObject({ name: "1/2", legendgroup: "1/2" });
+      expect(fig.data[1]).toMatchObject({ name: "1/2", legendgroup: "1/2", showlegend: false });
+      expect(fig.layout.showlegend).toBe(true);
     });
   });
 });

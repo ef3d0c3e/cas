@@ -1,7 +1,7 @@
 // Scenario 15, `graphs-2d` (CAS-DOC-62 §14, §15, §18): the 2D gallery
 // e2e/graphs2d.cas, one statement per line, drawn inline. Asserts what was handed
 // to Plotly through `window.casGraphs`: trace types, the null gap at a pole,
-// colours, dashes, widths, legend names, annotation arrows, point labels and
+// colours, dashes, widths, legend names, annotation arrows (inside the window), point labels and
 // text positions, the axis settings; then a click on a figure opens the graph view.
 // Expected values follow crates/cas-core (plot/options.rs WORDS, colour.rs style,
 // plot/lines.rs, plot/proba.rs, plot/tests.rs proba_shape) and the cas-giac rows.
@@ -100,6 +100,13 @@ describe("graphs-2d", () => {
     const field = await figure("inline:7");
     expect(annotations(field).length).toBeGreaterThanOrEqual(1);
     for (const a of annotations(field)) expect(a).toMatchObject({ arrowhead: 2, axref: "x", ayref: "y" });
+    // Every arrow inside the window (2.9 T6, CAS-756).
+    const [fx0, fx1] = axis(field, "xaxis").range as [number, number];
+    const [fy0, fy1] = axis(field, "yaxis").range as [number, number];
+    for (const a of annotations(field)) {
+      for (const v of [a.x, a.ax] as number[]) expect(v >= fx0 && v <= fx1).toBe(true);
+      for (const v of [a.y, a.ay] as number[]) expect(v >= fy0 && v <= fy1).toBe(true);
+    }
 
     // 9: a red, dashed, 3 px curve named "f" in the legend box.
     const named = await figure("inline:9");

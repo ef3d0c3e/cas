@@ -6,6 +6,8 @@
 // the scene axes and the camera from the view's quaternion. Every other kind,
 // known or unknown, is skipped (CAS-DOC-63 §8). T13: a polygon beside a curve or
 // line fills at 0.4 (an unset y / z range comes from the server's bulk rule).
+// 2.9 T6: the 2D window grows to hold vectors and texts (`markWindow`); undecided
+// cells beside a curve draw at 0.15, out of the legend; a legend name shows once.
 
 import type {
   ArcItem,
@@ -69,6 +71,58 @@ function union(ranges: (Pair | null)[]): Pair | null {
     out = out == null ? [r[0], r[1]] : [Math.min(out[0], r[0]), Math.max(out[1], r[1])];
   }
   return out;
+}
+
+/** An escaped vector end's margin past the window, a share of the view's span. */
+const VECTOR_MARGIN = 0.05;
+/** One text line's room above or below its anchor, a share of span(y). */
+const TEXT_HEIGHT = 0.1;
+/** A text's room beside its anchor per character, a share of span(x), at most TEXT_WIDTH_MAX. */
+const TEXT_CHAR = 0.015;
+const TEXT_WIDTH_MAX = 0.5;
+
+/**
+ * The 2D window `x` by `y` grown (never shrunk) to hold every `vector`'s ends (an
+ * escaped end gets VECTOR_MARGIN of the span past it) and every `text`'s anchor
+ * plus its glyphs' room on its quadrant's side (above for 1/2, below for 3/4;
+ * right for 1/4, left for 2/3). Margins use the view's span before growth; an
+ * axis whose union is null stays null.
+ */
+export function markWindow(graphics: DrawnGraphic[], x: Pair | null, y: Pair | null): [Pair | null, Pair | null] {
+  const gx: Pair | null = x == null ? null : [x[0], x[1]];
+  const gy: Pair | null = y == null ? null : [y[0], y[1]];
+  const sx = x == null ? 0 : x[1] - x[0];
+  const sy = y == null ? 0 : y[1] - y[0];
+  const reach = (r: Pair | null, lo: number, hi: number): void => {
+    if (r == null) return;
+    r[0] = Math.min(r[0], lo);
+    r[1] = Math.max(r[1], hi);
+  };
+  const escape = (r: Pair | null, v: number, margin: number): void => {
+    if (r == null) return;
+    if (v < r[0]) r[0] = v - margin;
+    if (v > r[1]) r[1] = v + margin;
+  };
+  for (const g of graphics) {
+    for (const item of g.items) {
+      if (item.kind === "vector") {
+        for (const p of [item.from, item.to]) {
+          escape(gx, p[0], VECTOR_MARGIN * sx);
+          escape(gy, p[1], VECTOR_MARGIN * sy);
+        }
+      } else if (item.kind === "text") {
+        const [ax, ay] = item.at;
+        const q = item.style.quadrant;
+        const h = TEXT_HEIGHT * sy;
+        const w = Math.min(TEXT_WIDTH_MAX, TEXT_CHAR * item.text.length) * sx;
+        if (q === 3 || q === 4) reach(gy, ay - h, ay);
+        else reach(gy, ay, ay + h);
+        if (q === 2 || q === 3) reach(gx, ax - w, ax);
+        else reach(gx, ax, ax + w);
+      }
+    }
+  }
+  return [gx, gy];
 }
 
 /** The first graphic's non-null value of `key`. */
@@ -223,11 +277,19 @@ function polygon(item: PolygonItem, is3d: boolean, translucent = false): Trace |
 }
 
 /**
+ * Undecided cells beside a curve (plotimplicit, plotcontour) only mark where the
+ * curve's sampling was unsure: the curve is the answer, so they stay faint and out
+ * of the legend; lone cells (plotinequation) keep 0.4, they are part of the region.
+ */
+const UNDECIDED_BESIDE = 0.15;
+
+/**
  * Cells: the decided rectangles one filled trace per colour (`colors[k]`, else the
  * style's, opaque, no outline), the undecided one trace in the style's colour at
- * 0.4. Rectangles are closed and null-separated; in 3D their outlines at z = 0.
+ * 0.4 (beside a curve: UNDECIDED_BESIDE, out of the legend). Rectangles are closed
+ * and null-separated; in 3D their outlines at z = 0.
  */
-function cells(item: CellsItem, is3d: boolean): Trace[] {
+function cells(item: CellsItem, is3d: boolean, beside = false): Trace[] {
   const groups = new Map<string, number[]>();
   for (let k = 0; k + 3 < item.decided.length; k += 4) {
     const color = item.colors?.[k / 4] ?? item.style.color;
@@ -236,7 +298,7 @@ function cells(item: CellsItem, is3d: boolean): Trace[] {
     groups.set(color, rects);
   }
   const out: Trace[] = [];
-  const draw = (rects: number[], color: string, opacity: number): void => {
+  const draw = (rects: number[], color: string, opacity: number, quiet = false): void => {
     if (rects.length < 4) return;
     const xs: (number | null)[] = [];
     const ys: (number | null)[] = [];
@@ -250,6 +312,7 @@ function cells(item: CellsItem, is3d: boolean): Trace[] {
       ys.push(y0, y0, y1, y1, y0);
     }
     const t: Trace = { ...at(xs, ys, is3d), mode: "lines", connectgaps: false, ...legend(item) };
+    if (quiet) t.showlegend = false;
     if (is3d) {
       t.line = { color, width: item.style.lineWidth };
       if (opacity < 1) t.opacity = opacity;
@@ -261,7 +324,8 @@ function cells(item: CellsItem, is3d: boolean): Trace[] {
     out.push(t);
   };
   for (const [color, rects] of groups) draw(rects, color, 1);
-  draw(item.undecided, item.style.color, 0.4);
+  if (beside) draw(item.undecided, item.style.color, UNDECIDED_BESIDE, true);
+  else draw(item.undecided, item.style.color, 0.4);
   return out;
 }
 
@@ -544,6 +608,7 @@ function trace(
   x: Pair | null,
   y: Pair | null,
   translucent = false,
+  beside = false,
 ): Trace | Trace[] | null {
   switch (item.kind) {
     case "curve":
@@ -569,7 +634,7 @@ function trace(
     case "text":
       return text(item, is3d);
     case "cells":
-      return cells(item, is3d);
+      return cells(item, is3d, beside);
     case "arc":
       return arc(item, is3d);
     default:
@@ -725,8 +790,10 @@ function range(r: Pair | null): Trace {
 export function figure(graphics: Graphic[], mode: Mode): Figure {
   const shown = drawn(graphics);
   const is3d = is3dPicture(shown);
-  const x = union(shown.map((g) => g.view.x));
-  const y = union(shown.map((g) => g.view.y));
+  const ux = union(shown.map((g) => g.view.x));
+  const uy = union(shown.map((g) => g.view.y));
+  // 2D: grown to hold the vectors and texts (both the axes and `infinite` lines use it).
+  const [x, y] = is3d ? [ux, uy] : markWindow(shown, ux, uy);
   const z = union(shown.map((g) => g.view.z));
   const data: Trace[] = [];
   const annotations: Trace[] = [];
@@ -736,6 +803,8 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
     let lastKey: string | null = null;
     // plotarea: a filled polygon beside a curve or line fills translucent.
     const translucent = !is3d && g.items.some((item) => item.kind === "curve" || item.kind === "line");
+    // plotimplicit, plotcontour: undecided cells beside a curve draw faint (UNDECIDED_BESIDE).
+    const beside = g.items.some((item) => item.kind === "curve");
     for (const raw of g.items) {
       if (raw.kind === "vector" && !is3d) {
         // 2D: an annotation arrow (both modes); in 3D a vector3d (`trace`).
@@ -744,7 +813,7 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
         continue;
       }
       const item = raw.kind === "surface" ? paletted(raw, surfaces++) : raw;
-      const t = trace(item, is3d, g.view.shownames, x, y, translucent);
+      const t = trace(item, is3d, g.view.shownames, x, y, translucent, beside);
       if (t == null || Array.isArray(t)) {
         // cells (one trace per colour) and vector3d (shaft and head): never merged.
         if (t != null) data.push(...t);
@@ -756,6 +825,16 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
       else data.push(t);
       lastKey = key;
     }
+  }
+  // Legend once: traces sharing a shown name form one legend group; only the first keeps its entry.
+  const names = new Map<string, number>();
+  for (const t of data) if (t.showlegend === true && typeof t.name === "string") names.set(t.name, (names.get(t.name) ?? 0) + 1);
+  const listed = new Set<string>();
+  for (const t of data) {
+    if (t.showlegend !== true || typeof t.name !== "string" || (names.get(t.name) ?? 0) < 2) continue;
+    t.legendgroup = t.name;
+    if (listed.has(t.name)) t.showlegend = false;
+    else listed.add(t.name);
   }
   const axes = shown[0]?.view.axes ?? true;
   const ortho = shown[0]?.view.ortho ?? false;
