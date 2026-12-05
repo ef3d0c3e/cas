@@ -1542,14 +1542,16 @@ has no bucket, two buckets, or a named entry is gone. The ledger's own list is k
 1.8's builds fails by design). There are 1738 entries: 734 covered and 1004 missing,
 bucketed below. Build tasks: T3 Algebra, T4 Expressions/Calculus/Integers, T5
 Language/Polynomials/Statistics/Infrastructure, T6 Signal processing.
-- Out of scope, 913 entries. New module, 565 (units 216, geometry 128, graph theory 221): these
-  modules don't exist yet (gen 2). Plotting, 157 (turtle, graphics, plot display variants): 2.6 and 2.7
-  build G1-G4 (Lific CAS-DOC-63 §10 holds each entry's status). Out of gen 2, each with its reason in §10:
+- Out of scope, 913 entries. New module, 565 (units 216, geometry 128, graph theory 221): they
+  wait for generation 3's choice of the first new-module area (Developer decides 3; R12 moved, R135).
+  Plotting, 157 (turtle, graphics, plot display variants): 2.6 and 2.7 build G1-G4, 90 built and 1 departure
+  (`-<`, not built) (Lific CAS-DOC-63 §10 holds each entry's status; gap_ledger.py's plotting sub-ledger
+  checks one status per line). Out of gen 2, 66, each with its reason in §10:
   G5 turtle graphics and animations (30: a turtle screen of their own; a time axis), G6 geometry (17: its own
   area), the 13 pixel-screen entries and interactive_plotode (R249: a shared screen outside any
   expression; mouse clicks), switch_axes and xyztrange (R257: Xcas's global graphic configuration),
   erase3d, gnuplot and gl_rotation (R261, confirmed by the developer: the 3D screen, an external program, an
-  animation's axis), and the French spellings (R112). Syntax, 103 (operators, keywords, French control words): another syntax, not part of the language
+  animation's axis); the French spellings (R112) are aliases on these lines, never built. Syntax, 103 (operators, keywords, French control words): another syntax, not part of the language
   (CAS-DOC-7). I/O, 82 (files, TI screens and folders, GUI, debugger, sound and images): no I/O in a
   library engine. ML/music/geodesy, 6 (`neural_network`, `train`, its options, `tonnetz`,
   `geodetic2ecef`, `ecef2geodetic`): not a planned area.

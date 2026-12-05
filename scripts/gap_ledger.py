@@ -8,7 +8,14 @@ C, A, D and M are keyed by an entry's first name; N, P, S and I by line ranges o
 (giac 1.9.0 aide_cas, en.txt at 1.8 T2;
 kept as crates/cas-giac/gap/missing_described-2026-11-26.txt). The script fails when a line has no bucket or two, or a named entry
 is missing, so a changed list (new giac, new names) shows up instead of shifting the counts.
+
+Plotting sub-ledger (PLOT, 2.9 T4, Lific CAS-DOC-63 §10): every P line has one status, `built` (line:builtin, the
+builtin a name in en.txt's [builtins]), `departure` (recorded "not built"), or out of gen 2 with its reason:
+G5 turtle/animations, G6 geometry, pixel (R249), interactive_plotode (R249), R257, R261. French spellings (R112)
+are aliases on built or G5 lines, not lines of their own. The script also fails when a P line has no status or
+two, a status names a non-P line, or a built builtin is not in en.txt; it prints the status counts after the buckets.
 """
+import os
 import sys
 
 NAMED = {
@@ -33,6 +40,32 @@ RANGES = {
     "I": "30 33-36 45 351 356-358 361-366 371-376 389 397-402 420-421 425-427 429 434 437-440 442-446 452 506 509 "
          "514 520 523 546-548 576 603-606 648-649 653 662-663 674-675 705-706 708 720 753-761 777-778 1004",
 }
+PLOT_BUILT = (
+    "3:batons 7:bezier 8:plotcdf 17:unfactored 20:plotarea 21:plotinequation 22:plotdensity 27:pie 28:bar_plot "
+    "29:listplot 48:imfplot 342:grid_paper 343:line_paper 344:triangle_paper 345:dot_paper 391:DrawInv "
+    "392:LineHorz 393:Line 394:LineVert 395:plot3d 403:polygonplot 404:polygonscatterplot 405:scatterplot "
+    "408:plotcontour 409:xstep 455:logistic_regression_plot 456:linear_regression_plot "
+    "457:logarithmic_regression_plot 458:polynomial_regression_plot 459:power_regression_plot "
+    "472:exponential_regression_plot 473:histogram 474:boxwhisker 579:thickness 580:axes 581:style 582:title "
+    "583:gl_texture 584:gl_shownames 585:gl_showaxes 586:gl_quaternion 588:gl_ortho 589:gl_x 590:axis "
+    "591:gl_xtick 592:gl_x_axis_unit 593:gl_x_axis_color 594:gl_x_axis_name 595:legend 596:labels 618:plotparam "
+    "622:plot 623:plotfunc 624:plotimplicit 625:plotfield 627:plotode 629:plotpolar 630:rgb 631:hsv 632:rgb2hsv "
+    "633:hsv2rgb 634:rgb2xyz 635:xyz2rgb 636:colormap 697:Ox_2d_unit_vector 698:Oy_2d_unit_vector "
+    "699:Ox_3d_unit_vector 700:Oy_3d_unit_vector 701:Oz_3d_unit_vector 702:frame_2d 703:frame_3d 731:display "
+    "732:point_width_1 733:line_width_1 734:dash_line 735:rhombus_point 736:hidden_name 737:filled 738:filled_1 "
+    "739:filled_2 740:filled_3 741:filled_4 742:filled_5 743:filled_6 744:white 745:quadrant1 752:plotseq "
+    "762:plotproba 767:plotwav 768:plotspectrum"
+)
+PLOT = {
+    "departure": "746",
+    "G5": "23-26 51 74 82-105",
+    "G6": "39-40 52 353 410 433 481-484 486-489 491-492 666",
+    "pixel": "436 535 637-647",
+    "interactive_plotode": "626",
+    "R257": "695-696",
+    "R261": "44 69 587",
+}
+EN_TXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "crates", "cas-lang", "names", "en.txt")
 
 
 def lines_of(spec):
@@ -70,7 +103,47 @@ def main():
         for b in where.get(n, []):
             counts[b] = counts.get(b, 0) + 1
     print(" ".join(f"{b}={counts.get(b, 0)}" for b in "NPSIMDAC"), f"total={len(rows)}")
+    bad += plot_ledger(first)
     sys.exit(1 if bad else 0)
+
+
+def builtin_names():
+    names, sec = set(), None
+    for l in open(EN_TXT, encoding="utf-8"):
+        l = l.split("#")[0].strip()
+        if l.startswith("["):
+            sec = l
+        elif sec == "[builtins]" and ":" in l:
+            names.update(l.partition(":")[2].split())
+    return names
+
+
+def plot_ledger(first):
+    p_lines = set(lines_of(RANGES["P"]))
+    known = builtin_names()
+    status = {}
+    bad = 0
+    for pair in PLOT_BUILT.split():
+        n, _, name = pair.partition(":")
+        status.setdefault(int(n), []).append("built")
+        if name not in known:
+            print(f"plot line {n}: built builtin {name!r} not in en.txt [builtins]"); bad += 1
+    for s, spec in PLOT.items():
+        for n in lines_of(spec):
+            status.setdefault(n, []).append(s)
+    for n in sorted(status):
+        if n not in p_lines:
+            print(f"plot status {status[n]} names line {n}, not a P line"); bad += 1
+    for n in sorted(p_lines):
+        ss = status.get(n, [])
+        if len(ss) != 1:
+            print(f"plot line {n} ({first[n - 1]}): statuses {ss or 'none'}"); bad += 1
+    counts = {}
+    for n in p_lines:
+        for s in status.get(n, []):
+            counts[s] = counts.get(s, 0) + 1
+    print(" ".join(f"{s}={counts.get(s, 0)}" for s in ["built", *PLOT]), f"P={len(p_lines)}")
+    return bad
 
 
 if __name__ == "__main__":
