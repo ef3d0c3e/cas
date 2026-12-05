@@ -63,7 +63,7 @@ PY = /usr/bin/python3
 - Our answers are seen only on CI: no local scratch/example programs or binaries that print them (developer, 1.4
   close); Python prototypes and giac probes (`scripts/caseval.py`) are fine.
 - Test / the gate: CI only, never `cargo test`/`cargo fuzz`/benchmarks locally (`AGENTS.md`). Green means every job of
-  `.github/workflows/ci.yml` (fmt, clippy on stable, test, fuzz-check, oracle, editors: node 24 tsc and grammar tests, neovim: headless Neovim check.lua against cas-lsp, app: ubuntu-24.04 vitest, app clippy/test, WebdriverIO under xvfb, artifact `app-e2e`) and `fuzz.yml` passes on the pushed commit
+  `.github/workflows/ci.yml` (fmt, clippy on stable, test, fuzz-check, oracle, editors: node 24 tsc and grammar tests, neovim: check.lua against cas-lsp, app: vitest, clippy/test, WebdriverIO under xvfb, artifact `app-e2e`; both run `examples/`) and `fuzz.yml` passes on the pushed commit
 - Modes: `gh workflow run fuzz.yml -f time_per_target=<s> [-f targets="<names>"]`; corpus replay `-f replay=true` (SIGSEGV with no artifact, C0106); perf A/B `workload.yml` (C0001)
 Long gates go through `tools/run.sh` with a raised timeout, never a poll loop.
 

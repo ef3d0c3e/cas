@@ -52,7 +52,10 @@ app/
                                     vector3d (shaft and cone), 2D items at z=0, dark surfaces on Plotly's palette,
                                     scene axes, the quaternion camera (camera(q)); skips unknown kinds; 2.9 T6 grows
                                     the 2D window to hold vectors and texts (markWindow), undecided cells beside a
-                                    curve at 0.15 out of the legend, a legend name once (legendgroup)
+                                    curve at 0.15 out of the legend, a legend name once (legendgroup); 2.9 T7: ticks
+                                    from xtick/ytick/ztick only (gl_*_axis_unit sets none, CAS-767), 2D titles
+                                    automargin with standoff 8, an axis colour on the other axis's zero line, inline
+                                    3D with no margin, 4 ticks and a nearer camera, the 3D view's hovermode off
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam
@@ -61,7 +64,9 @@ app/
                                     the graph view re-clips line traces on plotly_relayout and re-samples a 2D zoom
                                     or pan through cas/plot (§16), redrawn with Plotly.react at the user's ranges;
                                     #export-svg/#export-png export the view (§17; 3D: PNG only, SVG disabled),
-                                    #graph[data-export] = `<svg|png|cancelled|failed> <n>` once an export ends
+                                    #graph[data-export] = `<svg|png|cancelled|failed> <n>` once an export ends;
+                                    inline rows 220 px (2D) and 320 px (3D, the row box sized to its PNG); in a 3D
+                                    view the hovered point shows in span#graph-hover inside #graph (2.9 T7)
   src/resample.ts                   the re-sample controller, no Plotly (§16): 300 ms debounce, sequence counter,
                                     latest-and-same-run-only apply, pending/fresh/stale/stopped/error, nothing while
                                     a run is pending or for 3D; requests recorded {seq, ids, window, outcome}
@@ -84,7 +89,8 @@ app/
   e2e/specs/<scenario>.e2e.ts       one file per scenario; graph-webgl.e2e.ts (scenario 14) proves the 3D scene's
                                     live WebGL context and read-back colours through casGraphs.prove();
                                     graphs-2d.e2e.ts (scenario 15) checks e2e/graphs2d.cas's handed traces, arrows,
-                                    labels and axes, then a click opens the graph view; regions.e2e.ts (scenario
+                                    labels and axes (ends inside the ranges, titles clear of tick labels, a coloured
+                                    axis keeping its ticks), then a click opens the graph view; regions.e2e.ts (scenario
                                     16) checks e2e/regions.cas's fills and opacities, cell traces (decided, undecided
                                     at 0.4, at 0.15 beside a curve), the contour named once, bar names under the
                                     top, pie sectors and labels, axesMode 2/3/4, shoots e2e/out/regions*.png and
@@ -93,7 +99,8 @@ app/
                                     #graph[data-state="fresh"][data-seq], checks the one cas/plot per window, the
                                     denser samples inside it, the pole gap, the debounce, a plotparam pan (data
                                     unchanged) and that Reset closes the view (resample-before.png, resample.png);
-                                    surface.e2e.ts (scenario 18) checks e2e/surface.cas's inline PNGs, pole and
+                                    surface.e2e.ts (scenario 18) checks e2e/surface.cas's inline PNGs (320 px, each
+                                    inside its row), the hover readout inside #graph, pole and
                                     hole cuts, space-curve runs, frame_3d's cones and the quaternion camera, turns
                                     the graph view through casGraphs.relayout() and reads casGraphs.camera() back
                                     with no cas/plot (surface-inline.png, surface-inline-4..8.png with each of
