@@ -29,8 +29,11 @@
 //! - `CharacteristicPolynomial`, Xcas's `charpoly`: `det(x I − m)`, by
 //!   Bareiss's for exact entries and the Faddeev–Le Verrier recurrence for
 //!   numeric ones; `Eigenvalues`, `eigenvals`: its roots as `CSolve`'s (a
-//!   numeric matrix of size 3 and up: certified balls, CAS-502), each
-//!   as often as its multiplicity; `Eigenvectors`, `eigenvects`, by
+//!   numeric matrix of size 3 and up: certified balls, CAS-502; when an
+//!   eigenvalue is not shown simple, a multiple one or a cluster closer
+//!   than the working precision, the closed-form roots approximated as
+//!   balls, CAS-733; eigenvalues of equal modulus are no limit, `λ³ − 8`
+//!   is certified, CAS-763), each as often as its multiplicity; `Eigenvectors`, `eigenvects`, by
 //!   [`eigen`].
 //!
 //! - Constructors (`matrix`, `makemat`, `list2mat`, `mat2list`,
@@ -1126,9 +1129,10 @@ pub(super) fn eigenvalues(ev: &mut Eval<'_>, e: &Expr) -> Native {
     let Some(mut values) = super::solve::roots_counted(ev, e, &poly, &fresh())? else {
         return Ok(None);
     };
-    // A numeric matrix's roots in closed form, `Ball[2] (−1/2 + (√3/2) i)`
-    // of `λ³ − 8` (CAS-733), as balls: a ball times a symbolic constant
-    // stays a product.
+    // A numeric matrix's roots in closed form, as balls: a ball times a
+    // symbolic constant stays a product, `Ball[2] (−1/2 + (√3/2) i)` of
+    // `λ³ − 8` (CAS-733, from before CAS-752's start, when the certified
+    // path gave up on that matrix; CAS-763).
     if numeric(&m) {
         let prec = ev.context().working_precision();
         for v in &mut values {

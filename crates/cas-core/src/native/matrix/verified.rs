@@ -5,7 +5,9 @@
 //!
 //! 1. An approximate eigenvector `x̃` by inverse iteration on the midpoints,
 //!    from the largest column of the shifted inverse (CAS-752: not all
-//!    ones, which may lie in an invariant subspace without `x`),
+//!    ones, which may lie in an invariant subspace without `x`; from all
+//!    ones, `λ = 2` of `[[0, 4, −2], [−2, 0, −2], [−2, −2, 0]]`, which keeps
+//!    `x₂ = x₃`, met a singular Newton step, CAS-763),
 //!    then Newton's method on `F(x, λ) = A x − λ x` with `x`'s largest
 //!    component fixed at 1, `k` its index, all in midpoint arithmetic.
 //! 2. The unknowns `y`: `x_j` for `j ≠ k`, and `λ` in place `k`. Exactly,
@@ -224,20 +226,12 @@ pub(super) fn eigenpair(
     attempt(a, approximate, prec).ok()
 }
 
-#[cfg(test)]
-thread_local! {
-    // TEMP CAS-763: `true` starts inverse iteration from all ones (the
-    // start before CAS-752), for the diagnostic in `super::tests`.
-    pub(super) static ONES_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// [`eigenpair`], or the stage where it failed and what it had then.
 #[allow(
     clippy::too_many_lines,
     reason = "the three stages in order, each with its failure"
 )]
-// TEMP CAS-763: `pub(super)` for the diagnostic in `super::tests`; was private.
-pub(super) fn attempt(
+fn attempt(
     a: &[Vec<ComplexBall>],
     approximate: &ComplexBall,
     prec: u64,
@@ -281,13 +275,6 @@ pub(super) fn attempt(
         .max_by(|&i, &j| largest(i).cmp(&largest(j)))
         .ok_or("empty matrix")?;
     let mut x: Vec<ComplexBall> = inverse.iter().map(|row| row[start].clone()).collect();
-    // TEMP CAS-763: the old all-ones start, when the diagnostic asks.
-    #[cfg(test)]
-    {
-        if ONES_START.with(std::cell::Cell::get) {
-            x = vec![one(); n];
-        }
-    }
     for _ in 0..3 {
         x = arith
             .solve(&shifted, &x)

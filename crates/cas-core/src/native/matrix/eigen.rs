@@ -119,12 +119,7 @@ pub(in crate::native) fn eigenvectors(ev: &mut Eval<'_>, e: &Expr) -> Native {
 
 /// The number `x` as a complex ball at `prec` bits; `None` for another
 /// value.
-// TEMP CAS-763: `pub(super)` for the diagnostic in `super::tests`; was private.
-pub(super) fn complex_ball(
-    ev: &mut Eval<'_>,
-    x: &Expr,
-    prec: u64,
-) -> Result<Option<ComplexBall>, EvalError> {
+fn complex_ball(ev: &mut Eval<'_>, x: &Expr, prec: u64) -> Result<Option<ComplexBall>, EvalError> {
     let direct = |x: &Expr| match x.view() {
         View::Ball(b) => Some(ComplexBall::from_real(b.clone())),
         View::ComplexBall(z) => Some(z.clone()),
@@ -156,8 +151,7 @@ fn midpoints(m: &Expr) -> Expr {
 /// The midpoint matrix's characteristic polynomial's roots, by
 /// `PolynomialRoots` (giac's `proot`, on the coefficient list): guesses
 /// only, which [`certified_pairs`] makes eigenvalues.
-// TEMP CAS-763: `pub(super)` for the diagnostic in `super::tests`; was private.
-pub(super) fn guesses(ev: &mut Eval<'_>, m: &Expr) -> Result<Expr, EvalError> {
+fn guesses(ev: &mut Eval<'_>, m: &Expr) -> Result<Expr, EvalError> {
     let p = ev.eval(&Expr::call(
         Symbol::CHARACTERISTIC_POLYNOMIAL,
         [midpoints(m)],
