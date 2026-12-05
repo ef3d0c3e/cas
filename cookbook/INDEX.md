@@ -204,3 +204,4 @@ C0200 | Ball power: refuse by the bound on the result's binary exponent | fuzz,b
 C0201 | giac plot sweeps: evaluation error near 12-digit ties, jump tests by step, domain-edge samples | giac,plot,oracle,sweep,proptest,tolerance,f64 | 2026-12-05 | 2.9/T3 | T3.c1 4f499ab4 CAS-764
 C0202 | Editing a large Lific page from the CLI: fetch, backup, write, diff | lific,page,cli,docs | 2026-12-05 | 2.9/T4 | T4.c1 CAS-DOC-63 §10 edit
 C0203 | Headless Neovim corpus check: per-uri diagnostics wait, exit-aware waits, counts as evidence | neovim,lsp,headless,ci,corpus,diagnostics | 2026-12-05 | 2.9/T5 | T5.c1 d1d95b11, 3b8dddbc, CI 47480200830
+C0204 | Plotly 2D axis traps: linecolor turns showline on, automargin titles, coloured axis as zeroline | plotly,app,axis,layout,3d,hover,e2e | 2026-12-05 | 2.9/T7 | CAS-758 ef905de1
