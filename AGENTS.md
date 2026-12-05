@@ -27,7 +27,8 @@ Never run `cargo test`, `cargo fuzz` or the benchmarks on this machine. They run
 on GitHub Actions: `.github/workflows/ci.yml` (format, clippy, tests, the giac `oracle`
 tests, a nightly check of the fuzz crate, and `editors`: node 24, `npm ci`,
 `tsc --noEmit` and the TextMate grammar tests of `editors/vscode/`; `neovim`: a pinned
-headless Neovim runs `editors/nvim/check.lua` against the built `cas-lsp`; `app`, on
+headless Neovim runs `editors/nvim/check.lua` against the built `cas-lsp`, its fixture
+and the `examples/` corpus; `app`, on
 ubuntu-24.04: `app/`'s type checks and vitest, `cargo fmt --check`, clippy and `cargo test` on
 `app/src-tauri`, then WebdriverIO through tauri-driver inside `xvfb-run`, with the screenshots in the
 `app-e2e` artifact) and `.github/workflows/fuzz.yml` (every libFuzzer

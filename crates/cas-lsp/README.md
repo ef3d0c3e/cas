@@ -99,7 +99,8 @@ find `cas-lsp` on the PATH. Files use the extension `.cas`.
   client:request('cas/run', { textDocument = { uri = vim.uri_from_bufnr(0) } }, function() end, 0)
   ```
 
-  CI's `neovim` job checks all of this in headless Neovim with `editors/nvim/check.lua`.
+  CI's `neovim` job checks all of this in headless Neovim with `editors/nvim/check.lua`, then runs
+  every file of the `examples/` corpus against its expected statuses (`examples/README.md`).
 
 - Helix (`languages.toml`); diagnostics, completion and the rest work, but Helix has no semantic
   tokens, and with no tree-sitter grammar it shows no colours:

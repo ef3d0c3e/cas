@@ -1,0 +1,20 @@
+assume.cas crates/cas-lang/tests/sessions/assume.cas
+balls.cas crates/cas-lang/tests/sessions/balls.cas
+basics.cas crates/cas-lang/tests/sessions/basics.cas
+decimals.cas crates/cas-lang/tests/sessions/decimals.cas
+derivatives.cas crates/cas-lang/tests/sessions/derivatives.cas
+digits.cas crates/cas-lang/tests/sessions/digits.cas 15:skipped
+errors.cas crates/cas-lang/tests/sessions/errors.cas 12:skipped 15:skipped 16:skipped
+guards.cas crates/cas-lang/tests/sessions/guards.cas
+numeric.cas crates/cas-lang/tests/sessions/numeric.cas
+polynomials.cas crates/cas-lang/tests/sessions/polynomials.cas
+procedure_errors.cas crates/cas-lang/tests/sessions/procedure_errors.cas 2:skipped 4:skipped 5:skipped 7:skipped 8:skipped 9:skipped 11:skipped 17:skipped 28:skipped 30:skipped
+procedures.cas crates/cas-lang/tests/sessions/procedures.cas
+redefinition.cas crates/cas-lang/tests/sessions/redefinition.cas
+up_rules.cas crates/cas-lang/tests/sessions/up_rules.cas
+gallery.cas app/e2e/gallery.cas
+graphs2d.cas app/e2e/graphs2d.cas
+regions.cas app/e2e/regions.cas
+resample.cas app/e2e/resample.cas
+surface.cas app/e2e/surface.cas
+fixture.cas editors/nvim/fixture.cas 3:skipped

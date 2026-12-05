@@ -1,10 +1,13 @@
 -- The headless Neovim check of cas-lsp (CAS-DOC-61 §23), run by CI's `neovim` job:
---   nvim --clean --headless -l editors/nvim/check.lua <cas-lsp binary> <fixture.cas>
--- Nine checks in order; the first that fails writes "check <name> failed: <what it saw>"
--- to stderr and exits 1. Every wait is bounded at 20 s.
+--   nvim --clean --headless -l editors/nvim/check.lua <cas-lsp binary> <fixture.cas> [<corpus dir>]
+-- Eleven checks in order, the eleventh (corpus) only with a corpus dir; the first that fails
+-- writes "check <name> failed: <what it saw>" to stderr and exits 1. Every wait is bounded
+-- at 20 s, except the corpus check's, at 120 s each (a debug build runs the corpus).
 
-local server = vim.fn.fnamemodify(assert(arg[1], 'usage: check.lua <server> <fixture>'), ':p')
-local fixture = vim.fn.fnamemodify(assert(arg[2], 'usage: check.lua <server> <fixture>'), ':p')
+local usage = 'usage: check.lua <server> <fixture> [<corpus dir>]'
+local server = vim.fn.fnamemodify(assert(arg[1], usage), ':p')
+local fixture = vim.fn.fnamemodify(assert(arg[2], usage), ':p')
+local corpus = arg[3]
 
 local function fail(name, saw)
   io.stderr:write(('check %s failed: %s\n'):format(name, saw))
@@ -20,6 +23,19 @@ local function null(v)
   return v == nil or v == vim.NIL
 end
 
+-- The uris the server published diagnostics for, an empty list included (check 11).
+local published = {}
+local on_publish = vim.lsp.handlers['textDocument/publishDiagnostics']
+vim.lsp.handlers['textDocument/publishDiagnostics'] = function(err, params, ctx, config)
+  if type(params) == 'table' and type(params.uri) == 'string' then
+    published[params.uri] = true
+  end
+  return on_publish(err, params, ctx, config)
+end
+
+-- The server's exit, once it exits: { code, signal }.
+local exited = nil
+
 -- The fixture in the current window: Neovim refreshes inlay hints only for shown buffers
 -- (inlay_hint.lua on_refresh). Without 'eol' the server's text ends at `z := 1 +`
 -- (lsp.lua _buf_get_full_text), so the parse error sits on that line, not past it.
@@ -33,6 +49,9 @@ local client_id = vim.lsp.start({
   name = 'cas-lsp',
   cmd = { server },
   root_dir = vim.fn.getcwd(),
+  on_exit = function(code, signal)
+    exited = { code = code, signal = signal }
+  end,
 }, { bufnr = buf })
 if not client_id then
   fail('start', 'vim.lsp.start returned nil')
@@ -346,6 +365,152 @@ if
   or g.view.z[2] ~= 10
 then
   fail('plot3d', vim.inspect({ err = err, result = result }))
+end
+
+-- 11. corpus (CAS-766): each file of <corpus dir>/expected.txt, `<file> <source> [<line>:<status>
+-- ...]`, is a byte copy of its source; opened in the current window it gets its diagnostics,
+-- runs with the statuses listed (0-based start lines; any other statement `ran`) and none
+-- stopped, and gives its symbols. Status mismatches are reported together, for every file.
+if corpus then
+  local function bytes(path)
+    local file = io.open(path, 'rb')
+    if not file then
+      return nil
+    end
+    local text = file:read('*a')
+    file:close()
+    return text
+  end
+
+  -- Waits for `condition` on behalf of `file`'s `what`; fails on a timeout or the server's exit.
+  local function corpus_wait(file, what, condition)
+    vim.wait(120000, function()
+      return exited ~= nil or condition()
+    end, 50)
+    if condition() then
+      return
+    end
+    if exited then
+      fail(
+        'corpus',
+        ('%s: the server exited (%s, %s)'):format(file, tostring(exited.code), tostring(exited.signal))
+      )
+    end
+    fail('corpus', ('%s: no %s within 120 s'):format(file, what))
+  end
+
+  local function corpus_request(file, method, params, bufnr)
+    local done, e, r = false, nil, nil
+    local sent = client:request(method, params, function(e_, r_)
+      done, e, r = true, e_, r_
+    end, bufnr)
+    if not sent then
+      fail('corpus', ('%s: %s was not sent'):format(file, method))
+    end
+    corpus_wait(file, method, function()
+      return done
+    end)
+    return e, r
+  end
+
+  local manifest = vim.fs.joinpath(corpus, 'expected.txt')
+  local text = bytes(manifest) or fail('corpus', 'no ' .. manifest)
+  local entries, listed = {}, {}
+  for line in vim.gsplit(text, '\n', { plain = true }) do
+    local fields = vim.split(vim.trim(line), '%s+', { trimempty = true })
+    if #fields > 0 then
+      if #fields < 2 then
+        fail('corpus', manifest .. ': no source on `' .. line .. '`')
+      end
+      local entry = { file = fields[1], source = fields[2], statuses = {}, list = {} }
+      for i = 3, #fields do
+        local at, status = fields[i]:match('^(%d+):(%a+)$')
+        if not at then
+          fail('corpus', ('%s: `%s` on the line of %s'):format(manifest, fields[i], entry.file))
+        end
+        entry.statuses[tonumber(at)] = status
+        table.insert(entry.list, fields[i])
+      end
+      table.insert(entries, entry)
+      listed[entry.file] = true
+    end
+  end
+  local present = {}
+  for _, path in ipairs(vim.fn.glob(vim.fs.joinpath(corpus, '*.cas'), false, true)) do
+    local file = vim.fs.basename(path)
+    present[file] = true
+    if not listed[file] then
+      fail('corpus', ('%s has no line in %s'):format(path, manifest))
+    end
+  end
+  for _, entry in ipairs(entries) do
+    if not present[entry.file] then
+      fail('corpus', ('%s lists %s, which is not in %s'):format(manifest, entry.file, corpus))
+    end
+  end
+
+  local wrong = {}
+  for _, entry in ipairs(entries) do
+    local file = entry.file
+    local path = vim.fs.joinpath(corpus, file)
+    local copy, source = bytes(path), bytes(entry.source)
+    if not copy or not source or copy ~= source then
+      fail('corpus', ('%s is not a byte copy of %s'):format(path, entry.source))
+    end
+
+    vim.cmd.edit(vim.fn.fnameescape(vim.fn.fnamemodify(path, ':p')))
+    local b = vim.api.nvim_get_current_buf()
+    local u = vim.uri_from_bufnr(b)
+    if not vim.lsp.buf_attach_client(b, client_id) then
+      fail('corpus', file .. ': the client did not attach')
+    end
+    corpus_wait(file, 'textDocument/publishDiagnostics', function()
+      return published[u] == true
+    end)
+
+    err, result = corpus_request(file, 'cas/run', { textDocument = { uri = u } }, b)
+    if err or type(result) ~= 'table' or type(result.statements) ~= 'table' then
+      fail('corpus', file .. ': cas/run ' .. vim.inspect({ err = err, result = result }))
+    end
+    local seen, got, bad = {}, {}, not null(result.stopped)
+    for _, statement in ipairs(result.statements) do
+      local at = statement.range.start.line
+      seen[at] = true
+      if statement.status ~= (entry.statuses[at] or 'ran') then
+        bad = true
+      end
+      if statement.status ~= 'ran' then
+        table.insert(got, ('%d:%s'):format(at, tostring(statement.status)))
+      end
+    end
+    for at in pairs(entry.statuses) do
+      bad = bad or not seen[at]
+    end
+    if bad then
+      table.insert(
+        wrong,
+        ('%s: got [%s], expected [%s]%s'):format(
+          file,
+          table.concat(got, ' '),
+          table.concat(entry.list, ' '),
+          null(result.stopped) and '' or (', stopped ' .. vim.inspect(result.stopped))
+        )
+      )
+    end
+
+    err, result = corpus_request(file, 'cas/symbols', { textDocument = { uri = u } }, b)
+    local definitions = type(result) == 'table' and result.definitions or nil
+    local fine = not err and type(definitions) == 'table' and vim.islist(definitions)
+    for _, d in ipairs(fine and definitions or {}) do
+      fine = fine and type(d) == 'table' and type(d.name) == 'string' and not null(d.range)
+    end
+    if not fine then
+      fail('corpus', file .. ': cas/symbols ' .. vim.inspect({ err = err, result = result }))
+    end
+  end
+  if #wrong > 0 then
+    fail('corpus', 'statuses differ from expected.txt:\n' .. table.concat(wrong, '\n'))
+  end
 end
 
 client:stop()

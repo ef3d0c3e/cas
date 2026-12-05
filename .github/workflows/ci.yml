@@ -135,7 +135,7 @@ jobs:
           "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --version
       - run: cargo build -p cas-lsp --locked
       - name: Check cas-lsp in headless Neovim
-        run: timeout 600 "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --clean --headless -l editors/nvim/check.lua target/debug/cas-lsp editors/nvim/fixture.cas
+        run: timeout 600 "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --clean --headless -l editors/nvim/check.lua target/debug/cas-lsp editors/nvim/fixture.cas examples
 
   # The desktop app (CAS-DOC-62 §9): Rust units, vitest and the WebDriver e2e
   # against the debug build, with cas-lsp as the sidecar. Pinned to ubuntu-24.04
