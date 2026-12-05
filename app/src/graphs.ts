@@ -427,6 +427,8 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
         box.dataset.width = String(width);
         resized.observe(box);
       } else {
+        // The row's box takes the 3D height, so the PNG never spills over the next row.
+        box.style.height = `${height}px`;
         // Off-screen at the inline size, taken as a PNG, purged (frees its WebGL context).
         const scratch = document.createElement("div");
         scratch.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${width}px; height: ${height}px;`;

@@ -117,6 +117,17 @@ describe("surface", () => {
     // Every row a drawn PNG.
     for (const [line, state, img] of last) expect([line, state, img]).toEqual([line, "drawn", true]);
     await shoot("surface-inline");
+    // Each inline PNG lies inside its own row, 320 px high, above the next row (CAS-759).
+    const rects: unknown = await browser.execute(
+      `return [...document.querySelectorAll("#results li.statement")].map((li) => { const i = li.querySelector("figure.graphic img"); const r = li.getBoundingClientRect(); const b = i?.getBoundingClientRect(); return [r.top, r.bottom, b?.top ?? null, b?.bottom ?? null, b?.height ?? null]; });`,
+    );
+    const boxes = rects as [number, number, number | null, number | null, number | null][];
+    for (const [top, bottom, itop, ibottom, ih] of boxes) {
+      if (itop == null) continue;
+      expect(Math.abs(ih! - 320)).toBeLessThan(1);
+      expect(itop).toBeGreaterThanOrEqual(top - 1);
+      expect(ibottom!).toBeLessThanOrEqual(bottom + 1);
+    }
 
     // Poles cut the meshes: 1/(x*y) along x = 0 and y = 0, 1/x+y along x = 0.
     for (const [line, axes] of [
