@@ -202,3 +202,4 @@ C0198 | Inverse iteration: start from the shifted inverse's largest column, not 
 C0199 | Plot window: weight adaptive samples by interval share before taking percentiles | plot,window,percentile,pole,adaptive,range | 2026-12-04 | 2.8/T13 | T13.c2 ac40e625 CAS-755
 C0200 | Ball power: refuse by the bound on the result's binary exponent | fuzz,ball,power,limits,guard,cas-core,timeout | 2026-12-04 | 2.9/T1 | T1.c1 1ffb1ac8 CAS-719
 C0201 | giac plot sweeps: evaluation error near 12-digit ties, jump tests by step, domain-edge samples | giac,plot,oracle,sweep,proptest,tolerance,f64 | 2026-12-05 | 2.9/T3 | T3.c1 4f499ab4 CAS-764
+C0202 | Editing a large Lific page from the CLI: fetch, backup, write, diff | lific,page,cli,docs | 2026-12-05 | 2.9/T4 | T4.c1 CAS-DOC-63 §10 edit

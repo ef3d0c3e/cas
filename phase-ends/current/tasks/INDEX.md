@@ -3,3 +3,4 @@
 T1 | done | lang_session's replay cost under 300 s, and fuzz/README rows for the 13 missing targets (CAS-719, R254) | - | tasks/T1.md | logs/T1.md | -
 T2 | done | why certified Eigenvalues gives up on N([[0,4,-2],[-2,0,-2],[-2,-2,0]],30), fixed or recorded (R255) | - | tasks/T2.md | logs/T2.md | -
 T3 | done | random oracle sweeps for the plot commands with giac's step options | - | tasks/T3.md | logs/T3.md | -
+T4 | done | the gap ledger recomputed with every plotting entry accounted for, its gen 2 note corrected | - | tasks/T4.md | logs/T4.md | R2.9-002
