@@ -5233,7 +5233,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
     /// `plotfunc` of a random function on `xstep` or `nstep`, 11 to 60
-    /// samples (fewer: giac's jump test splits coarse grids, class 1):
+    /// samples (giac's jump test splits skipped, class 1):
     /// [`compare`].
     #[test]
     fn random_plotfunc(
@@ -5253,11 +5253,36 @@ proptest! {
         if !ys.iter().any(|y| y.is_finite()) {
             return Ok(());
         }
-        // Class 1, a coarse grid: giac's jump test splits a continuous
-        // function's runs, only below nstep 10 (probed: runs 1, 9 at
-        // nstep=9, one run from 10); xstep only, the draws take n >= 10
-        // (none of 2000 draws).
-        if xs.len() < 11 {
+        // Class 1 (CAS-769), giac's jump test (plot.cc:1685-1707): at a real
+        // sample after another, when 4|dy| > ymax-ymin (the running range
+        // of real samples, from the window [-5,5]) giac evaluates x-step/2
+        // and splits the run unless that value lies within [oldj, j]; a
+        // continuous but steep or turning function splits on any grid
+        // (`(-2*x^2)*(-2*x^4+x^3+3*x^2-2*x-2)`, -1.2..3.4, xstep=0.46: runs
+        // [1,10]). Mirrored on giac's step, a near tie skipped too.
+        let width = f64::from(hi - lo) / 10.0;
+        let s = width / (width / h + 0.5).trunc();
+        let mut window = (-5.0f64, 5.0f64);
+        let mut prev: Option<f64> = None;
+        let mut splits = false;
+        for (&x, &y) in xs.iter().zip(&ys) {
+            if !y.is_finite() {
+                prev = None;
+                continue;
+            }
+            window = (window.0.min(y), window.1.max(y));
+            if let Some(p) = prev
+                && 4.0 * (p - y).abs() > (window.1 - window.0) * (1.0 - 1e-9)
+            {
+                let m = f.value(x - s / 2.0);
+                let tol = 1e-9 * p.abs().max(y.abs()).max(1.0);
+                if !(m.is_finite() && p.min(y) + tol <= m && m <= p.max(y) - tol) {
+                    splits = true;
+                }
+            }
+            prev = Some(y);
+        }
+        if splits {
             return Ok(());
         }
         // A domain edge (0, or 1 under ln) on an accumulated abscissa: giac's

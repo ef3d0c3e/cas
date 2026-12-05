@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 63408c4cfc0eaad5d9e7fbe433479b24c675e3141386a42d93c4b3950d1204fb # shrinks to map = 3, c = 0, k = 5, p = 1, u0 = 50, n = 2, window = None
+cc 30feaf8b54c0c59242d14e5a15cd867557c32d77fd095e3217fdadeebfcde42a # shrinks to f = Mul(Poly([0, 0, -2]), Poly([-2, -2, 3, 1, -2])), (lo, hi) = (-12, 34), n = 10, count = false

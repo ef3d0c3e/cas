@@ -1297,9 +1297,12 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   `ln`/`sqrt` of a non-monotone argument (a domain gap between samples), `exp(ln)`/`ln(exp)` and
   sums of two polynomials (class 2, giac's segment), non-real factors in a product (giac keeps
   `sqrt(x)*ln(x)` at -1), steps whose `(hi-lo)/h` ends in .5, and `nstep` below 10 for
-  `plotfunc` (class 1: giac splits runs 1, 9 at `nstep=9`, one run from 10). Skips, each on the
-  drawn input: no real sample (giac `[]`); an accumulated abscissa within 1e-9 of 0 or 1 under
-  `sqrt`/`ln` (giac's grid reaches the edge off by an ulp's sign); `|f'(x)|·max(1,|x|) >
+  `plotfunc`. Skips, each on the drawn input: no real sample (giac `[]`); a `plotfunc` pair
+  giac's jump test splits (class 1, CAS-769, plot.cc:1685-1707: `4|dy|` above the running range
+  of real samples, which starts from the window [-5,5], and the value at `x-step/2` outside the
+  pair's values; on any grid, CI 47491105013 split runs [1,10] at 11 samples); an accumulated
+  abscissa within 1e-9 of 0 or 1 under `sqrt`/`ln` (giac's grid reaches the edge off by an ulp's
+  sign); `|f'(x)|·max(1,|x|) >
   50·max(1,|f(x)|)` (giac's evaluation about 1e-14 relative off, past 5e-12 on steep
   compositions); two consecutive points of a parametric or polar curve more than 1.5 apart
   (class 1, giac's jump test, seen only past 2); a part `|v| >= 1` whose 12-digit print sits near
