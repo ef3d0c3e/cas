@@ -3,7 +3,9 @@
 // scatterlayer) and to PNG (the signature, IHDR at the view's _fullLayout size);
 // on the 3D one #export-svg is disabled with its title and PNG still exports.
 // Targets come from CAS_APP_PICK_SVG / CAS_APP_PICK_PNG (the job sets them).
-// Waits on #graph's data-export and data-state only. Shot: export.png.
+// Waits on #graph's data-export and data-state only. Shots: export.png, and the
+// exported files as decoded in the page (CAS-761): export-svg.png, export-png.png
+// (2D), export-png-3d.png.
 
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -51,6 +53,30 @@ async function exported(format: "svg" | "png", file: string): Promise<Buffer> {
   return readFileSync(file);
 }
 
+/** Shows `bytes` as a full-window `<img>` over the app, waits until it decodes, shoots `name`, removes it. */
+async function shootFile(bytes: Buffer, mime: "image/svg+xml" | "image/png", name: string): Promise<void> {
+  const url = `data:${mime};base64,${bytes.toString("base64")}`;
+  await browser.execute(
+    `const img = document.createElement("img");
+    img.id = "e2e-export-shot";
+    img.src = arguments[0];
+    img.style.cssText = "position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: white; z-index: 2147483647;";
+    document.body.append(img);`,
+    url,
+  );
+  await browser.waitUntil(
+    async () => {
+      const decoded: unknown = await browser.execute(
+        `const img = document.querySelector("#e2e-export-shot"); return img != null && img.complete && img.naturalWidth > 0;`,
+      );
+      return decoded === true;
+    },
+    { timeout: DRAW_WAIT, timeoutMsg: `${name}: the exported ${mime} never decoded` },
+  );
+  await shoot(name);
+  await browser.execute(`document.querySelector("#e2e-export-shot")?.remove();`);
+}
+
 function isPng(bytes: Buffer): void {
   expect(Array.from(bytes.subarray(0, 8))).toEqual(PNG_SIGNATURE);
   expect(bytes.length).toBeGreaterThan(1000);
@@ -79,6 +105,8 @@ describe("export", () => {
       'const f = document.querySelector("#graph .plot")._fullLayout; return [Math.round(f.width), Math.round(f.height)];',
     );
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(size as [number, number]);
+    await shootFile(svg, "image/svg+xml", "export-svg");
+    await shootFile(png, "image/png", "export-png");
 
     // The 3D plot: no SVG, PNG still.
     await $("#graph-list").selectByAttribute("value", "2");
@@ -86,7 +114,9 @@ describe("export", () => {
     const svgButton = await $("#export-svg");
     expect(await svgButton.isEnabled()).toBe(false);
     expect(await svgButton.getAttribute("title")).toBe("3D graphs export as PNG");
-    isPng(await exported("png", pngFile));
+    const png3d = await exported("png", pngFile);
+    isPng(png3d);
     await shoot("export");
+    await shootFile(png3d, "image/png", "export-png-3d");
   });
 });

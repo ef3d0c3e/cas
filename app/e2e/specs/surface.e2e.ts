@@ -6,8 +6,9 @@
 // helix), frame_3d's three cones and shafts, and the camera from gl_quaternion.
 // Then the graph view of 1/x+y is turned through `casGraphs.relayout` (no mouse):
 // `casGraphs.camera()` follows and no cas/plot goes out (3D is never re-sampled).
-// Shots: surface-inline.png (the pane), surface.png (the turned view),
-// surface-frame.png (frame_3d in the view). 2.9 T7: inline 3D 320 px high with no
+// Shots: surface-inline.png (the pane), surface-inline-4..8.png (each of lines
+// 4-8 scrolled to the top), surface.png (the turned view), surface-frame.png
+// (frame_3d in the view). 2.9 T7: inline 3D 320 px high with no
 // margin, four ticks and a 0.8 nearer camera; the view hovers one line and fits #graph;
 // its scene has no Plotly hover label, and a plotly_hover shows the point in #graph-hover.
 
@@ -15,7 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
-import { openText, runAndWait, shoot } from "../helpers";
+import { openText, runAndWait, shoot, twoFrames } from "../helpers";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TEXT = readFileSync(path.resolve(here, "../surface.cas"), "utf8").replace(/\n$/, "");
@@ -128,6 +129,14 @@ describe("surface", () => {
       expect(Math.abs(ih! - 320)).toBeLessThan(1);
       expect(itop).toBeGreaterThanOrEqual(top - 1);
       expect(ibottom!).toBeLessThanOrEqual(bottom + 1);
+    }
+    // Each 3D row of lines 4-8 at the top of the pane (CAS-761).
+    for (let n = 4; n <= 8; n++) {
+      await browser.execute(
+        `document.querySelector('#results li.statement[data-line="${n}"]').scrollIntoView({ block: "start" });`,
+      );
+      await twoFrames();
+      await shoot(`surface-inline-${n}`);
     }
 
     // Poles cut the meshes: 1/(x*y) along x = 0 and y = 0, 1/x+y along x = 0.

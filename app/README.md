@@ -96,10 +96,15 @@ app/
                                     surface.e2e.ts (scenario 18) checks e2e/surface.cas's inline PNGs, pole and
                                     hole cuts, space-curve runs, frame_3d's cones and the quaternion camera, turns
                                     the graph view through casGraphs.relayout() and reads casGraphs.camera() back
-                                    with no cas/plot (surface-inline.png, surface.png, surface-frame.png);
+                                    with no cas/plot (surface-inline.png, surface-inline-4..8.png with each of
+                                    lines 4-8 scrolled to the top, surface.png, surface-frame.png);
                                     export.e2e.ts (scenario 19) exports a 2D view to SVG (`<svg`, scatterlayer) and
                                     PNG (signature, IHDR = the view's size) and a 3D view to PNG with #export-svg
-                                    disabled, reading the files back from CAS_APP_PICK_SVG/PNG (export.png)
+                                    disabled, reading the files back from CAS_APP_PICK_SVG/PNG (export.png; the
+                                    files shown decoded as a page overlay: export-svg.png, export-png.png,
+                                    export-png-3d.png); corpus.e2e.ts (scenario 20) runs every file of
+                                    examples/expected.txt in one session and checks each row's data-status
+                                    against it (corpus-<file>.png)
   e2e/out/                          screenshots written by a run (gitignored)
   src-tauri/Cargo.toml, Cargo.lock  package cas-app, its own [workspace]; the lockfile from cargo
   src-tauri/build.rs                tauri_build::build()
@@ -211,6 +216,14 @@ root jobs and the local gate need no GUI libraries.
    T7 adds `symbols` (after a run `#symbols` rows are exactly f, rule,
    `f(x) := x^2 + 1` then y, value, `10`; clicking y's row puts the cursor on
    line 2, f's on line 1; an edit adds `stale` and the label).
+   Scenario `corpus` (corpus.e2e.ts, CAS-768) opens every file of
+   examples/expected.txt (`<file> <source> [<line0>:<status>...]`) in manifest
+   order, one `it` per file in one session, runs it and waits until `#results`
+   is neither busy nor `stale` and has statements. It checks no `.run-error`,
+   `#server-exited` hidden, `data-cas-version` `1`, each row's `data-status`
+   against the manifest (unlisted lines `ran`, every listed line a row; all
+   mismatches in one failure), then waits until no `figure.graphic` is
+   `pending` and saves e2e/out/corpus-<file without .cas>.png.
 
 ## CI
 
