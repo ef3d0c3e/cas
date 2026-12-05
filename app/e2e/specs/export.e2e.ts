@@ -116,6 +116,35 @@ describe("export", () => {
     expect(await svgButton.getAttribute("title")).toBe("3D graphs export as PNG");
     const png3d = await exported("png", pngFile);
     isPng(png3d);
+    // The whole scene inside the PNG (CAS-770): no pixel with a channel < 245 in the outer 2% columns.
+    const edges: unknown = await browser.executeAsync(
+      `const done = arguments[arguments.length - 1];
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const band = Math.max(1, Math.floor(canvas.width * 0.02));
+        const dark = (x0, x1) => {
+          let n = 0;
+          for (let y = 0; y < canvas.height; y++)
+            for (let x = x0; x < x1; x++) {
+              const k = 4 * (y * canvas.width + x);
+              if (px[k] < 245 || px[k + 1] < 245 || px[k + 2] < 245) n++;
+            }
+          return n;
+        };
+        done({ left: dark(0, band), right: dark(canvas.width - band, canvas.width) });
+      };
+      img.onerror = () => done({ error: "png3d did not decode" });
+      img.src = arguments[0];`,
+      `data:image/png;base64,${png3d.toString("base64")}`,
+    );
+    console.log("png3d dark edge pixels:", edges);
+    expect(edges).toEqual({ left: 0, right: 0 });
     await shoot("export");
     await shootFile(png3d, "image/png", "export-png-3d");
   });

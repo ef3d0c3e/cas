@@ -9,7 +9,7 @@
 // colours, inline 3D, 3D hover (the view's scene hovermode off). Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
-import { camera, clipLine, figure, markWindow } from "../src/figure";
+import { camera, clipLine, figure, fitCamera, markWindow } from "../src/figure";
 import type { DrawnGraphic, Item, Style, View } from "../src/types";
 
 const STYLE: Style = {
@@ -649,6 +649,36 @@ describe("figure", () => {
         figure([graphic([s], { quaternion: q })], "view").layout.scene as Record<string, unknown>;
       expect(scene([0, 0, 0, 1]).camera).toMatchObject({ center: { x: 0, y: 0, z: 0 } });
       expect(scene(null).camera).toBeUndefined();
+    });
+
+    it("fits the view's camera to its scene: s = max(1, 1.1·h/w) on the eye (CAS-770)", () => {
+      const cam = camera([1, 0, 0, 1])!;
+      const scaled = (w: number, h: number) => fitCamera(cam, w, h).eye;
+      // Square: s = 1.1; landscape 800x400: s = 1; portrait 400x800: s = 2.2.
+      for (const [w, h, s] of [
+        [500, 500, 1.1],
+        [800, 400, 1],
+        [400, 800, 2.2],
+        [0, 800, 1],
+      ] as const) {
+        const eye = scaled(w, h);
+        close(eye.x, cam.eye.x * s);
+        close(eye.y, cam.eye.y * s);
+        close(eye.z, cam.eye.z * s);
+      }
+      const fit = fitCamera(cam, 400, 800);
+      expect(fit.up).toEqual(cam.up);
+      expect(fit.center).toEqual(cam.center);
+      // Direction kept: the eye is parallel to cam's.
+      const n = Math.hypot(fit.eye.x, fit.eye.y, fit.eye.z) / Math.hypot(cam.eye.x, cam.eye.y, cam.eye.z);
+      close(fit.eye.x, cam.eye.x * n);
+      close(fit.eye.y, cam.eye.y * n);
+      close(fit.eye.z, cam.eye.z * n);
+      // Null: Plotly's default camera, scaled.
+      const def = fitCamera(null, 400, 800);
+      for (const v of [def.eye.x, def.eye.y, def.eye.z]) close(v, 1.25 * 2.2);
+      expect(def.up).toEqual({ x: 0, y: 0, z: 1 });
+      expect(def.center).toEqual({ x: 0, y: 0, z: 0 });
     });
   });
 

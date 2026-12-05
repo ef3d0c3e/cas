@@ -55,7 +55,9 @@ app/
                                     curve at 0.15 out of the legend, a legend name once (legendgroup); 2.9 T7: ticks
                                     from xtick/ytick/ztick only (gl_*_axis_unit sets none, CAS-767), 2D titles
                                     automargin with standoff 8, an axis colour on the other axis's zero line, inline
-                                    3D with no margin, 4 ticks and a nearer camera, the 3D view's hovermode off
+                                    3D with no margin, 4 ticks and a nearer camera, the 3D view's hovermode off;
+                                    2.9 T13: fitCamera backs the view's 3D eye off by max(1, 1.1·h/w) of the scene
+                                    area (graphs.ts relayouts it after the draw, CAS-770)
   src/graphs.ts                     Plotly.js (plotly.js-gl3d-dist-min 4.3.1, imported on the first graphic): inline
                                     figure.graphic[data-line][data-state] rows (2D a static plot, 3D an off-screen
                                     plot taken as a PNG, one at a time), the graph view section#graph, and the seam

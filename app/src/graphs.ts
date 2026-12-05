@@ -9,7 +9,7 @@
 // the 3D view shows the hovered point in `#graph-hover`.
 
 import type { PlotlyStatic } from "plotly.js-gl3d-dist-min";
-import { clipLines, type Figure, figure } from "./figure";
+import { clipLines, type Figure, figure, fitCamera } from "./figure";
 import { createResampler, type ResampleState, type Target } from "./resample";
 import type { Graphic, Pair, PlotResult, PlotWindow, RunResult, ShownResult } from "./types";
 
@@ -305,6 +305,8 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
           lastWindow = runView;
           gd.on("plotly_relayout", (event) => relayouted(p, gd, seq, entry, event));
         } else {
+          await fitView(p, gd, fig);
+          if (seq !== drawSeq) return;
           gd.on("plotly_hover", (event) => {
             const point = (event as { points?: Record<string, unknown>[] }).points?.[0];
             if (seq !== drawSeq || point == null) return;
@@ -324,6 +326,22 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
         section.setAttribute("data-state", "failed");
       }
     })();
+  }
+
+  /**
+   * A 3D view's camera fitted to its scene area (CAS-770): `_fullLayout` size less
+   * the margins; one relayout, `seam.figures.view` kept in step.
+   */
+  async function fitView(p: PlotlyStatic, gd: HTMLElement, fig: Figure): Promise<void> {
+    type Size = { width?: number; height?: number; margin?: { l?: number; r?: number; t?: number; b?: number } };
+    const full = (gd as unknown as { _fullLayout?: Size })._fullLayout;
+    const m = full?.margin ?? {};
+    const width = (full?.width ?? 0) - (m.l ?? 0) - (m.r ?? 0);
+    const height = (full?.height ?? 0) - (m.t ?? 0) - (m.b ?? 0);
+    const scene = (fig.layout.scene as Record<string, unknown> | undefined) ?? {};
+    const cam = fitCamera((scene.camera as Parameters<typeof fitCamera>[0] | undefined) ?? null, width, height);
+    await p.relayout(gd, { "scene.camera": cam });
+    seam.figures.view = { data: fig.data, layout: { ...fig.layout, scene: { ...scene, camera: cam } } };
   }
 
   function baseNote(fig: Figure): string {

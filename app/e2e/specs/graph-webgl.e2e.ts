@@ -82,6 +82,20 @@ describe("graph-webgl", () => {
       async () => (await graphState()) === "drawn" && (await traces("view")).some((t) => t.type === "mesh3d"),
       { timeout: DRAW_WAIT, timeoutMsg: "#graph never drew line 2" },
     );
+    // The camera fitted to the scene area (CAS-770): |eye| = base·max(1, 1.1·h/w), base 2
+    // (a quaternion camera) or Plotly's default 1.25·√3.
+    const fitted: unknown = await browser.execute(
+      `const f = document.querySelector("#graph .plot")._fullLayout;
+      const m = f.margin;
+      return { cam: window.casGraphs.camera(), w: f.width - m.l - m.r, h: f.height - m.t - m.b };`,
+    );
+    const { cam, w, h } = fitted as { cam: { eye: { x: number; y: number; z: number } } | null; w: number; h: number };
+    expect(cam).not.toBeNull();
+    const s = Math.max(1, (1.1 * h) / w);
+    const base = Math.hypot(cam!.eye.x, cam!.eye.y, cam!.eye.z) / s;
+    console.log("view camera: |eye|", base * s, "scene", w, "x", h, "s", s);
+    const rel = Math.min(Math.abs(base - 2) / 2, Math.abs(base - 1.25 * Math.sqrt(3)) / (1.25 * Math.sqrt(3)));
+    expect(rel).toBeLessThan(1e-6);
     const proof: unknown = await browser.executeAsync((done: (result: unknown) => void) => {
       const g = (globalThis as unknown as { casGraphs: { prove(): Promise<void>; webgl: unknown; csp: string[] } })
         .casGraphs;

@@ -11,6 +11,7 @@
 // 2.9 T7: 2D titles stand off the tick labels; axis units set no ticks; a 2D axis
 // colour paints the zero line; inline 3D has no margin, 4 ticks and a nearer
 // camera; 3D traces hover as one line; the view's 3D scene has no Plotly hover label.
+// 2.9 T13: the view's 3D camera backs off for a portrait scene (`fitCamera`, CAS-770).
 
 import type {
   ArcItem,
@@ -763,6 +764,26 @@ export function camera(q: [number, number, number, number] | null): { eye: Vec; 
     };
   };
   return { eye: rotate(0, 0, 2), up: rotate(0, 1, 0), center: { x: 0, y: 0, z: 0 } };
+}
+
+/**
+ * The view's camera fitted to its scene area (CAS-770): Plotly's gl3d fov is
+ * vertical, so a scene narrower than tall cuts the sides. The eye (`cam`'s, or
+ * Plotly's default (1.25, 1.25, 1.25) for null) moves out by
+ * s = max(1, 1.1·height/width); up, centre and direction stay. s = 1 for a size <= 0.
+ */
+export function fitCamera(
+  cam: { eye: Vec; up: Vec; center: Vec } | null,
+  width: number,
+  height: number,
+): { eye: Vec; up: Vec; center: Vec } {
+  const base = cam ?? { eye: { x: 1.25, y: 1.25, z: 1.25 }, up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 } };
+  const s = width > 0 && height > 0 ? Math.max(1, (1.1 * height) / width) : 1;
+  return {
+    eye: { x: base.eye.x * s, y: base.eye.y * s, z: base.eye.z * s },
+    up: { ...base.up },
+    center: { ...base.center },
+  };
 }
 
 /** Plotly's default colour cycle: a dark surface takes PALETTE[k % 10] (§14). */
