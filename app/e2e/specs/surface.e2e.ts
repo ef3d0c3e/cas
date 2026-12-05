@@ -8,7 +8,8 @@
 // `casGraphs.camera()` follows and no cas/plot goes out (3D is never re-sampled).
 // Shots: surface-inline.png (the pane), surface.png (the turned view),
 // surface-frame.png (frame_3d in the view). 2.9 T7: inline 3D 320 px high with no
-// margin, four ticks and a 0.8 nearer camera; the view hovers one line and fits #graph.
+// margin, four ticks and a 0.8 nearer camera; the view hovers one line and fits #graph;
+// its scene has no Plotly hover label, and a plotly_hover shows the point in #graph-hover.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -186,6 +187,27 @@ describe("surface", () => {
       return svgs.length > 0 && svgs.every((r) => r.left >= pane.left - 1 && r.top >= pane.top - 1 && r.right <= pane.right + 1 && r.bottom <= pane.bottom + 1);
     `);
     expect(fits).toBe(true);
+    // Plotly's 3D label is off in the view; a hover shows the point in #graph-hover, inside #graph.
+    expect((view.layout.scene as Record<string, unknown>).hovermode).toBe(false);
+    const readout: unknown = await browser.execute(`
+      document.querySelector("#graph .plot").emit("plotly_hover", { points: [{ x: 0.5, y: 0.25, z: 1.125 }] });
+      const box = document.querySelector("#graph-hover");
+      const pane = document.querySelector("#graph").getBoundingClientRect();
+      const r = box.getBoundingClientRect();
+      return {
+        text: box.textContent,
+        hidden: box.hidden,
+        shown: getComputedStyle(box).display !== "none" && r.width > 0 && r.height > 0,
+        inside: r.left >= pane.left - 1 && r.top >= pane.top - 1 && r.right <= pane.right + 1 && r.bottom <= pane.bottom + 1,
+      };
+    `);
+    expect(readout).toEqual({ text: "(0.5, 0.25, 1.125)", hidden: false, shown: true, inside: true });
+    const gone: unknown = await browser.execute(`
+      document.querySelector("#graph .plot").emit("plotly_unhover", {});
+      const box = document.querySelector("#graph-hover");
+      return { text: box.textContent, hidden: box.hidden, display: getComputedStyle(box).display };
+    `);
+    expect(gone).toEqual({ text: "", hidden: true, display: "none" });
     const eye = { x: 1.6, y: -1.2, z: 0.9 };
     const error: unknown = await browser.executeAsync(
       (update: Record<string, unknown>, done: (error: string | null) => void) => {

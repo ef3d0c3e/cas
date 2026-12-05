@@ -6,7 +6,7 @@
 // in 3D), surface holes and palette, the scene axes and the camera; T13 the
 // plotarea fill; 2.9 T6 marks inside the window, faint
 // undecided cells beside a curve, legend once; 2.9 T7 axis titles, units and
-// colours, inline 3D, 3D hover. Plotly is never loaded.
+// colours, inline 3D, 3D hover (the view's scene hovermode off). Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
 import { camera, clipLine, figure, markWindow } from "../src/figure";
@@ -848,6 +848,7 @@ describe("figure", () => {
       expect(sc.zaxis!.nticks).toBeUndefined();
       expect(sc.zaxis!.tickfont).toEqual({ color: "#0000ff", size: 11 });
       expect(sc.camera).toEqual({ eye: { x: 1, y: 1, z: 1 } });
+      expect(sc.hovermode).toBeUndefined();
       const turned = scene(fig3d("inline", { quaternion: [0, 0, 0, 1] })).camera as unknown as { eye: { x: number; y: number; z: number } };
       expect(turned.eye.x).toBeCloseTo(0, 9);
       expect(turned.eye.y).toBeCloseTo(0, 9);
@@ -859,6 +860,8 @@ describe("figure", () => {
       // View mode: default camera, its own margin.
       const view = fig3d("view");
       expect(scene(view).camera).toBeUndefined();
+      // View mode: Plotly's 3D hover label is off (the view's own readout shows the point).
+      expect(scene(view).hovermode).toBe(false);
       expect(scene(view).xaxis!.nticks).toBeUndefined();
       expect(view.layout.margin).toEqual({ l: 24, r: 24, t: 32, b: 24 });
       expect(fig3d("view", { title: "T" }).layout.margin).toEqual({ l: 24, r: 24, t: 48, b: 24 });

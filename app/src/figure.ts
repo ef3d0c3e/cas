@@ -10,7 +10,7 @@
 // cells beside a curve draw at 0.15, out of the legend; a legend name shows once.
 // 2.9 T7: 2D titles stand off the tick labels; axis units set no ticks; a 2D axis
 // colour paints the zero line; inline 3D has no margin, 4 ticks and a nearer
-// camera; 3D traces hover as one line.
+// camera; 3D traces hover as one line; the view's 3D scene has no Plotly hover label.
 
 import type {
   ArcItem,
@@ -892,7 +892,11 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
       }
       if (cam == null) scene.camera = { eye: { x: 1, y: 1, z: 1 } };
       else scene.camera = { ...cam, eye: { x: cam.eye.x * 0.8, y: cam.eye.y * 0.8, z: cam.eye.z * 0.8 } };
-    } else if (cam != null) scene.camera = cam;
+    } else {
+      if (cam != null) scene.camera = cam;
+      // Plotly's own 3D label is cut at the scene's edge; the view shows the hovered point in #graph-hover.
+      scene.hovermode = false;
+    }
     layout.scene = scene;
   } else {
     layout.xaxis = axis2d(0, x, shown, axes);

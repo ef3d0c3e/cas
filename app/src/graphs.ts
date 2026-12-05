@@ -5,7 +5,8 @@
 // Inline 2D is a live static plot; inline 3D is drawn off-screen, taken as a PNG
 // and purged, one at a time, so at most one transient WebGL context exists
 // besides the graph view's. A zoom or pan of a 2D view re-samples its statement
-// through cas/plot (§16, resample.ts). 2.9 T7: inline 3D is 320 px high (2D 220).
+// through cas/plot (§16, resample.ts). 2.9 T7: inline 3D is 320 px high (2D 220);
+// the 3D view shows the hovered point in `#graph-hover`.
 
 import type { PlotlyStatic } from "plotly.js-gl3d-dist-min";
 import { clipLines, type Figure, figure } from "./figure";
@@ -170,7 +171,11 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
   header.append(list, note, exportSvg, exportPng, close);
   const plot = document.createElement("div");
   plot.className = "plot";
-  section.append(header, plot);
+  /** The 3D view's hovered point, over the plot's top-left corner. */
+  const hover = document.createElement("span");
+  hover.id = "graph-hover";
+  hover.hidden = true;
+  section.append(header, plot, hover);
   panes.append(section);
 
   let entries: Entry[] = [];
@@ -214,7 +219,13 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     queue = queue.then(task).catch(() => {});
   }
 
+  function clearHover(): void {
+    hover.textContent = "";
+    hover.hidden = true;
+  }
+
   function purgeView(): void {
+    clearHover();
     if (plotly == null) return;
     void plotly.then((p) => p.purge(plot)).catch(() => {});
   }
@@ -230,6 +241,7 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
 
   function hide(): void {
     resampler.cancel();
+    clearHover();
     viewFig = null;
     setExportable(null);
     purgeView();
@@ -260,6 +272,7 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
     const seq = ++drawSeq;
     section.setAttribute("data-seq", "0");
     resampler.cancel();
+    clearHover();
     viewFig = null;
     setExportable(null);
     runView = null;
@@ -291,6 +304,17 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
           runView = viewRanges(gd);
           lastWindow = runView;
           gd.on("plotly_relayout", (event) => relayouted(p, gd, seq, entry, event));
+        } else {
+          gd.on("plotly_hover", (event) => {
+            const point = (event as { points?: Record<string, unknown>[] }).points?.[0];
+            if (seq !== drawSeq || point == null) return;
+            const num = (v: unknown) => String(Number(Number(v).toPrecision(4)));
+            hover.textContent = `(${num(point.x)}, ${num(point.y)}, ${num(point.z)})`;
+            hover.hidden = false;
+          });
+          gd.on("plotly_unhover", () => {
+            if (seq === drawSeq) clearHover();
+          });
         }
         setExportable(fig);
         section.setAttribute("data-state", fig.empty ? "empty" : "drawn");

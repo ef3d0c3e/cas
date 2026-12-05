@@ -238,6 +238,7 @@ body {
 
 /* The graph view (src/graphs.ts, §15): a header over the live plot, which fills the rest. */
 #graph {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -269,6 +270,20 @@ body {
 #graph .plot {
   flex: 1 1 auto;
   min-height: 0;
+}
+/* The 3D view's hovered point (Plotly's own label is off): top-left, over the plot. */
+#graph-hover {
+  position: absolute;
+  top: 2.6rem;
+  left: 0.5rem;
+  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #ccc;
+  padding: 2px 6px;
+  pointer-events: none;
+}
+#graph-hover[hidden] {
+  display: none;
 }
 
 /* Semantic tokens (src/semantic.ts): cas-lsp's legend, one colour per type. */
