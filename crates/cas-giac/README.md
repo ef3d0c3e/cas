@@ -1304,7 +1304,11 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   compositions); two consecutive points of a parametric or polar curve more than 1.5 apart
   (class 1, giac's jump test, seen only past 2); a part `|v| >= 1` whose 12-digit print sits near
   a rounding tie just above a power of ten (giac's error up to 1e-13 relative then passes
-  5e-12·|v|). `random_plotseq` skips nothing.
+  5e-12·|v|). `random_plotseq` skips `x/k+c` without a window reaching a term `u_j = k` before
+  the last (exact on tenths; CI 47470921597): giac's window pass substitutes without `evalf`, gets
+  `rdiv(k.0, k)` as the exact 1 (gen.cc:8274) and stops there, so its window is the earlier terms
+  ±10%; pinned as a departure, ours checked (`sequence_departures`: `plotseq(x/5+0,x=5,2)`, giac
+  `4 .. 6`, ours `-0.28 .. 5.48`).
 
 The same file, T5's options and colours (CAS-723, CAS-DOC-63 §1, §6, §9), probes
 crates/cas-core/proto/plot/t5/p7.cas and t5/c3/p1-p8.cas. The decoder also reads an attribute slot that is a

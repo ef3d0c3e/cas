@@ -1288,6 +1288,43 @@ fn sequences() {
     );
 }
 
+/// `plotseq` departures, ours checked (C0044). Without a window giac's
+/// first pass (plot.cc:12858-12866) substitutes each term without `evalf`
+/// and stops at a value that is no double: in `x/k+c` at `u_j = k`,
+/// `rdiv(k.0, k)` is the exact 1 (gen.cc:8274), so its window is the terms
+/// before `j` widened 10% (`plotseq(x/5+0,x=5,2)`: `4 .. 6`, the cobweb from
+/// 4; `x/2` from 4: `1.8 .. 4.2`; CI 47470921597). Ours: every term widened
+/// 10% (`-0.28 .. 5.48`, from 0; `0.7 .. 4.3`, from 0.7).
+#[test]
+fn sequence_departures() {
+    let rows = [
+        ("plotseq(x/5+0,x=5,2)", (-0.28, 5.48), (5.0, 0.0)),
+        ("plotseq(x/2,x=4,2)", (0.7, 4.3), (4.0, 0.7)),
+    ];
+    let near =
+        |p: &Point, (x, y): (f64, f64)| (p.0.mid - x).abs() < 1e-12 && (p.1.mid - y).abs() < 1e-12;
+    let mut failures = Vec::new();
+    for (input, (a, b), start) in rows {
+        let mut wrong = Vec::new();
+        match graphic(input) {
+            Err(e) => wrong.push(e),
+            Ok((_, items)) if items.len() != 4 => wrong.push(format!("{} items", items.len())),
+            Ok((_, items)) => {
+                let diagonal = items[1].runs.first().map(Vec::as_slice);
+                if !matches!(diagonal, Some([p, q]) if near(p, (a, a)) && near(q, (b, b))) {
+                    wrong.push(format!("diagonal {diagonal:?}"));
+                }
+                let first = items[2].runs.first().and_then(|r| r.first());
+                if !first.is_some_and(|p| near(p, start)) {
+                    wrong.push(format!("cobweb from {first:?}"));
+                }
+            }
+        }
+        failures.push((input, wrong));
+    }
+    report(failures);
+}
+
 /// `plotwav` of clips no longer than its width (p5.out:57-60): giac's
 /// polyline `group` (216) against our one-run curve, the separator (giac's
 /// two-point `group`, our segment), the labels `L` and `R` (giac's labelled
@@ -5306,8 +5343,10 @@ proptest! {
     }
 
     /// `plotseq` of a contracting map from a random start, 2 to 8 terms, with
-    /// or without a window, from the second item on (as [`sequences`]): no
-    /// skip (2000 of 2000 draws agree with an exact iteration).
+    /// or without a window, from the second item on (as [`sequences`]). Skip:
+    /// `x/k+c` without a window reaching a term `u_j = k`, `j < n` (exact on
+    /// tenths), where giac's window stops (as [`sequence_departures`]); 1998 of
+    /// 2000 draws agree, the other 2 skipped.
     #[test]
     fn random_plotseq(
         map in 0..6usize,
@@ -5321,6 +5360,16 @@ proptest! {
         let Some(giac) = giac() else {
             return Ok(());
         };
+        if map == 3 && window.is_none() {
+            // u_j = num/den exactly; u_{j+1} = (num + c·k·den)/(k·den).
+            let (mut num, mut den) = (i64::from(u0), 10_i64);
+            for _ in 0..n {
+                if num == i64::from(k) * den {
+                    return Ok(());
+                }
+                (num, den) = (num + i64::from(c * k) * den, i64::from(k) * den);
+            }
+        }
         let f = match map {
             0 => "cos(x)".to_owned(),
             1 => format!("sin(x){c:+}"),

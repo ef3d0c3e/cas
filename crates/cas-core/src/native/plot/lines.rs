@@ -43,7 +43,11 @@
 //! the midpoint of `f`'s ball at `u_k`, a value that is not a finite real
 //! refused ("plotseq: bad iteration"). Without `[a, b]` the window is the
 //! iterates' hull widened by 10% each side (by `max(|min| + |max|, 1)/10`
-//! when narrower than 1e-12), as `find_plotseq_args` (plot.cc:12818). The
+//! when narrower than 1e-12), as `find_plotseq_args` (plot.cc:12818); giac's
+//! pass substitutes without `evalf` and stops at a term that is no double
+//! (`u_j = k` in `x/k + c`: `rdiv(k.0, k)` is the exact 1, gen.cc:8274),
+//! ours keeps every term (a departure: `plotseq(x/5, x = 5, 2)`, giac
+//! `4 .. 6`, ours `-0.28 .. 5.48`). The
 //! items in giac's order (plot.cc:12773): `f`'s curve over `[a, b]` as the
 //! function plots' adaptive default (attr 56, their breaks), the diagonal
 //! `GraphicLine[56, "", a + i*a, b + i*b]`, the cobweb `GraphicCurve[248,
