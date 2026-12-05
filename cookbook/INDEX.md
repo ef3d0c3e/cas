@@ -205,3 +205,4 @@ C0201 | giac plot sweeps: evaluation error near 12-digit ties, jump tests by ste
 C0202 | Editing a large Lific page from the CLI: fetch, backup, write, diff | lific,page,cli,docs | 2026-12-05 | 2.9/T4 | T4.c1 CAS-DOC-63 §10 edit
 C0203 | Headless Neovim corpus check: per-uri diagnostics wait, exit-aware waits, counts as evidence | neovim,lsp,headless,ci,corpus,diagnostics | 2026-12-05 | 2.9/T5 | T5.c1 d1d95b11, 3b8dddbc, CI 47480200830
 C0204 | Plotly 2D axis traps: linecolor turns showline on, automargin titles, coloured axis as zeroline | plotly,app,axis,layout,3d,hover,e2e | 2026-12-05 | 2.9/T7 | CAS-758 ef905de1
+C0205 | App e2e: many runs in one session (stale wait) and shots of exported files via img overlay | app,e2e,webdriver,screenshot,export,corpus | 2026-12-05 | 2.9/T8 | CI 47498238249, 36aac187 CAS-768 CAS-761

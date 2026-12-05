@@ -7,3 +7,4 @@ T4 | done | the gap ledger recomputed with every plotting entry accounted for, i
 T5 | done | a corpus of example programs, and the headless Neovim check over each of them | - | tasks/T5.md | logs/T5.md | R2.9-003
 T6 | done | 2D range and regions: arrow heads and labels inside the window, undecided cells and the contour legend (CAS-756, CAS-757) | - | tasks/T6.md | logs/T6.md | R2.9-003
 T7 | done | axis titles clear of tick labels, gl_x_axis_color keeping its ticks, larger readable inline 3D, 3D hover label inside the view | - | tasks/T7.md | logs/T7.md | R2.9-003
+T8 | done | the app's end-to-end suite over the corpus, and shots of inline 3D items 4-8 and of an exported file (CAS-761) | - | tasks/T8.md | logs/T8.md | R2.9-003,R2.9-004
