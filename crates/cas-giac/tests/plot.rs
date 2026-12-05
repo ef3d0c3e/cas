@@ -7,6 +7,7 @@
 
 use cas_core::{Expr, Symbol, View};
 use cas_giac::{Giac, ours};
+use proptest::prelude::*;
 
 /// The shared library, or `None` with a note: the checks skip.
 fn giac() -> Option<&'static Giac> {
@@ -4940,4 +4941,399 @@ fn option_departures_3d() {
         failures.push((input, left(input)));
     }
     report(failures);
+}
+
+/// A drawn function of the sweeps (CAS-764): the variable, a polynomial
+/// (coefficients from the constant term), a call, a product, a sum.
+#[derive(Clone, Debug)]
+enum Fun {
+    Var,
+    Poly(Vec<i32>),
+    Call(&'static str, Box<Fun>),
+    Mul(Box<Fun>, Box<Fun>),
+    Add(Box<Fun>, Box<Fun>),
+}
+
+impl Fun {
+    fn call(name: &'static str, arg: Fun) -> Fun {
+        Fun::Call(name, Box::new(arg))
+    }
+
+    /// As giac reads it, in the variable `v`.
+    fn text(&self, v: &str) -> String {
+        match self {
+            Fun::Var => v.to_owned(),
+            Fun::Poly(cs) => {
+                let mut out = String::new();
+                for (k, &c) in cs.iter().enumerate().rev() {
+                    let a = c.unsigned_abs();
+                    let body = match (k, a) {
+                        (_, 0) => continue,
+                        (0, _) => a.to_string(),
+                        (1, 1) => v.to_owned(),
+                        (1, _) => format!("{a}*{v}"),
+                        (_, 1) => format!("{v}^{k}"),
+                        _ => format!("{a}*{v}^{k}"),
+                    };
+                    if c < 0 {
+                        out.push('-');
+                    } else if !out.is_empty() {
+                        out.push('+');
+                    }
+                    out.push_str(&body);
+                }
+                out
+            }
+            Fun::Call(name, arg) => format!("{name}({})", arg.text(v)),
+            Fun::Mul(a, b) | Fun::Add(a, b) => {
+                let wrap = |f: &Fun| match f {
+                    Fun::Poly(_) => format!("({})", f.text(v)),
+                    _ => f.text(v),
+                };
+                let op = if matches!(self, Fun::Mul(..)) {
+                    '*'
+                } else {
+                    '+'
+                };
+                format!("{}{op}{}", wrap(a), wrap(b))
+            }
+        }
+    }
+
+    /// Its `f64` value at `x`: NaN off the reals, `ln(0)` -infinity.
+    fn value(&self, x: f64) -> f64 {
+        match self {
+            Fun::Var => x,
+            Fun::Poly(cs) => cs.iter().rev().fold(0.0, |s, &c| s * x + f64::from(c)),
+            Fun::Call(name, arg) => {
+                let a = arg.value(x);
+                match *name {
+                    "sin" => a.sin(),
+                    "cos" => a.cos(),
+                    "exp" => a.exp(),
+                    "atan" => a.atan(),
+                    "sqrt" => a.sqrt(),
+                    _ => a.ln(),
+                }
+            }
+            Fun::Mul(a, b) => a.value(x) * b.value(x),
+            Fun::Add(a, b) => a.value(x) + b.value(x),
+        }
+    }
+}
+
+static UNARY: [&str; 6] = ["sin", "cos", "exp", "sqrt", "ln", "atan"];
+/// Factors of a product: a non-real factor times 0 or `i` is real to giac.
+static REAL: [&str; 4] = ["sin", "cos", "exp", "atan"];
+static BOUNDED: [&str; 3] = ["sin", "cos", "atan"];
+
+/// The calls inside `outer`: no `exp` of a polynomial (past `f64`), `ln` and
+/// `sqrt` only of monotone arguments (no domain gap between two samples),
+/// no `exp(ln)` or `ln(exp)` (giac's `x`, a segment).
+fn inner(outer: &str) -> &'static [&'static str] {
+    match outer {
+        "exp" => &["sin", "cos", "atan"],
+        "sqrt" => &["exp", "sqrt", "ln", "atan"],
+        "ln" => &["sqrt", "ln", "atan"],
+        _ => &["poly", "sin", "cos", "exp", "atan"],
+    }
+}
+
+/// A polynomial of degree 2 to 4, coefficients in -3..3.
+fn poly() -> impl Strategy<Value = Fun> {
+    (
+        prop::collection::vec(-3..=3i32, 2..=4),
+        prop_oneof![-3..=-1i32, 1..=3i32],
+    )
+        .prop_map(|(mut cs, lead)| {
+            cs.push(lead);
+            Fun::Poly(cs)
+        })
+}
+
+/// A polynomial, or one of `names` of the variable.
+fn atom(names: &'static [&'static str]) -> impl Strategy<Value = Fun> {
+    prop_oneof![
+        poly(),
+        prop::sample::select(names).prop_map(|n| Fun::call(n, Fun::Var)),
+    ]
+}
+
+/// `plotfunc`'s functions: an atom, a product, a sum (never of two
+/// polynomials: giac's segment when it is linear), a composition.
+fn function() -> impl Strategy<Value = Fun> {
+    prop_oneof![
+        atom(&UNARY),
+        (atom(&REAL), atom(&REAL)).prop_map(|(a, b)| Fun::Mul(Box::new(a), Box::new(b))),
+        (atom(&UNARY), atom(&UNARY), prop::sample::select(&UNARY[..])).prop_map(|(a, b, n)| {
+            let b = if matches!(a, Fun::Poly(_)) {
+                Fun::call(n, Fun::Var)
+            } else {
+                b
+            };
+            Fun::Add(Box::new(a), Box::new(b))
+        }),
+        (
+            prop::sample::select(&UNARY[..]),
+            poly(),
+            any::<prop::sample::Index>()
+        )
+            .prop_map(|(outer, p, k)| {
+                let names = inner(outer);
+                let arg = match names[k.index(names.len())] {
+                    "poly" => p,
+                    name => Fun::call(name, Fun::Var),
+                };
+                Fun::call(outer, arg)
+            }),
+    ]
+}
+
+/// `sin`, `cos` or `atan` of `k*t`, `k` 1 to 3.
+fn wave_atom() -> impl Strategy<Value = Fun> {
+    (prop::sample::select(&BOUNDED[..]), 1..=3i32).prop_map(|(n, k)| {
+        Fun::call(
+            n,
+            if k > 1 {
+                Fun::Poly(vec![0, k])
+            } else {
+                Fun::Var
+            },
+        )
+    })
+}
+
+/// Parametric and polar coordinates: bounded and real, so that giac's jump
+/// test rarely fires and the radius is never complex.
+fn wave() -> impl Strategy<Value = Fun> {
+    prop_oneof![
+        wave_atom(),
+        (wave_atom(), wave_atom()).prop_map(|(a, b)| Fun::Mul(Box::new(a), Box::new(b))),
+        (wave_atom(), wave_atom()).prop_map(|(a, b)| Fun::Add(Box::new(a), Box::new(b))),
+    ]
+}
+
+/// `(lo, hi)` in tenths, `|ends| <= 5`, `lo < hi`; integers on a coin.
+fn range() -> impl Strategy<Value = (i32, i32)> {
+    (-50..=50i32, -50..=50i32, any::<bool>())
+        .prop_filter("distinct ends", |(a, b, _)| a != b)
+        .prop_map(|(a, b, whole)| {
+            let (lo, hi) = (a.min(b), a.max(b));
+            if whole {
+                (lo.div_euclid(10) * 10, -(-hi).div_euclid(10) * 10)
+            } else {
+                (lo, hi)
+            }
+        })
+}
+
+/// Tenths as giac reads them: `-3`, `-1.5`.
+fn tenths(t: i32) -> String {
+    if t % 10 == 0 {
+        (t / 10).to_string()
+    } else {
+        let sign = if t < 0 { "-" } else { "" };
+        format!("{sign}{}.{}", t.abs() / 10, t.abs() % 10)
+    }
+}
+
+/// The step option over `lo .. hi` (tenths) for about `n + 1` samples, the
+/// step and giac's `nstep`: `nstep=n`, or `name=h`, `h` in hundredths up
+/// from `(hi-lo)/n`, moved off a quotient ending in .5 (giac's rounding of
+/// `(hi-lo)/h + .5` turns on an ulp there).
+fn step(lo: i32, hi: i32, n: i32, count: bool, name: &str) -> (String, f64, i32) {
+    let width = f64::from(hi - lo) / 10.0;
+    if count {
+        return (format!("nstep={n}"), width / f64::from(n), n);
+    }
+    let w = (hi - lo) * 10;
+    let mut k = (w + n - 1) / n;
+    if 2 * w % k == 0 && (2 * w / k) % 2 == 1 {
+        k += 1;
+    }
+    let option = format!("{name}={}.{:02}", k / 100, k % 100);
+    (option, f64::from(k) / 100.0, (2 * w + k) / (2 * k))
+}
+
+/// giac's parameters (C0162): the step kept, `t` accumulated `n + 1` times.
+fn parameters(lo: f64, h: f64, n: i32) -> Vec<f64> {
+    let mut t = lo;
+    (0..=n)
+        .map(|_| {
+            let here = t;
+            t += h;
+            here
+        })
+        .collect()
+}
+
+/// Whether two consecutive points are farther apart than 1.5.
+fn far(points: &[(f64, f64)]) -> bool {
+    points
+        .windows(2)
+        .any(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) > 1.5)
+}
+
+/// Whether giac's 12-digit print of a part of a point, off by giac's
+/// evaluation error (taken as 3e-13 relative; the batch's largest 1e-13),
+/// may fall past 5e-12·max(1,|v|): `|v| >= 1`, near a rounding tie, just
+/// above a power of ten (`plotpolar(atan(3*t)*sin(3*t),t=-4.9..-2.5,
+/// nstep=53)`: true 1.0124411070150947, giac's 1.01244110701).
+fn tied(points: &[(f64, f64)]) -> bool {
+    let near = |v: f64| {
+        let a = v.abs();
+        if a < 1.0 || !a.is_finite() {
+            return false;
+        }
+        let unit = 10f64.powf(a.log10().floor() - 11.0);
+        let delta = ((a / unit).fract() - 0.5).abs();
+        delta * unit + 5e-12 * (a - unit * 1e11) < 3e-13 * a
+    };
+    points.iter().any(|&(x, y)| near(x) || near(y))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// `plotfunc` of a random function on `xstep` or `nstep`, 11 to 60
+    /// samples (fewer: giac's jump test splits coarse grids, class 1):
+    /// [`compare`].
+    #[test]
+    fn random_plotfunc(
+        f in function(),
+        (lo, hi) in range(),
+        n in 10..=59i32,
+        count in any::<bool>(),
+    ) {
+        let Some(giac) = giac() else {
+            return Ok(());
+        };
+        let (option, h, _) = step(lo, hi, n, count, "xstep");
+        let xs = grid(f64::from(lo) / 10.0, f64::from(hi) / 10.0, h);
+        let ys: Vec<f64> = xs.iter().map(|&x| f.value(x)).collect();
+        let text = f.text("x");
+        // giac's `[]`: no sample real (95 of 2000 draws).
+        if !ys.iter().any(|y| y.is_finite()) {
+            return Ok(());
+        }
+        // Class 1, a coarse grid: giac's jump test splits a continuous
+        // function's runs, only below nstep 10 (probed: runs 1, 9 at
+        // nstep=9, one run from 10); xstep only, the draws take n >= 10
+        // (none of 2000 draws).
+        if xs.len() < 11 {
+            return Ok(());
+        }
+        // A domain edge (0, or 1 under ln) on an accumulated abscissa: giac's
+        // reaches it off by an ulp's sign, keeping or dropping the sample
+        // against ours (92 of 2000 draws).
+        if (text.contains("sqrt") || text.contains("ln"))
+            && xs[1..].iter().any(|x| x.abs() < 1e-9 || (x - 1.0).abs() < 1e-9)
+        {
+            return Ok(());
+        }
+        // f64 cancellation: giac's evaluation, about 1e-14 relative off
+        // (sin(-3*x^3+2*x^2+2*x) at -4.3: 5.4e-12), beyond 5e-12 where
+        // |f'(x)|·max(1,|x|) > 50·max(1,|f(x)|) (147 of 2000 draws).
+        let steep = xs.iter().zip(&ys).filter(|(_, y)| y.is_finite()).any(|(&x, &y)| {
+            let e = 1e-6 * x.abs().max(1.0);
+            let d = (f.value(x + e) - f.value(x - e)) / (2.0 * e);
+            !d.is_finite() || d.abs() * x.abs().max(1.0) > 50.0 * y.abs().max(1.0)
+        });
+        let points: Vec<(f64, f64)> =
+            xs.iter().zip(&ys).filter(|(_, y)| y.is_finite()).map(|(&x, &y)| (x, y)).collect();
+        // giac's print near a tie (29 of 2000 draws).
+        if steep || tied(&points) {
+            return Ok(());
+        }
+        let input = format!("plotfunc({text},x={}..{},{option})", tenths(lo), tenths(hi));
+        compare(giac, &input, &[], 0).map_err(|e| TestCaseError::fail(format!("{input}: {e}")))?;
+    }
+
+    /// `plotparam` of random bounded coordinates, `[x(t),y(t)]` or
+    /// `x(t)+i*(y(t))`, on `tstep` or `nstep`, 2 to 60 samples: [`compare`].
+    #[test]
+    fn random_plotparam(
+        x in wave(),
+        y in wave(),
+        list in any::<bool>(),
+        (lo, hi) in range(),
+        n in 1..=59i32,
+        count in any::<bool>(),
+    ) {
+        let Some(giac) = giac() else {
+            return Ok(());
+        };
+        let (option, h, n) = step(lo, hi, n, count, "tstep");
+        let points: Vec<(f64, f64)> = parameters(f64::from(lo) / 10.0, h, n)
+            .iter()
+            .map(|&t| (x.value(t), y.value(t)))
+            .collect();
+        // Class 1: giac's jump test splits runs, seen only past 2 apart
+        // (223 of 2000 draws); giac's print near a tie (76).
+        if far(&points) || tied(&points) {
+            return Ok(());
+        }
+        let (a, b) = (x.text("t"), y.text("t"));
+        let curve = if list { format!("[{a},{b}]") } else { format!("{a}+i*({b})") };
+        let input = format!("plotparam({curve},t={}..{},{option})", tenths(lo), tenths(hi));
+        compare(giac, &input, &[], 0).map_err(|e| TestCaseError::fail(format!("{input}: {e}")))?;
+    }
+
+    /// `plotpolar` of a random bounded radius on `tstep` or `nstep`, 2 to
+    /// 60 samples: [`compare`].
+    #[test]
+    fn random_plotpolar(
+        r in wave(),
+        (lo, hi) in range(),
+        n in 1..=59i32,
+        count in any::<bool>(),
+    ) {
+        let Some(giac) = giac() else {
+            return Ok(());
+        };
+        let (option, h, n) = step(lo, hi, n, count, "tstep");
+        let points: Vec<(f64, f64)> = parameters(f64::from(lo) / 10.0, h, n)
+            .iter()
+            .map(|&t| (r.value(t) * t.cos(), r.value(t) * t.sin()))
+            .collect();
+        // Class 1, and ties, as `random_plotparam` (95 and 69 of 2000
+        // draws).
+        if far(&points) || tied(&points) {
+            return Ok(());
+        }
+        let input = format!("plotpolar({},t={}..{},{option})", r.text("t"), tenths(lo), tenths(hi));
+        compare(giac, &input, &[], 0).map_err(|e| TestCaseError::fail(format!("{input}: {e}")))?;
+    }
+
+    /// `plotseq` of a contracting map from a random start, 2 to 8 terms, with
+    /// or without a window, from the second item on (as [`sequences`]): no
+    /// skip (2000 of 2000 draws agree with an exact iteration).
+    #[test]
+    fn random_plotseq(
+        map in 0..6usize,
+        c in -3..=3i32,
+        k in 2..=5i32,
+        p in 1..=5i32,
+        u0 in -10..=50i32,
+        n in 2..=8i32,
+        window in proptest::option::of((-5..=0i32, 1..=6i32)),
+    ) {
+        let Some(giac) = giac() else {
+            return Ok(());
+        };
+        let f = match map {
+            0 => "cos(x)".to_owned(),
+            1 => format!("sin(x){c:+}"),
+            2 => format!("atan(x){c:+}"),
+            3 => format!("x/{k}{c:+}"),
+            4 => format!("sqrt({p}+x)"),
+            _ => format!("cos(x)/{k}{c:+}"),
+        };
+        let start = match window {
+            Some((a, b)) => format!("[{},{a},{b}]", tenths(u0)),
+            None => tenths(u0),
+        };
+        let input = format!("plotseq({f},x={start},{n})");
+        compare(giac, &input, &[], 1).map_err(|e| TestCaseError::fail(format!("{input}: {e}")))?;
+    }
 }

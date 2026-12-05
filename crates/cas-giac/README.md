@@ -1287,6 +1287,24 @@ text. giac's view equations are compared with ours where giac prints them. Rows:
   every sample of a column between its envelope points within two 16-bit codes, `gl_x` the
   duration. Refusals where giac answers (`plotparam` with `xstep` is accepted and ignored since T5, as giac): a reversed
   range and a list of lists (giac `[]`): the call stays.
+- Sweeps (CAS-764), 128 cases each through the uniform comparison, the generator shaped by a batch
+  of 2000 draws a command in one libgiac (C0114): `random_plotfunc` (polynomials of degree 2-4,
+  `sin`, `cos`, `exp`, `sqrt`, `ln`, `atan`, products, sums, compositions; ends in tenths within
+  ±5; `xstep` in hundredths or `nstep`, 11 to 60 samples), `random_plotparam` (`[x(t),y(t)]` and
+  `x(t)+i*(y(t))`) and `random_plotpolar` (`sin`, `cos`, `atan` of `k*t`, their products and
+  sums; 2 to 60 samples), `random_plotseq` (six contracting maps, 2-8 terms, with or without a
+  window; from the second item). The generator leaves out `exp` of a polynomial (past `f64`),
+  `ln`/`sqrt` of a non-monotone argument (a domain gap between samples), `exp(ln)`/`ln(exp)` and
+  sums of two polynomials (class 2, giac's segment), non-real factors in a product (giac keeps
+  `sqrt(x)*ln(x)` at -1), steps whose `(hi-lo)/h` ends in .5, and `nstep` below 10 for
+  `plotfunc` (class 1: giac splits runs 1, 9 at `nstep=9`, one run from 10). Skips, each on the
+  drawn input: no real sample (giac `[]`); an accumulated abscissa within 1e-9 of 0 or 1 under
+  `sqrt`/`ln` (giac's grid reaches the edge off by an ulp's sign); `|f'(x)|·max(1,|x|) >
+  50·max(1,|f(x)|)` (giac's evaluation about 1e-14 relative off, past 5e-12 on steep
+  compositions); two consecutive points of a parametric or polar curve more than 1.5 apart
+  (class 1, giac's jump test, seen only past 2); a part `|v| >= 1` whose 12-digit print sits near
+  a rounding tie just above a power of ten (giac's error up to 1e-13 relative then passes
+  5e-12·|v|). `random_plotseq` skips nothing.
 
 The same file, T5's options and colours (CAS-723, CAS-DOC-63 §1, §6, §9), probes
 crates/cas-core/proto/plot/t5/p7.cas and t5/c3/p1-p8.cas. The decoder also reads an attribute slot that is a
