@@ -5,7 +5,8 @@
 // and the empty picture; the 3D kinds (curve3d, segment3d, vector3d, a 2D vector
 // in 3D), surface holes and palette, the scene axes and the camera; T13 the
 // plotarea fill; 2.9 T6 marks inside the window, faint
-// undecided cells beside a curve, legend once. Plotly is never loaded.
+// undecided cells beside a curve, legend once; 2.9 T7 axis titles, units and
+// colours, inline 3D, 3D hover. Plotly is never loaded.
 
 import { describe, expect, it } from "vitest";
 import { camera, clipLine, figure, markWindow } from "../src/figure";
@@ -602,8 +603,13 @@ describe("figure", () => {
         figure([graphic([s], fields)], "view").layout.scene as Record<string, Record<string, unknown>>;
       const on = scene({ xtick: 0.5, axisUnit: [3, 2], zAxisUnit: 4, axisName: ["u", null], labels: ["a", "b"], zAxisName: "h" });
       expect(on.xaxis).toMatchObject({ visible: true, tick0: 0, dtick: 0.5, title: { text: "u" } });
-      expect(on.yaxis).toMatchObject({ tick0: 0, dtick: 2, title: { text: "b" } });
-      expect(on.zaxis).toMatchObject({ tick0: 0, dtick: 4, title: { text: "h" } });
+      expect(on.xaxis!.title).toEqual({ text: "u" });
+      expect(on.xaxis!.automargin).toBeUndefined();
+      expect(on.yaxis).toMatchObject({ title: { text: "b" } });
+      expect(on.zaxis).toMatchObject({ title: { text: "h" } });
+      // Units set no ticks (gl_x_axis_unit is the unit text).
+      expect(on.yaxis!.dtick).toBeUndefined();
+      expect(on.zaxis!.dtick).toBeUndefined();
       expect(scene({ ztick: 1, zAxisUnit: 4 }).zaxis!.dtick).toBe(1);
       const colours = scene({ axisColor: [null, "#00ff00"], zAxisColor: "#0000ff", zAxisName: "h" });
       expect(colours.yaxis).toMatchObject({ linecolor: "#00ff00", tickcolor: "#00ff00", tickfont: { color: "#00ff00" } });
@@ -685,20 +691,24 @@ describe("figure", () => {
       expect(ticks.y).toMatchObject({ tick0: 0, dtick: 2 });
       expect(axes({}).x.dtick).toBeUndefined();
       const units = axes({ axisUnit: [3, null] });
-      expect(units.x).toMatchObject({ tick0: 0, dtick: 3 });
+      // A unit sets no dtick.
+      expect(units.x.dtick).toBeUndefined();
+      expect(units.x.tick0).toBeUndefined();
       expect(units.y.dtick).toBeUndefined();
       expect(axes({ xtick: 1, axisUnit: [3, null] }).x.dtick).toBe(1);
       const names = axes({ axisName: ["time", null], labels: ["a", "b"] });
-      expect(names.x.title).toEqual({ text: "time" });
-      expect(names.y.title).toEqual({ text: "b" });
+      expect(names.x.title).toEqual({ text: "time", standoff: 8 });
+      expect(names.y.title).toEqual({ text: "b", standoff: 8 });
+      expect(names.x.automargin).toBe(true);
       expect(axes({}).x.title).toBeUndefined();
+      expect(axes({}).x.automargin).toBeUndefined();
       const colours = axes({ axisColor: ["#00ff00", null], axisName: ["u", "v"] });
       expect(colours.x).toMatchObject({
-        linecolor: "#00ff00",
         tickcolor: "#00ff00",
         tickfont: { color: "#00ff00" },
-        title: { text: "u", font: { color: "#00ff00" } },
+        title: { text: "u", standoff: 8, font: { color: "#00ff00" } },
       });
+      expect(colours.x.linecolor).toBeUndefined();
       expect(colours.y.linecolor).toBeUndefined();
       expect(axes({ title: "T" }).fig.layout.title).toEqual({ text: "T" });
     });
@@ -769,6 +779,106 @@ describe("figure", () => {
       expect(shown[0]).toMatchObject({ name: "1/2", legendgroup: "1/2" });
       expect(fig.data[1]).toMatchObject({ name: "1/2", legendgroup: "1/2", showlegend: false });
       expect(fig.layout.showlegend).toBe(true);
+    });
+  });
+
+  // 2.9 T7 (CAS-758, CAS-759): titles off the ticks, units set no ticks, zero-line colours, inline 3D, 3D hover.
+  describe("axis titles and colours, inline 3D, 3D hover", () => {
+    const curve: Item = { kind: "curve", runs: [[0, 0, 1, 1]], style: STYLE, legend: null };
+    const axes = (fields: Partial<View>) => {
+      const fig = figure([graphic([curve], fields)], "inline");
+      return { x: fig.layout.xaxis as Record<string, unknown>, y: fig.layout.yaxis as Record<string, unknown> };
+    };
+    const s = surface(2, 2, true, [], []);
+    const fig3d = (mode: "inline" | "view", fields: Partial<View> = {}, items: Item[] = [s]) => figure([graphic(items, fields)], mode);
+    const scene = (f: ReturnType<typeof figure>) => f.layout.scene as Record<string, Record<string, unknown>>;
+
+    it("a named 2D axis gets automargin and a title standing off the ticks", () => {
+      const { x, y } = axes({ axisName: ["u", null], axisColor: [null, "#0000ff"], labels: ["a", "b"] });
+      expect(x).toMatchObject({ automargin: true, title: { text: "u", standoff: 8 } });
+      expect(y).toMatchObject({ automargin: true, title: { text: "b", standoff: 8, font: { color: "#0000ff" } } });
+    });
+
+    it("axis units set no tick0/dtick in 2D or 3D; ticks still do", () => {
+      const units = axes({ axisUnit: [2, 5] });
+      for (const a of [units.x, units.y]) {
+        expect(a.dtick).toBeUndefined();
+        expect(a.tick0).toBeUndefined();
+      }
+      const sc = scene(fig3d("view", { axisUnit: [2, 5], zAxisUnit: 3 }));
+      for (const a of [sc.xaxis, sc.yaxis, sc.zaxis]) expect(a!.dtick).toBeUndefined();
+      expect(axes({ ytick: 0.25 }).y).toMatchObject({ tick0: 0, dtick: 0.25 });
+    });
+
+    it("default mode: x colour on yaxis.zerolinecolor, y colour on xaxis.zerolinecolor, no border line", () => {
+      const { x, y } = axes({ axisColor: ["#ff0000", "#00ff00"] });
+      expect(y.zerolinecolor).toBe("#ff0000");
+      expect(x.zerolinecolor).toBe("#00ff00");
+      expect(x).toMatchObject({ tickcolor: "#ff0000", tickfont: { color: "#ff0000" } });
+      expect(y).toMatchObject({ tickcolor: "#00ff00", tickfont: { color: "#00ff00" } });
+      for (const a of [x, y]) {
+        expect(a.linecolor).toBeUndefined();
+        expect(a.showline).not.toBe(true);
+      }
+      expect(axes({}).y.zerolinecolor).toBeUndefined();
+    });
+
+    it("modes 2-4: linecolor only where showline is on", () => {
+      const two = axes({ axesMode: 2, axisColor: ["#ff0000", "#00ff00"] });
+      expect(two.x.linecolor).toBeUndefined();
+      expect(two.x.showline).toBe(false);
+      expect(two.y).toMatchObject({ showline: true, linecolor: "#00ff00" });
+      const three = axes({ axesMode: 3, axisColor: ["#ff0000", null] });
+      expect(three.x).toMatchObject({ showline: true, linecolor: "#ff0000" });
+      expect(three.y.zerolinecolor).toBeUndefined();
+    });
+
+    it("3D scene axes keep linecolor", () => {
+      const sc = scene(fig3d("view", { axisColor: ["#ff0000", null], zAxisColor: "#0000ff" }));
+      expect(sc.xaxis!.linecolor).toBe("#ff0000");
+      expect(sc.zaxis!.linecolor).toBe("#0000ff");
+    });
+
+    it("inline 3D: no margin, 4 ticks of size 11, camera 0.8 nearer", () => {
+      const f = fig3d("inline", { zAxisColor: "#0000ff", ztick: 1 });
+      expect(f.layout.margin).toEqual({ l: 0, r: 0, t: 0, b: 0 });
+      const sc = scene(f);
+      expect(sc.xaxis).toMatchObject({ nticks: 4, tickfont: { size: 11 } });
+      expect(sc.yaxis).toMatchObject({ nticks: 4, tickfont: { size: 11 } });
+      expect(sc.zaxis!.nticks).toBeUndefined();
+      expect(sc.zaxis!.tickfont).toEqual({ color: "#0000ff", size: 11 });
+      expect(sc.camera).toEqual({ eye: { x: 1, y: 1, z: 1 } });
+      const turned = scene(fig3d("inline", { quaternion: [0, 0, 0, 1] })).camera as unknown as { eye: { x: number; y: number; z: number } };
+      expect(turned.eye.x).toBeCloseTo(0, 9);
+      expect(turned.eye.y).toBeCloseTo(0, 9);
+      expect(turned.eye.z).toBeCloseTo(1.6, 9);
+      expect(camera([0, 0, 0, 1])!.eye.z).toBeCloseTo(2, 12);
+      const hidden = scene(fig3d("inline", { axes: false }));
+      expect(hidden.xaxis!.nticks).toBeUndefined();
+      expect(hidden.xaxis!.tickfont).toBeUndefined();
+      // View mode: default camera, its own margin.
+      const view = fig3d("view");
+      expect(scene(view).camera).toBeUndefined();
+      expect(scene(view).xaxis!.nticks).toBeUndefined();
+      expect(view.layout.margin).toEqual({ l: 24, r: 24, t: 32, b: 24 });
+      expect(fig3d("view", { title: "T" }).layout.margin).toEqual({ l: 24, r: 24, t: 48, b: 24 });
+    });
+
+    it("3D hover: one line on mesh3d and scatter3d, never on a skipped cone; 2D has none", () => {
+      const H = "(%{x:.4g}, %{y:.4g}, %{z:.4g})<extra></extra>";
+      const wire = surface(2, 2, false, [], []);
+      const vec: Item = { kind: "vector3d", from: [0, 0, 0], to: [0, 0, 1], style: STYLE, legend: null };
+      for (const mode of ["inline", "view"] as const) {
+        const f = fig3d(mode, {}, [s, wire]);
+        expect(f.data.map((t) => t.hovertemplate)).toEqual([H, H]);
+      }
+      const arrows = figure([graphic([vec])], "view");
+      expect(arrows.data.map((t) => t.type)).toEqual(["scatter3d", "cone"]);
+      for (const t of arrows.data) {
+        if (t.type === "cone") expect(t.hovertemplate).toBeUndefined();
+        else expect(t.hovertemplate).toBe(H);
+      }
+      expect(figure([graphic([curve])], "view").data[0]!.hovertemplate).toBeUndefined();
     });
   });
 });

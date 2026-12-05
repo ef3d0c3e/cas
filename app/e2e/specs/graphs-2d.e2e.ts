@@ -3,6 +3,8 @@
 // to Plotly through `window.casGraphs`: trace types, the null gap at a pole,
 // colours, dashes, widths, legend names, annotation arrows (inside the window), point labels and
 // text positions, the axis settings; then a click on a figure opens the graph view.
+// 2.9 T7: row 17's axis titles clear the tick labels; row 18's colour is on the
+// zero line and its unit sets no ticks.
 // Expected values follow crates/cas-core (plot/options.rs WORDS, colour.rs style,
 // plot/lines.rs, plot/proba.rs, plot/tests.rs proba_shape) and the cas-giac rows.
 
@@ -162,23 +164,38 @@ describe("graphs-2d", () => {
     expect(seg[0]).toMatchObject({ type: "scatter", mode: "lines", x: [-1, 1], y: [-2, 2] });
     expect(seg[0]!.line).toMatchObject({ width: 2, dash: "6px,3px,2px,3px,2px,3px" });
 
-    // 17: title, axis names from labels, equal units.
+    // 17: title, axis names from labels (standing off the ticks), equal units.
     const titled = await figure("inline:17");
     expect(titled.layout.title).toEqual({ text: "T" });
-    expect(axis(titled, "xaxis").title).toEqual({ text: "a" });
-    expect(axis(titled, "yaxis").title).toEqual({ text: "b" });
+    expect(axis(titled, "xaxis")).toMatchObject({ automargin: true, title: { text: "a", standoff: 8 } });
+    expect(axis(titled, "yaxis")).toMatchObject({ automargin: true, title: { text: "b", standoff: 8 } });
     expect(axis(titled, "yaxis")).toMatchObject({ scaleanchor: "x", scaleratio: 1 });
+    // In the drawn SVG no axis title overlaps a tick label.
+    const overlaps: unknown = await browser.execute(`
+      const svg = document.querySelector('#results li.statement[data-line="17"] figure.graphic');
+      const rects = (sel) => [...svg.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const titles = rects(".xtitle, .ytitle");
+      const ticks = rects(".xtick text, .ytick text");
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return { titles: titles.length, ticks: ticks.length, hits: titles.flatMap((t) => ticks.filter((k) => hit(t, k))).length };
+    `);
+    expect(overlaps).toMatchObject({ titles: 2, hits: 0 });
+    expect((overlaps as { ticks: number }).ticks).toBeGreaterThan(0);
 
-    // 18: x axis colour and unit, y axis name.
+    // 18: x axis colour (on the zero line, no border) and unit (no tick spacing), y axis name.
     const styled = await figure("inline:18");
-    expect(axis(styled, "xaxis")).toMatchObject({
-      linecolor: "#ff0000",
-      tickcolor: "#ff0000",
-      tickfont: { color: "#ff0000" },
-      tick0: 0,
-      dtick: 2,
-    });
-    expect(axis(styled, "yaxis").title).toEqual({ text: "v" });
+    expect(axis(styled, "xaxis")).toMatchObject({ tickcolor: "#ff0000", tickfont: { color: "#ff0000" } });
+    expect(axis(styled, "xaxis").dtick).toBeUndefined();
+    expect(axis(styled, "xaxis").showline).not.toBe(true);
+    expect(axis(styled, "yaxis").zerolinecolor).toBe("#ff0000");
+    expect(axis(styled, "yaxis").title).toEqual({ text: "v", standoff: 8 });
+    const xticks: unknown = await browser.execute(`
+      const box = document.querySelector('#results li.statement[data-line="18"] figure.graphic .main-svg').getBoundingClientRect();
+      return [...document.querySelectorAll('#results li.statement[data-line="18"] figure.graphic .xtick text')]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1).length;
+    `);
+    expect(xticks as number).toBeGreaterThanOrEqual(3);
     await shoot("graphs-2d");
     // The pane shows about three rows: shoot the rest of the gallery, three rows a shot.
     for (let line = 4; line <= LINES; line += 3) {

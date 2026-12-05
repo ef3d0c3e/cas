@@ -8,6 +8,9 @@
 // line fills at 0.4 (an unset y / z range comes from the server's bulk rule).
 // 2.9 T6: the 2D window grows to hold vectors and texts (`markWindow`); undecided
 // cells beside a curve draw at 0.15, out of the legend; a legend name shows once.
+// 2.9 T7: 2D titles stand off the tick labels; axis units set no ticks; a 2D axis
+// colour paints the zero line; inline 3D has no margin, 4 ticks and a nearer
+// camera; 3D traces hover as one line.
 
 import type {
   ArcItem,
@@ -694,24 +697,38 @@ function axis2d(i: 0 | 1, r: Pair | null, shown: DrawnGraphic[], axes: boolean):
     if (mode === 4 && i === 1) Object.assign(out, { ticks: "", showticklabels: false });
   } else {
     Object.assign(out, { zeroline: true, showgrid: true });
+    // The other axis's colour paints this axis's zero line (yaxis's zero line is the x axis at y = 0).
+    const other = firstOf(shown, (v) => v.axisColor[1 - i]);
+    if (other != null) out.zerolinecolor = other;
   }
-  return decorate(out, i, shown);
+  return decorate(out, i, shown, true);
 }
 
-/** An axis's ticks, title and colour from the view (`i` 0 x, 1 y, 2 z), as in 2D (§14). */
-function decorate(out: Trace, i: 0 | 1 | 2, shown: DrawnGraphic[]): Trace {
-  const tick =
-    i === 2
-      ? (firstOf(shown, (v) => v.ztick) ?? firstOf(shown, (v) => v.zAxisUnit))
-      : (firstOf(shown, (v) => (i === 0 ? v.xtick : v.ytick)) ?? firstOf(shown, (v) => v.axisUnit[i]));
+/**
+ * An axis's ticks, title and colour from the view (`i` 0 x, 1 y, 2 z), as in 2D (§14).
+ * Ticks come from xtick/ytick/ztick only: giac's gl_x_axis_unit is the axis's unit
+ * text, not a tick spacing. 2D (`flat`): a named axis stands its title off the tick
+ * labels; a colour sets `linecolor` only where `showline` is on (Plotly turns the
+ * line on when `linecolor` is given).
+ */
+function decorate(out: Trace, i: 0 | 1 | 2, shown: DrawnGraphic[], flat: boolean): Trace {
+  const tick = i === 2 ? firstOf(shown, (v) => v.ztick) : firstOf(shown, (v) => (i === 0 ? v.xtick : v.ytick));
   if (tick != null) Object.assign(out, { tick0: 0, dtick: tick });
   const name =
     i === 2
       ? firstOf(shown, (v) => v.zAxisName)
       : (firstOf(shown, (v) => v.axisName[i]) ?? firstOf(shown, (v) => v.labels?.[i] ?? null));
   const color = i === 2 ? firstOf(shown, (v) => v.zAxisColor) : firstOf(shown, (v) => v.axisColor[i]);
-  if (color != null) Object.assign(out, { linecolor: color, tickcolor: color, tickfont: { color } });
-  if (name != null) out.title = color != null ? { text: name, font: { color } } : { text: name };
+  if (color != null) {
+    Object.assign(out, { tickcolor: color, tickfont: { color } });
+    if (!flat || out.showline === true) out.linecolor = color;
+  }
+  if (name != null) {
+    const title: Trace = flat ? { text: name, standoff: 8 } : { text: name };
+    if (color != null) title.font = { color };
+    out.title = title;
+    if (flat) out.automargin = true;
+  }
   return out;
 }
 
@@ -719,7 +736,7 @@ function decorate(out: Trace, i: 0 | 1 | 2, shown: DrawnGraphic[]): Trace {
 function axis3d(i: 0 | 1 | 2, r: Pair | null, shown: DrawnGraphic[], axes: boolean): Trace {
   const out: Trace = { ...range(r) };
   if (!axes) return { ...out, visible: false };
-  return decorate({ ...out, visible: true }, i, shown);
+  return decorate({ ...out, visible: true }, i, shown, false);
 }
 
 type Vec = { x: number; y: number; z: number };
@@ -786,6 +803,9 @@ function range(r: Pair | null): Trace {
   return r == null ? { autorange: true } : { range: [r[0], r[1]], autorange: false };
 }
 
+/** The 3D hover label: the point on one line, no trace box. */
+const HOVER3D = "(%{x:.4g}, %{y:.4g}, %{z:.4g})<extra></extra>";
+
 /** `graphics` as one figure for `mode` (§14, §15). */
 export function figure(graphics: Graphic[], mode: Mode): Figure {
   const shown = drawn(graphics);
@@ -841,12 +861,20 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
   const title = first(shown, "title");
   const inline = mode === "inline";
 
-  const layout: Record<string, unknown> = {
-    showlegend: data.some((t) => t.showlegend === true),
-    margin: inline ? { l: 32, r: 8, t: title == null ? 8 : 28, b: 24 } : { l: 48, r: 16, t: title == null ? 16 : 40, b: 40 },
-  };
+  const margin = is3d
+    ? inline
+      ? { l: 0, r: 0, t: 0, b: 0 }
+      : { l: 24, r: 24, t: title == null ? 32 : 48, b: 24 }
+    : inline
+      ? { l: 32, r: 8, t: title == null ? 8 : 28, b: 24 }
+      : { l: 48, r: 16, t: title == null ? 16 : 40, b: 40 };
+  const layout: Record<string, unknown> = { showlegend: data.some((t) => t.showlegend === true), margin };
   if (title != null) layout.title = { text: title };
   if (is3d) {
+    // A single-line hover label on every hoverable 3D trace (view and inline).
+    for (const t of data) {
+      if ((t.type === "mesh3d" || t.type === "scatter3d") && t.hoverinfo !== "skip") t.hovertemplate = HOVER3D;
+    }
     const scene: Record<string, unknown> = {
       xaxis: axis3d(0, x, shown, axes),
       yaxis: axis3d(1, y, shown, axes),
@@ -854,7 +882,17 @@ export function figure(graphics: Graphic[], mode: Mode): Figure {
       aspectmode: ortho ? "data" : "cube",
     };
     const cam = camera(firstOf(shown, (v) => v.quaternion));
-    if (cam != null) scene.camera = cam;
+    if (inline) {
+      // The small inline picture: fewer, smaller ticks and the camera 0.8 nearer (Plotly's default eye is 1.25 each).
+      for (const key of ["xaxis", "yaxis", "zaxis"]) {
+        const a = scene[key] as Trace;
+        if (a.visible !== true) continue;
+        if (a.dtick == null) a.nticks = 4;
+        a.tickfont = { ...((a.tickfont as Trace | undefined) ?? {}), size: 11 };
+      }
+      if (cam == null) scene.camera = { eye: { x: 1, y: 1, z: 1 } };
+      else scene.camera = { ...cam, eye: { x: cam.eye.x * 0.8, y: cam.eye.y * 0.8, z: cam.eye.z * 0.8 } };
+    } else if (cam != null) scene.camera = cam;
     layout.scene = scene;
   } else {
     layout.xaxis = axis2d(0, x, shown, axes);

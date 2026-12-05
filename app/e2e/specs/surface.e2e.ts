@@ -7,7 +7,8 @@
 // Then the graph view of 1/x+y is turned through `casGraphs.relayout` (no mouse):
 // `casGraphs.camera()` follows and no cas/plot goes out (3D is never re-sampled).
 // Shots: surface-inline.png (the pane), surface.png (the turned view),
-// surface-frame.png (frame_3d in the view).
+// surface-frame.png (frame_3d in the view). 2.9 T7: inline 3D 320 px high with no
+// margin, four ticks and a 0.8 nearer camera; the view hovers one line and fits #graph.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -149,15 +150,31 @@ describe("surface", () => {
     const frame = await figure("inline:7");
     expect(frame.data.filter((t) => t.type === "cone").length).toBe(3);
     expect(frame.data.filter((t) => t.type === "scatter3d" && t.mode === "lines").length).toBeGreaterThanOrEqual(3);
-    // gl_quaternion = [0, 0, 0, 1]: the identity camera, down z with y up.
+    // gl_quaternion = [0, 0, 0, 1]: the identity camera, down z with y up, 0.8 nearer inline.
     const cam = (await figure("inline:8")).layout.scene as { camera?: { eye: Vec; up: Vec } };
     expect(cam.camera).toBeDefined();
-    near(cam.camera!.eye, [0, 0, 2], 1e-9);
+    near(cam.camera!.eye, [0, 0, 1.6], 1e-9);
     near(cam.camera!.up, [0, 1, 0], 1e-9);
+    // Inline 3D: 320 px high, no margin, four ticks an axis.
+    const small = (await figure("inline:2")).layout;
+    expect(small).toMatchObject({ height: 320, margin: { l: 0, r: 0, t: 0, b: 0 } });
+    const axes = small.scene as Record<string, Record<string, unknown>>;
+    for (const a of ["xaxis", "yaxis", "zaxis"]) expect(axes[a]!.nticks).toBe(4);
 
     // The graph view of 1/x+y, turned: the seam's camera follows, nothing is re-sampled.
     await $('#results li.statement[data-line="2"] figure.graphic').click();
     await opened(2);
+    // The view: a one-line hover on the surface; the plot fits inside the graph pane.
+    const view = await figure("view");
+    const hovered = surfaces(view);
+    expect(hovered.length).toBe(1);
+    expect(hovered[0]!.hovertemplate).toBe("(%{x:.4g}, %{y:.4g}, %{z:.4g})<extra></extra>");
+    const fits: unknown = await browser.execute(`
+      const pane = document.querySelector("#graph").getBoundingClientRect();
+      const svgs = [...document.querySelectorAll("#graph .main-svg")].map((e) => e.getBoundingClientRect());
+      return svgs.length > 0 && svgs.every((r) => r.left >= pane.left - 1 && r.top >= pane.top - 1 && r.right <= pane.right + 1 && r.bottom <= pane.bottom + 1);
+    `);
+    expect(fits).toBe(true);
     const eye = { x: 1.6, y: -1.2, z: 0.9 };
     const error: unknown = await browser.executeAsync(
       (update: Record<string, unknown>, done: (error: string | null) => void) => {

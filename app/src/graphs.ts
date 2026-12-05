@@ -5,14 +5,15 @@
 // Inline 2D is a live static plot; inline 3D is drawn off-screen, taken as a PNG
 // and purged, one at a time, so at most one transient WebGL context exists
 // besides the graph view's. A zoom or pan of a 2D view re-samples its statement
-// through cas/plot (§16, resample.ts).
+// through cas/plot (§16, resample.ts). 2.9 T7: inline 3D is 320 px high (2D 220).
 
 import type { PlotlyStatic } from "plotly.js-gl3d-dist-min";
 import { clipLines, type Figure, figure } from "./figure";
 import { createResampler, type ResampleState, type Target } from "./resample";
 import type { Graphic, Pair, PlotResult, PlotWindow, RunResult, ShownResult } from "./types";
 
-const INLINE_HEIGHT = 220;
+const INLINE_HEIGHT_2D = 220;
+const INLINE_HEIGHT_3D = 320;
 
 /** The seam WebDriver reads (§18). */
 export interface CasGraphs {
@@ -416,7 +417,8 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
       const p = await loadPlotly();
       if (!node.isConnected) return;
       const width = Math.max(box.clientWidth, 200);
-      const layout = { ...fig.layout, width, height: INLINE_HEIGHT };
+      const height = fig.is3d ? INLINE_HEIGHT_3D : INLINE_HEIGHT_2D;
+      const layout = { ...fig.layout, width, height };
       seam.figures[`inline:${line}`] = { data: fig.data, layout };
       if (!fig.is3d) {
         box.replaceChildren();
@@ -427,12 +429,12 @@ export function createGraphs(panes: HTMLElement, deps: GraphsDeps): Graphs {
       } else {
         // Off-screen at the inline size, taken as a PNG, purged (frees its WebGL context).
         const scratch = document.createElement("div");
-        scratch.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${width}px; height: ${INLINE_HEIGHT}px;`;
+        scratch.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${width}px; height: ${height}px;`;
         document.body.append(scratch);
         let url: string;
         try {
           await p.newPlot(scratch, fig.data, layout, fig.config);
-          url = await p.toImage(scratch, { format: "png", width, height: INLINE_HEIGHT });
+          url = await p.toImage(scratch, { format: "png", width, height });
         } finally {
           p.purge(scratch);
           scratch.remove();

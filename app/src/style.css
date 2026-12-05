@@ -212,7 +212,7 @@ body {
   cursor: default;
 }
 
-/* Inline graphics (src/graphs.ts, §15): the row's full width, 220 px high. */
+/* Inline graphics (src/graphs.ts, §15): the row's full width, 220 px high (3D: 320). */
 #results figure.graphic {
   margin: 0.2rem 0 0;
   cursor: pointer;
@@ -226,7 +226,7 @@ body {
 #results figure.graphic img {
   display: block;
   width: 100%;
-  height: 220px;
+  height: 320px;
   object-fit: contain;
 }
 #results figure.graphic figcaption {
