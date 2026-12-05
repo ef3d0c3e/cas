@@ -59,6 +59,12 @@ The `.cas` files here are giac's syntax, read by `scripts/caseval.py`, not ours:
   exact and two-list data, `legend=`, `color=`, refusals, logistic edge cases).
   `t2/h.cas` T2.c1's (histogram's law and class forms, bar_plot, camembert; tests.rs `h.out`), moved
   from scratch in 2.7/T10.
+  2.9 (moved from scratch in 2.9/T12): `sweep/` T3's and T10's giac batch harness for the plot sweeps
+  (CAS-764, CAS-769, C0201): `gen.py` the random function generator, `run.py <cmd> <count> <seed>` a batch
+  in one libgiac process classified against mpmath, `seqwin.py <count> <seed>` plotseq's window,
+  `jumpcheck.py <count> <seed>` the plot.cc:1685-1707 jump mirror; `probe.cas`, `seq1.cas`..`seq4.cas`
+  T3's step and plotseq probes, `ci_draw.cas` T10's CI draw. `axis_unit.cas` T7's gl_x_axis_unit probe
+  (CAS-767, CAS-DOC-62 §14).
 
 The wavelet scripts read GSL 2.7.1's sources (GPL-3, C0091): fetch
 `https://ftp.gnu.org/gnu/gsl/gsl-2.7.1.tar.gz` (sha256

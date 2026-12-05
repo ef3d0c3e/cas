@@ -11,3 +11,4 @@ T8 | done | the app's end-to-end suite over the corpus, and shots of inline 3D i
 T9 | done | the one-hour-per-target fuzz campaign green, every finding fixed under a regression test | - | tasks/T9.md | logs/T9.md | -
 T10 | done | CI and Fuzz green on the pushed head, the phase's tickets done, the docs matching | - | tasks/T10.md | logs/T10.md | -
 T11 | review | the developer reviews the app's screenshots | - | tasks/T11.md | logs/T11.md | -
+T12 | done | phase cleanup | - | tasks/T12.md | logs/T12.md | -

@@ -1,0 +1,2 @@
+plotfunc(x, x=0..1, gl_x_axis_unit="s")
+plotfunc(x, x=0..1, gl_x_axis_unit=2)

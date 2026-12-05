@@ -1,0 +1,3 @@
+string(plotseq(x/3+1,x=0,3))
+string(plotseq(x/2-3,x=-10,4))
+string(plotseq(x/4+2,x=20,2))

@@ -1,0 +1,6 @@
+string(plotseq(x/5,x=5.0,2))
+string(plotseq(x/3,x=7,3))
+string(plotseq(x/2,x=-3,3))
+string(plotseq(x/2,x=4.1,2))
+string(plotseq(x/4,x=0.5,2))
+string(plotseq(x/5+1,x=5,2))

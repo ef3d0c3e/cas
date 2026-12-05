@@ -1,0 +1,7 @@
+string(plotseq(x/5+0,x=5,2))
+string(plotseq(x/5,x=5,2))
+string(plotseq(x/5+0.001*x^2,x=5,2))
+string(plotseq(cos(x)/5,x=5,2))
+string(plotseq(x/5,x=5,5))
+string(plotseq(x/2,x=4,2))
+string(plotseq(sqrt(1+x),x=50,2))
